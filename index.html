@@ -134,6 +134,13 @@ if ('serviceWorker' in navigator) {
 
 /* ═══ 햄버거 드로어: 내부를 패널 폭에 고정 (좌우 흔들림 방지) ═══ */
 #drawerPanel { box-sizing:border-box; }
+/* 휴대폰 상태바·하단 버튼 줄에 가려지지 않게 (홈 화면 앱/전체화면에서 특히) */
+#drawerPanel { padding-top:max(16px, calc(env(safe-area-inset-top) + 12px)) !important; padding-bottom:max(40px, calc(env(safe-area-inset-bottom) + 40px)) !important; }
+#quickMenuPanel { padding-top:env(safe-area-inset-top); padding-bottom:max(20px, calc(env(safe-area-inset-bottom) + 20px)); box-sizing:border-box; }
+@media (display-mode: fullscreen), (display-mode: standalone) {
+  #drawerPanel { padding-top:max(48px, calc(env(safe-area-inset-top) + 12px)) !important; padding-bottom:max(90px, calc(env(safe-area-inset-bottom) + 40px)) !important; }
+  #quickMenuPanel { padding-top:max(36px, env(safe-area-inset-top)) !important; padding-bottom:max(70px, calc(env(safe-area-inset-bottom) + 20px)) !important; }
+}
 #drawerPanel .menu-btns,
 #menuScreen #drawerPanel .menu-btns {
   width:100% !important;
@@ -192,6 +199,15 @@ if ('serviceWorker' in navigator) {
 }
 .app-head-actions > button{ min-width:0; flex:1 1 0; padding-left:2px; padding-right:2px; overflow:hidden; text-overflow:ellipsis; }
 .app-head-actions > .quick-menu-btn{ flex:0 0 40px !important; }
+/* ▶ 상단 바 한 줄로: 기능 버튼이 남는 폭에 맞춰 줄어듦 (가로 넘침 없음) */
+.app-head-actions{ flex:1 1 auto !important; width:auto !important; min-width:0 !important; margin-top:0 !important; }
+.app-head-actions > button{ flex:1 1 0 !important; min-width:0 !important; width:auto !important; white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; padding:7px 3px !important; font-size:11px !important; }
+.app-head-actions > .quick-menu-btn{ flex:0 0 38px !important; padding:0 !important; }
+@media (max-width: 700px){
+  /* 버튼이 있는 화면은 제목 숨기고, 회사 전환 표시는 짧게 */
+  .app-back-bar:has(.app-head-actions) .app-back-title{ display:none !important; }
+  .app-back-bar:has(.app-head-actions) .app-co-badge{ max-width:62px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex-shrink:1 !important; }
+}
 html, body {
   width:100%;
   max-width:100%;
@@ -7539,6 +7555,22 @@ function renderItems(){
         customRow.appendChild(document.createElement('div'));
         list.appendChild(customRow);
       }
+
+      // 📝 비고 (견적서 '비고' 칸에 출력)
+      const noteRow = document.createElement('div');
+      noteRow.style.cssText = 'display:grid;grid-template-columns:30px 1fr 36px;background:#fcfcfd;border-bottom:1px solid #eee;';
+      const noteLbl = document.createElement('div');
+      noteLbl.textContent = '📝';
+      noteLbl.style.cssText = 'display:flex;align-items:center;justify-content:center;font-size:11px;opacity:0.6;';
+      noteRow.appendChild(noteLbl);
+      const noteInput = document.createElement('input');
+      noteInput.value = item.note || '';
+      noteInput.placeholder = '비고 (선택)';
+      noteInput.style.cssText = 'padding:6px 14px;border:none;font-size:12px;color:#475569;font-family:\'Noto Sans KR\',sans-serif;outline:none;width:100%;background:transparent;';
+      noteInput.addEventListener('input', function(){ updateItem(item.id,'note',this.value); });
+      noteRow.appendChild(noteInput);
+      noteRow.appendChild(document.createElement('div'));
+      list.appendChild(noteRow);
     });
 
     // 파트 합계
@@ -7621,7 +7653,7 @@ function buildQuoteHTML(condLinesOverride, skipCond){
         <td class="tc" style="padding:9px 8px;font-size:12px;">${esc(item.unit)}</td>
         <td style="padding:9px 12px;font-size:12px;">${fmt(parseFloat(String(item.price).replace(/,/g,''))||0)}</td>
         <td style="padding:9px 12px;font-size:12px;font-weight:700;">${fmt(calcAmount(item))}</td>
-        <td style="padding:9px 8px;"></td>
+        <td style="padding:9px 8px;font-size:11px;text-align:center;">${esc(item.note||'')}</td>
       </tr>`;
       totalRows++;
     });
@@ -10414,7 +10446,7 @@ document.addEventListener('DOMContentLoaded', function() {
   <div class="app-back-bar">
     <button class="app-back-btn" onclick="closeApp('clientAnalysis')">←</button>
     <span class="app-back-title">📋 거래처</span>
-    <div style="margin-left:auto;display:flex;gap:5px;flex-shrink:0;">
+    <div class="app-head-actions" style="margin-left:auto;display:flex;gap:5px;flex-shrink:0;">
       <button onclick="caShowSalesChart()" style="padding:6px 10px;background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.85);border:1px solid rgba(255,255,255,0.2);border-radius:7px;font-size:11px;font-weight:600;cursor:pointer;font-family:'Noto Sans KR',sans-serif;white-space:nowrap;">📊 차트</button>
       <button onclick="caRestoreHiddenClients()" title="숨긴 거래처 복원" style="padding:6px 10px;background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.85);border:1px solid rgba(255,255,255,0.2);border-radius:7px;font-size:11px;font-weight:600;cursor:pointer;font-family:'Noto Sans KR',sans-serif;white-space:nowrap;">↩️ 복원</button>
       <button onclick="caSyncClientsFromSales(false); caRender();" style="padding:6px 10px;background:#107c41;color:#fff;border:none;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;white-space:nowrap;margin-right:6px;">📥 매출정리</button>
