@@ -928,6 +928,7 @@ th{white-space:nowrap;}
     <button onclick="closeDrawer();openQuickRegister()" style="background:#fff;border:1px solid #e2e8f0;color:#334155;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;padding:6px 12px;border-radius:7px;">⚡ 빠른등록</button>
     <button onclick="closeDrawer();openROIAnalysis()" style="background:#fff;border:1px solid #e2e8f0;color:#334155;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;padding:6px 12px;border-radius:7px;">📊 ROI</button>
     <button onclick="closeDrawer();openSiteProfit()" style="background:#fff;border:1px solid #e2e8f0;color:#334155;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;padding:6px 12px;border-radius:7px;">💹 현장 손익</button>
+    <button onclick="closeDrawer();openTrash()" style="background:#fff;border:1px solid #e2e8f0;color:#334155;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;padding:6px 12px;border-radius:7px;">🗑 휴지통</button>
   </div>
   <div style="margin-top:8px;display:flex;gap:5px;justify-content:center;flex-wrap:wrap;max-width:100%;">
     <button onclick="closeDrawer();openNotiSettings()" style="background:#fff;border:1px solid #e6ebf2;color:#64748b;font-size:11px;font-weight:600;cursor:pointer;font-family:'Noto Sans KR',sans-serif;width:auto;padding:6px 10px;border-radius:7px;">🔔 알림</button>
@@ -4199,6 +4200,7 @@ function renderDates() {
         if (del) {
           const cnt = site.records.filter(r=>r.date===del).length;
           if (!confirm('"'+del+'" ' + (cnt>0?'와 기록 '+cnt+'건을 ':'날짜를 ') + '삭제할까요?')) return;
+          try{ if(typeof trashPut==='function') trashPut({type:'date', siteName:site.name, date:del, payload:{records:site.records.filter(r=>r.date===del), memo:(site.memos||{})[del]||'', photos:((site.photos||{})[del]||[]).slice(), weather:(site.weather||{})[del]||null}}); }catch(e){}
           site.dates = site.dates.filter(x=>x!==del);
           site.records = site.records.filter(r=>r.date!==del);
           if(typeof logAction==='function') logAction('삭제','날짜', site.name+' · '+del+' (기록 '+cnt+'건)');
@@ -4510,8 +4512,9 @@ function renderPhotoCard(){
       const photos2 = (site.photos && site.photos[state.selectedDate]) ? site.photos[state.selectedDate] : [];
       if(t.dataset.pcDel !== undefined){
         const idx = parseInt(t.dataset.pcDel);
-        if(!confirm('이 사진을 삭제할까요?')) return;
+        if(!confirm('이 사진을 삭제할까요?\n휴지통으로 이동하며 30일 안에 복구할 수 있어요.')) return;
         const removed = photos2[idx];
+        try{ if(typeof trashPut==='function') trashPut({type:'photo', siteName:site.name, date:state.selectedDate, payload:{photo:removed}}); }catch(e){}
         photos2.splice(idx, 1);
         // 삭제한 URL을 차단목록에 → 자동 동기화가 다시 안 가져옴
         try {
@@ -4525,12 +4528,7 @@ function renderPhotoCard(){
         if(typeof logAction==='function') logAction('삭제','사진', site.name+' · '+state.selectedDate);
         saveState();
         renderPhotoCard(); renderRecords();
-        try {
-          if(typeof removed === 'string' && /^https?:\/\//.test(removed) && window.fbDeletePhoto){
-            const m = removed.match(/\/o\/([^?]+)/);
-            if(m){ window.fbDeletePhoto(decodeURIComponent(m[1])); }
-          }
-        } catch(e){}
+        // 클라우드 사진 파일은 휴지통에서 영구 삭제할 때 지움 (30일 동안은 복구 가능)
       } else if(t.dataset.pcView !== undefined){
         const idx = parseInt(t.dataset.pcView);
         openPhotoViewer(photos2, idx, state.selectedDate);
@@ -6584,8 +6582,9 @@ function setupEventListeners() {
   $('deleteSiteBtn').onclick = () => {
     const idx = state.selectedSiteIdx; if (idx < 0) return;
     const site = state.sites[idx];
-    if (!confirm('"' + site.name + '" 현장을 삭제할까요?\n기록 ' + site.records.length + '건이 모두 삭제되며 복구할 수 없습니다.')) return;
+    if (!confirm('"' + site.name + '" 현장을 삭제할까요?\n기록 ' + site.records.length + '건과 함께 휴지통으로 이동하며, 30일 안에 복구할 수 있어요.')) return;
     if(typeof logAction==='function') logAction('삭제','현장', site.name+' (기록 '+site.records.length+'건)');
+    try{ if(typeof trashPut==='function') trashPut({type:'site', siteName:site.name, payload:{site:JSON.parse(JSON.stringify(site)), archived:(state.archived||[]).includes(idx)}}); }catch(e){}
     state.sites.splice(idx, 1);
     state.favorites = (state.favorites||[]).filter(f=>f!==idx).map(f=>f>idx?f-1:f);
     state.archived  = (state.archived||[]).filter(a=>a!==idx).map(a=>a>idx?a-1:a);
@@ -6805,12 +6804,14 @@ function setupEventListeners() {
       const btn=e.target.closest('.del-rec');
       if(!confirm('기록을 삭제할까요?')) return;
       const site=state.sites[state.selectedSiteIdx];
+      try{ if(typeof trashPut==='function') trashPut({type:'record', siteName:site.name, date:btn.dataset.date, payload:{records:site.records.filter(r=>r.date===btn.dataset.date&&r.label===btn.dataset.label)}}); }catch(e){}
       site.records=site.records.filter(r=>!(r.date===btn.dataset.date&&r.label===btn.dataset.label));
       saveState(); renderRecords(); updateSiteMeta(); updateMissingBadge();
     }
     if (e.target.closest('.del-site')) {
       const idx=parseInt(e.target.closest('.del-site').dataset.idx);
-      if(!confirm('현장을 삭제할까요?')) return;
+      if(!confirm('현장을 삭제할까요?\n휴지통으로 이동하며 30일 안에 복구할 수 있어요.')) return;
+      try{ if(typeof trashPut==='function') trashPut({type:'site', siteName:state.sites[idx].name, payload:{site:JSON.parse(JSON.stringify(state.sites[idx])), archived:(state.archived||[]).includes(idx)}}); }catch(e){}
       state.sites.splice(idx,1);
       state.favorites=(state.favorites||[]).filter(f=>f!==idx).map(f=>f>idx?f-1:f);
       state.archived=(state.archived||[]).filter(a=>a!==idx).map(a=>a>idx?a-1:a);
@@ -19322,12 +19323,14 @@ function mcMerge(gi){
     <span style="color:#fff;font-size:15px;font-weight:800;">메뉴 이동</span>
     <span onclick="closeQuickMenu()" style="color:rgba(255,255,255,0.6);font-size:22px;cursor:pointer;line-height:1;">×</span>
   </div>
+  <div id="qmSyncLine" onclick="if(typeof syncStatusHelp==='function')syncStatusHelp()" style="padding:10px 18px 12px;border-bottom:1px solid rgba(255,255,255,0.1);cursor:pointer;"></div>
   <div style="flex:1;overflow-y:auto;padding:10px;">
     <div onclick="quickGo('menu')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">🏠</span> 메인 화면</div>
     <div onclick="quickGo('site')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">🏗</span> 현장 관리</div>
     <div onclick="quickGo('quote')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">📋</span> 견적서 생성</div>
     <div onclick="quickGo('giseong')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">📊</span> 기성 관리</div>
     <div onclick="closeQuickMenu();openSiteProfit()" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">💹</span> 현장별 손익</div>
+    <div onclick="closeQuickMenu();openTrash()" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">🗑</span> 휴지통 <span class="trash-count" style="font-size:12px;color:rgba(255,255,255,0.5);font-weight:600;"></span></div>
     <div onclick="quickGo('maechul')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">💵</span> 매출 관리</div>
     <div onclick="quickGo('maeip')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">💼</span> 매입 관리</div>
     <div onclick="quickGo('ledger')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">📒</span> 장부</div>
@@ -19337,6 +19340,7 @@ function mcMerge(gi){
 </div>
 <script>
 function openQuickMenu(){
+  try{ if(typeof syncPaint==='function') syncPaint(); }catch(e){}
   document.getElementById('quickMenuOverlay').style.display = 'block';
   var p = document.getElementById('quickMenuPanel');
   p.style.visibility = 'visible';
@@ -19986,6 +19990,319 @@ document.addEventListener('DOMContentLoaded', function(){
   }catch(e){}
   setTimeout(function(){ try{ photoIdbHydrate(); }catch(e){} }, 1500);
 })();
+</script>
+<script>
+/* ═══════════════════════════════════════════════════════════
+   🗑 휴지통 (30일 보관) · ☁️ 동기화 상태 표시
+   ═══════════════════════════════════════════════════════════ */
+(function(){
+  var KEEP_DAYS = 30;
+  var U = window.__addonUtil || {};
+  function h(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function toast(m){ try{ showToast(m); }catch(e){ alert(m); } }
+
+  /* ── 저장소: IndexedDB (폰 저장공간 여유, 클라우드 동기화에는 포함 안 됨) ── */
+  var _db = null;
+  function db(){
+    if(_db) return _db;
+    _db = new Promise(function(res, rej){
+      try{
+        var r = indexedDB.open('ssenc_trash', 1);
+        r.onupgradeneeded = function(){ r.result.createObjectStore('items', { keyPath:'id' }); };
+        r.onsuccess = function(){ res(r.result); };
+        r.onerror = function(){ rej(r.error); };
+      }catch(e){ rej(e); }
+    });
+    return _db;
+  }
+  function tx(mode, fn){
+    return db().then(function(d){ return new Promise(function(res, rej){
+      var t = d.transaction('items', mode); var st = t.objectStore('items');
+      var out = fn(st);
+      t.oncomplete = function(){ res(out && out.result !== undefined ? out.result : out); };
+      t.onerror = function(){ rej(t.error); };
+    }); });
+  }
+  function all(){ return tx('readonly', function(st){ return st.getAll(); }).then(function(r){ return (r||[]).sort(function(a,b){ return b.deletedAt-a.deletedAt; }); }).catch(function(){ return []; }); }
+  function del(id){ return tx('readwrite', function(st){ st.delete(id); }); }
+
+  window.trashPut = function(item){
+    item.id = Date.now() + '_' + Math.random().toString(36).slice(2,7);
+    item.deletedAt = Date.now();
+    tx('readwrite', function(st){ st.put(item); }).catch(function(e){ console.warn('휴지통 저장 실패', e); });
+    updateTrashCount();
+  };
+
+  // 클라우드 사진 파일 실제 삭제 (영구 삭제할 때만)
+  function deleteCloudPhoto(url){
+    try{
+      if(typeof url !== 'string' || !/^https?:\/\//.test(url) || !window.fbDeletePhoto) return;
+      // 아직 다른 곳(복구된 데이터)에서 쓰고 있으면 지우지 않음
+      var used = (state.sites||[]).some(function(s){ return Object.keys(s.photos||{}).some(function(d){ return (s.photos[d]||[]).indexOf(url) >= 0; }); });
+      if(used) return;
+      var m = url.match(/\/o\/([^?]+)/);
+      if(m) window.fbDeletePhoto(decodeURIComponent(m[1]));
+    }catch(e){}
+  }
+  function photosOf(item){
+    var p = item.payload || {};
+    if(item.type==='photo') return [p.photo];
+    if(item.type==='date') return p.photos || [];
+    if(item.type==='site'){ var out=[]; var ph=(p.site&&p.site.photos)||{}; Object.keys(ph).forEach(function(d){ out = out.concat(ph[d]||[]); }); return out; }
+    return [];
+  }
+  function purgeItem(item){ photosOf(item).forEach(deleteCloudPhoto); return del(item.id); }
+
+  // 30일 지난 항목 자동 정리
+  function autoPurge(){
+    var limit = Date.now() - KEEP_DAYS*86400000;
+    all().then(function(list){
+      list.filter(function(it){ return it.deletedAt < limit; }).forEach(purgeItem);
+      updateTrashCount();
+    });
+  }
+  setTimeout(autoPurge, 5000);
+
+  /* ── 복구 ── */
+  function findSite(name){ return (state.sites||[]).find(function(s){ return s.name===name; }); }
+  function unDead(url){
+    try{
+      var dead = JSON.parse(localStorage.getItem('ssenc_dead_photos')||'{}');
+      if(dead[url]){ delete dead[url]; localStorage.setItem('ssenc_dead_photos', JSON.stringify(dead)); }
+    }catch(e){}
+  }
+  function sortDates(site){ site.dates.sort(function(a,b){ return a.replace(/\//g,'-').localeCompare(b.replace(/\//g,'-')); }); }
+  function restore(item){
+    var p = item.payload || {}, site;
+    if(item.type==='site'){
+      var s = JSON.parse(JSON.stringify(p.site));
+      if(findSite(s.name)) s.name = s.name + ' (복구)';
+      state.sites.push(s);
+      if(p.archived){ state.archived = state.archived||[]; state.archived.push(state.sites.length-1); }
+      photosOf(item).forEach(unDead);
+      return s.name + ' 현장';
+    }
+    site = findSite(item.siteName);
+    if(!site) throw new Error('"'+item.siteName+'" 현장이 없어요. 현장을 먼저 복구해 주세요.');
+    if(item.type==='date'){
+      if(site.dates.indexOf(item.date)<0){ site.dates.push(item.date); sortDates(site); }
+      (p.records||[]).forEach(function(r){ if(!site.records.some(function(x){ return x.date===r.date && x.label===r.label; })) site.records.push(r); });
+      if(p.memo && !(site.memos||{})[item.date]){ site.memos = site.memos||{}; site.memos[item.date] = p.memo; }
+      if(p.photos && p.photos.length){
+        site.photos = site.photos||{}; var arr = site.photos[item.date] = site.photos[item.date]||[];
+        p.photos.forEach(function(u){ if(arr.indexOf(u)<0) arr.push(u); unDead(u); });
+      }
+      if(p.weather){ site.weather = site.weather||{}; site.weather[item.date] = site.weather[item.date] || p.weather; }
+      return site.name+' · '+item.date;
+    }
+    if(item.type==='record'){
+      if(site.dates.indexOf(item.date)<0){ site.dates.push(item.date); sortDates(site); }
+      (p.records||[]).forEach(function(r){
+        var i = site.records.findIndex(function(x){ return x.date===r.date && x.label===r.label; });
+        if(i<0) site.records.push(r);
+      });
+      return site.name+' · '+item.date+' 기록';
+    }
+    if(item.type==='photo'){
+      if(site.dates.indexOf(item.date)<0){ site.dates.push(item.date); sortDates(site); }
+      site.photos = site.photos||{}; var a = site.photos[item.date] = site.photos[item.date]||[];
+      if(a.indexOf(p.photo)<0) a.push(p.photo);
+      unDead(p.photo);
+      return site.name+' · '+item.date+' 사진';
+    }
+  }
+  function refreshSiteViews(){
+    try{ saveState(); }catch(e){}
+    try{ renderSites(); }catch(e){}
+    try{
+      if(state.selectedSiteIdx>=0){ updateSiteMeta(); renderDates(); renderHeatmap(); renderRecords(); renderPhotoCard(); }
+    }catch(e){}
+  }
+
+  /* ── 화면 ── */
+  var TYPE = { site:['🏗','현장'], date:['📅','날짜'], record:['📝','기록'], photo:['📷','사진'] };
+  function ago(ts){
+    var d = Math.floor((Date.now()-ts)/86400000);
+    if(d<1){ var hr = Math.floor((Date.now()-ts)/3600000); return hr<1 ? '방금' : hr+'시간 전'; }
+    return d+'일 전';
+  }
+  function describe(it){
+    var p = it.payload||{};
+    if(it.type==='site') return { title: it.siteName, sub: '기록 '+((p.site&&p.site.records)||[]).length+'건 · 날짜 '+((p.site&&p.site.dates)||[]).length+'개' };
+    if(it.type==='date') return { title: it.siteName+' · '+it.date, sub: '기록 '+(p.records||[]).length+'건' + ((p.photos||[]).length ? ' · 사진 '+p.photos.length+'장' : '') };
+    if(it.type==='record') return { title: it.siteName+' · '+it.date, sub: (p.records||[]).map(function(r){ return r.label+' '+r.value; }).join(', ') };
+    return { title: it.siteName+' · '+it.date, sub: '사진 1장' };
+  }
+  window.openTrash = function(){
+    var m = document.getElementById('trashModal');
+    if(!m){
+      m = document.createElement('div'); m.id = 'trashModal';
+      m.style.cssText = 'position:fixed;inset:0;z-index:999999;background:#f1f5f9;overflow-y:auto;font-family:\'Noto Sans KR\',sans-serif;';
+      document.body.appendChild(m);
+    }
+    m.style.display = 'block';
+    renderTrash();
+  };
+  window.closeTrash = function(){ var m=document.getElementById('trashModal'); if(m) m.style.display='none'; };
+  function renderTrash(){
+    var m = document.getElementById('trashModal'); if(!m) return;
+    all().then(function(list){
+      var rows = list.map(function(it){
+        var t = TYPE[it.type]||['🗑',''], d = describe(it);
+        var thumb = (it.type==='photo' && typeof it.payload.photo==='string' && it.payload.photo.indexOf('idb:')!==0)
+          ? '<img src="'+h(it.payload.photo)+'" style="width:40px;height:40px;border-radius:8px;object-fit:cover;flex-shrink:0;background:#e2e8f0;" onerror="this.outerHTML=\'<div style=&quot;width:40px;height:40px;border-radius:8px;background:#e2e8f0;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;&quot;>📷</div>\'">'
+          : '<div style="width:40px;height:40px;border-radius:8px;background:#e2e8f0;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">'+t[0]+'</div>';
+        var left = KEEP_DAYS - Math.floor((Date.now()-it.deletedAt)/86400000);
+        return '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;margin-bottom:6px;display:flex;align-items:center;gap:10px;">'
+          + thumb
+          + '<div style="flex:1;min-width:0;">'
+          +   '<div style="font-size:13px;font-weight:700;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><span style="font-size:10px;font-weight:800;color:#64748b;background:#f1f5f9;border-radius:4px;padding:1px 5px;margin-right:4px;">'+t[1]+'</span>'+h(d.title)+'</div>'
+          +   '<div style="font-size:11px;color:#64748b;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+h(d.sub)+'</div>'
+          +   '<div style="font-size:10px;color:#94a3b8;margin-top:1px;">'+ago(it.deletedAt)+' 삭제 · '+Math.max(left,0)+'일 뒤 자동 삭제</div>'
+          + '</div>'
+          + '<div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">'
+          +   '<button onclick="__trRestore(\''+it.id+'\')" style="width:auto;padding:6px 12px;border:none;border-radius:8px;background:#2563eb;color:#fff;font-size:12px;font-weight:800;cursor:pointer;">복구</button>'
+          +   '<button onclick="__trDelete(\''+it.id+'\')" style="width:auto;padding:5px 12px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;color:#94a3b8;font-size:11px;font-weight:700;cursor:pointer;">영구삭제</button>'
+          + '</div>'
+          + '</div>';
+      }).join('');
+      m.innerHTML =
+        '<div class="sp-head" style="position:sticky;top:0;z-index:2;background:#0d1b2a;color:#fff;padding:max(10px, env(safe-area-inset-top)) 12px 10px;display:flex;align-items:center;gap:10px;">'
+        + '<button onclick="closeTrash()" style="width:auto;padding:6px 12px;border:none;border-radius:8px;background:rgba(255,255,255,0.12);color:#fff;font-size:15px;cursor:pointer;">←</button>'
+        + '<div style="font-size:16px;font-weight:800;flex:1;">🗑 휴지통</div>'
+        + (list.length ? '<button onclick="__trEmpty()" style="width:auto;padding:6px 10px;border:1px solid rgba(248,113,113,0.5);border-radius:8px;background:transparent;color:#fca5a5;font-size:12px;font-weight:700;cursor:pointer;">비우기</button>' : '')
+        +'</div>'
+        +'<div style="max-width:700px;margin:0 auto;padding:12px 10px 100px;">'
+        + '<div style="font-size:11px;color:#64748b;margin:0 2px 10px;line-height:1.5;">지운 현장·날짜·기록·사진을 '+KEEP_DAYS+'일 동안 보관해요. 휴지통은 이 기기에만 있어요.</div>'
+        + (rows || '<div style="text-align:center;color:#94a3b8;font-size:13px;padding:40px 0;">휴지통이 비어 있어요.</div>')
+        +'</div>';
+    });
+  }
+  window.__trRestore = function(id){
+    all().then(function(list){
+      var it = list.find(function(x){ return x.id===id; }); if(!it) return;
+      try{
+        var what = restore(it);
+        del(id).then(function(){ refreshSiteViews(); renderTrash(); updateTrashCount(); toast(what+' 복구됐어요.'); });
+        try{ if(typeof logAction==='function') logAction('복구', TYPE[it.type][1], what); }catch(e){}
+      }catch(e){ alert(e.message); }
+    });
+  };
+  window.__trDelete = function(id){
+    if(!confirm('영구 삭제하면 다시 복구할 수 없어요. 삭제할까요?')) return;
+    all().then(function(list){
+      var it = list.find(function(x){ return x.id===id; }); if(!it) return;
+      purgeItem(it).then(function(){ renderTrash(); updateTrashCount(); });
+    });
+  };
+  window.__trEmpty = function(){
+    if(!confirm('휴지통의 모든 항목을 영구 삭제할까요?\n다시 복구할 수 없어요.')) return;
+    all().then(function(list){ Promise.all(list.map(purgeItem)).then(function(){ renderTrash(); updateTrashCount(); }); });
+  };
+  function updateTrashCount(){
+    setTimeout(function(){
+      all().then(function(list){
+        document.querySelectorAll('.trash-count').forEach(function(el){ el.textContent = list.length ? '('+list.length+')' : ''; });
+      });
+    }, 100);
+  }
+  window.updateTrashCount = updateTrashCount;
+  setTimeout(updateTrashCount, 1500);
+
+  /* ═════════ ☁️ 동기화 상태 표시 ═════════ */
+  var LIMIT = 1048576;            // Firestore 문서 1개 최대 크기 (1MB)
+  var sizeBytes = 0, lastState = '';
+  function measure(){
+    try{
+      if(typeof collectCloudData !== 'function') return;
+      var str = JSON.stringify(collectCloudData());
+      sizeBytes = new Blob([str]).size;
+    }catch(e){}
+  }
+  function kb(n){ return n>=1048576 ? (n/1048576).toFixed(2)+'MB' : Math.round(n/1024)+'KB'; }
+  function info(){
+    var on = (typeof isAutoSyncOn==='function') ? isAutoSyncOn() : true;
+    var last = null; try{ last = localStorage.getItem(typeof LAST_SYNC_KEY!=='undefined'?LAST_SYNC_KEY:'ssenc_last_sync'); }catch(e){}
+    var mins = last ? Math.floor((Date.now()-new Date(last).getTime())/60000) : null;
+    var txt = mins==null ? '' : (mins<1 ? '방금 전' : mins<60 ? mins+'분 전' : mins<1440 ? Math.floor(mins/60)+'시간 전' : Math.floor(mins/1440)+'일 전');
+    var pct = Math.round(sizeBytes/LIMIT*100);
+    var r;
+    if(!on) r = { color:'#94a3b8', text:'⏸ 자동 동기화 꺼짐', bad:false };
+    else if(lastState==='toobig' || sizeBytes > LIMIT) r = { color:'#ef4444', text:'⛔ 클라우드 용량 초과 — 동기화 안 됨', bad:true };
+    else if(lastState==='login') r = { color:'#ef4444', text:'🔐 구글 로그인 필요 — 동기화 중지', bad:true };
+    else if(lastState==='denied') r = { color:'#ef4444', text:'🚫 클라우드 권한 거부', bad:true };
+    else if(lastState==='error') r = { color:'#ef4444', text:'⚠️ 동기화 실패'+(txt?' (마지막 저장 '+txt+')':''), bad:true };
+    else if(lastState==='syncing') r = { color:'#38bdf8', text:'🔄 저장 중...', bad:false };
+    else if(window._pendingLocalChange && mins!=null && mins>=5) r = { color:'#f59e0b', text:'⏳ 클라우드 저장 대기 중 (마지막 '+txt+')', bad:false };
+    else if(txt) r = { color:'#22c55e', text:'☁️ '+txt+' 저장됨', bad:false };
+    else r = { color:'#f59e0b', text:'☁️ 아직 클라우드에 저장 안 됨', bad:false };
+    r.size = sizeBytes ? ('클라우드 용량 '+kb(sizeBytes)+' / 1MB ('+pct+'%)') : '';
+    r.pct = pct;
+    if(!r.bad && pct >= 85) r.color = '#f59e0b';
+    return r;
+  }
+  // 모든 화면의 ☰ 버튼에 색깔 점
+  var css = document.createElement('style');
+  css.textContent = '.quick-menu-btn{position:relative;}'
+    + '.quick-menu-btn::after{content:"";position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:var(--sync-dot,transparent);box-shadow:0 0 0 2px #0d1b2a;}';
+  css.textContent += '@media (display-mode: fullscreen), (display-mode: standalone){ .sp-head{ padding-top:max(40px, env(safe-area-inset-top)) !important; } }';
+  document.head.appendChild(css);
+
+  function paint(){
+    var r = info();
+    document.documentElement.style.setProperty('--sync-dot', r.color);
+    var line = document.getElementById('qmSyncLine');
+    if(line){
+      var bar = r.size ? '<div style="height:4px;border-radius:3px;background:rgba(255,255,255,0.12);margin-top:6px;overflow:hidden;"><div style="height:100%;width:'+Math.min(r.pct,100)+'%;background:'+(r.pct>=85?'#f59e0b':'#38bdf8')+';"></div></div>' : '';
+      line.innerHTML = '<div style="font-size:12px;font-weight:700;color:'+r.color+';">'+r.text+'</div>'
+        + (r.size ? '<div style="font-size:10px;color:rgba(255,255,255,0.5);margin-top:3px;">'+r.size+'</div>'+bar : '');
+    }
+    // 문제가 생기면 경고 띠 (세션당 상태별 1회, 닫기 가능)
+    var warnKey = r.bad ? r.text.slice(0,4) : (r.pct>=85 ? 'size' : '');
+    if(warnKey && !paint._shown[warnKey]){
+      paint._shown[warnKey] = 1;
+      showWarn(r.bad ? r.text : '⚠️ 클라우드 용량이 '+r.pct+'% 찼어요. 100%가 되면 동기화가 멈춰요.');
+    }
+    if(!warnKey) hideWarn();
+  }
+  paint._shown = {};
+  function showWarn(msg){
+    hideWarn();
+    var b = document.createElement('div'); b.id = 'syncWarnBar';
+    b.style.cssText = 'position:fixed;left:10px;right:10px;bottom:96px;z-index:100000002;background:#7f1d1d;color:#fff;border-radius:12px;padding:11px 12px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(0,0,0,0.3);font-family:\'Noto Sans KR\',sans-serif;max-width:520px;margin:0 auto;';
+    b.innerHTML = '<div style="flex:1;font-size:13px;font-weight:700;line-height:1.4;">'+h(msg)+'<div style="font-size:11px;font-weight:500;opacity:0.8;margin-top:2px;">지금 입력한 내용은 이 폰에만 저장돼 있어요.</div></div>'
+      + '<button style="width:auto;padding:6px 10px;border:1px solid rgba(255,255,255,0.4);border-radius:8px;background:transparent;color:#fff;font-size:12px;font-weight:700;cursor:pointer;" onclick="this.parentNode.remove();if(typeof syncStatusHelp===\'function\')syncStatusHelp();">자세히</button>'
+      + '<button style="width:auto;border:none;background:none;color:rgba(255,255,255,0.7);font-size:20px;cursor:pointer;padding:0 2px;" onclick="this.parentNode.remove()">×</button>';
+    document.body.appendChild(b);
+  }
+  function hideWarn(){ var b=document.getElementById('syncWarnBar'); if(b) b.remove(); }
+
+  // 기존 상태 갱신 함수에 연결
+  try{
+    if(typeof updateSyncStatusUI==='function'){
+      var _u = updateSyncStatusUI;
+      updateSyncStatusUI = function(status){
+        if(status) lastState = status;
+        if(status==='synced' || status==='syncing') { if(status==='synced') measure(); }
+        var r = _u.apply(this, arguments);
+        try{ paint(); }catch(e){}
+        return r;
+      };
+    }
+    if(typeof classifyCloudError==='function'){
+      var _c = classifyCloudError;
+      classifyCloudError = function(err){
+        var msg = String((err && err.message) || err || '');
+        if(/maximum allowed size|exceeds the maximum|too large|1048576/i.test(msg)){ lastState = 'toobig'; measure(); try{ paint(); }catch(e){} return 'error'; }
+        return _c.apply(this, arguments);
+      };
+    }
+  }catch(e){}
+  setTimeout(function(){ measure(); paint(); }, 4000);
+  setInterval(function(){ if(document.visibilityState==='visible'){ measure(); paint(); } }, 60000);
+  window.syncPaint = function(){ measure(); paint(); };
+})();
+
 </script>
 </body>
 </html>
