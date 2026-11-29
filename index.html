@@ -18878,7 +18878,11 @@ function dashFullRender(targetId){
     if(m){ monthSales[m] = (monthSales[m]||0) + tot; }
     if(m === ym) mSales += tot;
     if(m.slice(0,4) === String(now.getFullYear())){ ySales += tot; ySupply += sup; }
-    const u = Math.max(0, tot - num(r.paidAmount));
+    // 기성연동 건은 입금액이 공급가액 기준으로 저장됨 → 부가세 포함으로 환산해서 비교
+    //  (거래처 화면 caCompute와 같은 기준. 환산 안 하면 다 받은 건도 부가세만큼 미수로 잡힘)
+    const _pd = num(r.paidAmount);
+    const paidV = (r._src === '기성') ? Math.min(tot, _pd + Math.round(_pd * 0.1)) : _pd;
+    const u = Math.max(0, tot - paidV);
     if(u > 0){
       unpaidIn += u; unpaidInCnt++;
       const cRaw = r.client || r.site || '기타';
