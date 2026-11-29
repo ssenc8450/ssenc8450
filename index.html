@@ -927,6 +927,7 @@ th{white-space:nowrap;}
     <button onclick="closeDrawer();openGlobalSearch()" style="background:#fff;border:1px solid #e2e8f0;color:#334155;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;padding:6px 12px;border-radius:7px;">🔍 통합검색</button>
     <button onclick="closeDrawer();openQuickRegister()" style="background:#fff;border:1px solid #e2e8f0;color:#334155;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;padding:6px 12px;border-radius:7px;">⚡ 빠른등록</button>
     <button onclick="closeDrawer();openROIAnalysis()" style="background:#fff;border:1px solid #e2e8f0;color:#334155;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;padding:6px 12px;border-radius:7px;">📊 ROI</button>
+    <button onclick="closeDrawer();openSiteProfit()" style="background:#fff;border:1px solid #e2e8f0;color:#334155;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;padding:6px 12px;border-radius:7px;">💹 현장 손익</button>
   </div>
   <div style="margin-top:8px;display:flex;gap:5px;justify-content:center;flex-wrap:wrap;max-width:100%;">
     <button onclick="closeDrawer();openNotiSettings()" style="background:#fff;border:1px solid #e6ebf2;color:#64748b;font-size:11px;font-weight:600;cursor:pointer;font-family:'Noto Sans KR',sans-serif;width:auto;padding:6px 10px;border-radius:7px;">🔔 알림</button>
@@ -1038,6 +1039,7 @@ th{white-space:nowrap;}
       <div class="card">
         <div style="display:flex; align-items:center; gap:8px; margin-bottom:2px;">
           <div id="currentSiteTitle" style="font-size:18px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1;">현장명</div>
+          <button onclick="openSiteReport()" style="width:auto; padding:4px 9px; background:#fee500; border:none; border-radius:8px; color:#191919; cursor:pointer; font-size:12px; font-weight:800; flex-shrink:0;">💬 보고</button>
           <button id="editSiteNameBtn" style="width:auto; padding:4px 8px; background:none; border:1px solid var(--border); border-radius:8px; color:var(--text-sub); cursor:pointer; font-size:12px; display:flex; align-items:center; gap:3px; flex-shrink:0;">
             <i data-lucide="pencil" size="12"></i> 수정
           </button>
@@ -3615,6 +3617,7 @@ function doQuickLogin(){
 
 window._appNavStack = window._appNavStack || [];
 function openApp(type) {
+  if(type==='siteProfit'){ try{ openSiteProfit(); }catch(e){} return; }
   try {
     var curPage = sessionStorage.getItem('ssenc_page');
     if(curPage && curPage !== 'menu' && curPage !== type){
@@ -4135,6 +4138,7 @@ function selectSite(idx) {
   updateArchiveSiteBtn(idx);
   updateSiteMeta(); updateSiteMemoUI(); dwgRender(); siteGeoRender(); renderDates(); renderHeatmap(); renderRecords();
   initPhotoCardHandlers(); renderPhotoCard();
+  try{ if(typeof wxEnsure==='function') wxEnsure(site); }catch(e){}
   $('entryArea').style.display = 'none';
   $('numCard').style.display = 'none';
   $('subNumCard').style.display = 'none';
@@ -4147,7 +4151,8 @@ function updateSiteMeta() {
   const meters = new Set(site.records.filter(r=>r.label).map(r=>r.label.split(' ')[0]));
   const lastDate = site.dates.length
     ? [...site.dates].sort((a,b)=>b.replace(/\//g,'-').localeCompare(a.replace(/\//g,'-')))[0] : '-';
-  $('currentSiteMeta').textContent = '기록 '+site.records.length+'건 | 날짜 '+site.dates.length+'개 | 계측기 '+meters.size+'종 | 최근: '+lastDate;
+  const lastVisit = (site.visits&&site.visits.length) ? site.visits[site.visits.length-1] : null;
+  $('currentSiteMeta').textContent = '기록 '+site.records.length+'건 | 날짜 '+site.dates.length+'개 | 계측기 '+meters.size+'종 | 최근: '+lastDate + (lastVisit ? ' | 도착: '+lastVisit.date.slice(5)+' '+lastVisit.time : '');
 }
 
 // ── Dates ──
@@ -4173,7 +4178,7 @@ function renderDates() {
         'background:' + (isActive?'rgba(37,99,235,0.07)':'var(--bg)') + ';';
       cell.innerHTML =
         '<div style="font-size:11px;font-weight:' + (isActive?'700':'500') + ';color:' + (isActive?'var(--primary)':'var(--text-main)') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + d + '</div>' +
-        '<div style="font-size:10px;color:var(--text-sub);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + recCount + '건' + (memo?' '+memo:'') + '</div>' +
+        '<div style="font-size:10px;color:var(--text-sub);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + (site.weather&&site.weather[d]&&typeof wxShort==='function'?wxShort(site.weather[d])+' ':'') + recCount + '건' + (memo?' '+memo:'') + '</div>' +
         '<span style="position:absolute;top:4px;right:5px;width:16px;height:16px;border-radius:50%;' +
           'background:' + (isActive?'rgba(37,99,235,0.15)':'var(--border)') + ';' +
           'color:' + (isActive?'var(--primary)':'var(--text-sub)') + ';' +
@@ -5912,6 +5917,16 @@ function renderHeatmap() {
     dayLabel.textContent = day;
 
     cell.appendChild(dayLabel);
+    // 🌤 그날 날씨 아이콘 (자동 기록된 경우)
+    try {
+      const _w = site.weather && site.weather[siteDate];
+      if (_w && typeof wxShort === 'function') {
+        const wx = document.createElement('div');
+        wx.style.cssText = 'font-size:9px;line-height:1;margin-top:1px;';
+        wx.textContent = wxShort(_w).replace(/-?\d+°$/, '');
+        cell.appendChild(wx);
+      }
+    } catch(e){}
 
     cell.onclick = () => {
       if (!hasDate) {
@@ -6648,6 +6663,7 @@ function setupEventListeners() {
     if (ex){ const old=ex.value; ex.value=value; if(typeof logAction==='function') logAction('수정','계측값', site.name+' · '+state.selectedDate+' · '+label+' : '+old+' → '+value); }
     else { site.records.push({date:state.selectedDate,label,value}); if(typeof logAction==='function') logAction('입력','계측값', site.name+' · '+state.selectedDate+' · '+label+' = '+value); }
     resetNumpad(); saveState(); renderRecords(); renderHeatmap(); updateSiteMeta(); updateMissingBadge(); showToast('저장됐어요.'); vibrate(30);
+    try{ if(typeof wxEnsure==='function') wxEnsure(site); }catch(e){}
   };
 
   $('memoSaveBtn').onclick = () => {
@@ -15072,7 +15088,8 @@ const SSENC_BACKUP_KEYS = [
   'ssenc_clients',
   'ssenc_quotes',
   'ssenc_maeip',
-  'ssenc_giseong_archived_sites'
+  'ssenc_giseong_archived_sites',
+  'ssenc_site_costs'
 ];
 
 /* ═══════════════════════════════════════════════════════════
@@ -15080,6 +15097,7 @@ const SSENC_BACKUP_KEYS = [
    ═══════════════════════════════════════════════════════════ */
 const CLOUD_USER_ID = 'ssenc8450';  // 로그인 ID와 동일하게 사용
 const CLOUD_KEYS = [
+  'ssenc_site_costs',
   'ssenc_giseong',
   'ssenc_payments',
   'ssenc_hado_expense_ssenc',
@@ -19302,6 +19320,7 @@ function mcMerge(gi){
     <div onclick="quickGo('site')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">🏗</span> 현장 관리</div>
     <div onclick="quickGo('quote')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">📋</span> 견적서 생성</div>
     <div onclick="quickGo('giseong')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">📊</span> 기성 관리</div>
+    <div onclick="closeQuickMenu();openSiteProfit()" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">💹</span> 현장별 손익</div>
     <div onclick="quickGo('maechul')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">💵</span> 매출 관리</div>
     <div onclick="quickGo('maeip')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">💼</span> 매입 관리</div>
     <div onclick="quickGo('ledger')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">📒</span> 장부</div>
@@ -19460,5 +19479,426 @@ document.addEventListener('DOMContentLoaded', function(){
 })();
 </script>
 
+<script>
+/* ═══════════════════════════════════════════════════════════
+   ➕ 추가 기능: 날씨 자동 기록 · 현장 도착 체크 · 카톡 보고 문구 · 현장별 손익
+   ═══════════════════════════════════════════════════════════ */
+(function(){
+  function pad(n){ return String(n).padStart(2,'0'); }
+  function todayDash(){ var d=new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+  function nowHM(){ var d=new Date(); return pad(d.getHours())+':'+pad(d.getMinutes()); }
+  function toDash(d){ return String(d||'').replace(/\//g,'-'); }
+  function toSlash(d){ return String(d||'').replace(/-/g,'/'); }
+  function h(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function toast(m){ try{ showToast(m); }catch(e){ alert(m); } }
+  window.__addonUtil = { pad:pad, todayDash:todayDash, toDash:toDash, toSlash:toSlash, h:h };
+
+  /* ─────────────── 🌤 날씨 자동 기록 (Open-Meteo, 키 불필요) ─────────────── */
+  function wxIcon(c){
+    if(c==null) return '';
+    if(c===0) return '☀️';
+    if(c<=2) return '🌤';
+    if(c===3) return '☁️';
+    if(c===45||c===48) return '🌫';
+    if(c>=71&&c<=77) return '❄️';
+    if(c>=80&&c<=82) return '🌦';
+    if(c>=95) return '⛈';
+    if(c>=51) return '🌧';
+    return '';
+  }
+  window.wxShort = function(w){
+    if(!w) return '';
+    return wxIcon(w.code) + (w.tmax!=null ? Math.round(w.tmax)+'°' : '');
+  };
+  window.wxLong = function(w){
+    if(!w) return '';
+    var t = (w.tmin!=null&&w.tmax!=null) ? (Math.round(w.tmin)+'~'+Math.round(w.tmax)+'℃') : '';
+    var r = (w.rain!=null) ? ('강수 '+(Math.round(w.rain*10)/10)+'mm') : '';
+    return [wxIcon(w.code), t, r].filter(Boolean).join(' ');
+  };
+  var _wxBusy = {};
+  function wxFetchOne(site, date){
+    var g = site.geo || window._lastGeo;
+    if(!g || !g.lat) return Promise.resolve(null);
+    var ds = toDash(date);
+    var age = (new Date(todayDash()) - new Date(ds)) / 86400000;
+    if(age < 0) return Promise.resolve(null);               // 미래 날짜는 건너뜀
+    var base = age > 80 ? 'https://archive-api.open-meteo.com/v1/archive' : 'https://api.open-meteo.com/v1/forecast';
+    var url = base + '?latitude='+g.lat+'&longitude='+g.lng
+      + '&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code'
+      + '&timezone=Asia%2FSeoul&start_date='+ds+'&end_date='+ds;
+    return fetch(url).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+      if(!j || !j.daily || !j.daily.time || !j.daily.time.length) return null;
+      var d = j.daily;
+      return { tmax:d.temperature_2m_max[0], tmin:d.temperature_2m_min[0], rain:d.precipitation_sum[0], code:d.weather_code[0], ts:Date.now(), today: age<1 };
+    }).catch(function(){ return null; });
+  }
+  // 기록이 있는 날짜 중 날씨가 없는 날짜를 채움 (한 번에 최대 6개)
+  window.wxEnsure = function(site, cb){
+    if(!site || !site.dates || !site.dates.length) return;
+    var key = site.name; if(_wxBusy[key]) return; _wxBusy[key] = true;
+    if(!site.weather) site.weather = {};
+    var today = todayDash();
+    var need = site.dates.filter(function(d){
+      var w = site.weather[d];
+      if(!w) return true;
+      return w.today && toDash(d) !== today;             // 당일에 받은 값은 다음날 확정값으로 갱신
+    }).filter(function(d){ return toDash(d) <= today; }).slice(-6);
+    if(!need.length){ _wxBusy[key]=false; return; }
+    var changed = false;
+    Promise.all(need.map(function(d){
+      return wxFetchOne(site, d).then(function(w){ if(w){ site.weather[d] = w; changed = true; } });
+    })).then(function(){
+      _wxBusy[key] = false;
+      if(changed){
+        try{ saveState(); }catch(e){}
+        try{ if(state.sites[state.selectedSiteIdx]===site){ renderDates(); renderHeatmap(); if(typeof renderWxLine==='function') renderWxLine(); } }catch(e){}
+        if(cb) cb();
+      }
+    });
+  };
+
+  /* ─────────────── 📍 현장 도착 자동 체크 ─────────────── */
+  var ARRIVE_M = 300;            // 이 거리(m) 안이면 도착으로 판단
+  function distM(a,b){
+    var R=6371000, toR=Math.PI/180;
+    var dLat=(b.lat-a.lat)*toR, dLng=(b.lng-a.lng)*toR;
+    var x=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(a.lat*toR)*Math.cos(b.lat*toR)*Math.sin(dLng/2)*Math.sin(dLng/2);
+    return 2*R*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+  }
+  function dismissedKey(){ return 'ssenc_arrive_dismiss_'+todayDash(); }
+  function isDismissed(name){
+    try{ return (JSON.parse(localStorage.getItem(dismissedKey())||'[]')).indexOf(name)>=0; }catch(e){ return false; }
+  }
+  function setDismissed(name){
+    try{ var a=JSON.parse(localStorage.getItem(dismissedKey())||'[]'); if(a.indexOf(name)<0) a.push(name); localStorage.setItem(dismissedKey(), JSON.stringify(a)); }catch(e){}
+  }
+  function recordVisit(site){
+    if(!site.visits) site.visits = [];
+    var t = todayDash();
+    if(site.visits.some(function(v){ return v.date===t; })) return;
+    site.visits.push({ date:t, time:nowHM() });
+    if(site.visits.length > 200) site.visits = site.visits.slice(-200);
+    try{ saveState(); }catch(e){}
+    try{ if(typeof logAction==='function') logAction('도착','현장', site.name+' '+t+' '+nowHM()); }catch(e){}
+  }
+  function hideArrive(){ var b=document.getElementById('arriveBanner'); if(b) b.remove(); }
+  function showArrive(site, idx, dist){
+    if(document.getElementById('arriveBanner')) return;
+    var b = document.createElement('div');
+    b.id = 'arriveBanner';
+    b.style.cssText = 'position:fixed;left:10px;right:10px;bottom:96px;z-index:100000003;background:#0d1b2a;color:#fff;border-radius:14px;padding:13px 14px;box-shadow:0 10px 30px rgba(0,0,0,0.35);font-family:\'Noto Sans KR\',sans-serif;max-width:520px;margin:0 auto;';
+    b.innerHTML =
+      '<div style="font-size:12px;color:#93c5fd;font-weight:700;">📍 현장 도착 · 약 '+Math.round(dist)+'m</div>'
+      +'<div style="font-size:16px;font-weight:800;margin:3px 0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+h(site.name)+'</div>'
+      +'<div style="display:flex;gap:8px;">'
+      +  '<button id="arriveGo" style="flex:2;padding:10px;border:none;border-radius:9px;background:#2563eb;color:#fff;font-size:14px;font-weight:800;cursor:pointer;">오늘 계측 시작</button>'
+      +  '<button id="arriveNo" style="flex:1;padding:10px;border:1px solid rgba(255,255,255,0.25);border-radius:9px;background:transparent;color:#cbd5e1;font-size:13px;font-weight:700;cursor:pointer;">닫기</button>'
+      +'</div>';
+    document.body.appendChild(b);
+    document.getElementById('arriveNo').onclick = function(){ setDismissed(site.name); hideArrive(); };
+    document.getElementById('arriveGo').onclick = function(){
+      setDismissed(site.name); hideArrive();
+      try{
+        var sa = document.getElementById('siteApp');
+        if(!sa || sa.style.display==='none'){ if(typeof openApp==='function') openApp('site'); }
+      }catch(e){}
+      setTimeout(function(){
+        try{
+          var i = state.sites.indexOf(site); if(i<0) i = idx;
+          selectSite(i);
+          addDate(toSlash(todayDash()));
+          toast(site.name+' 오늘 계측을 시작합니다.');
+        }catch(e){ console.warn(e); }
+      }, 250);
+    };
+  }
+  function arriveCheck(){
+    if(!navigator.geolocation || document.hidden) return;
+    if(typeof state==='undefined' || !state.sites) return;
+    navigator.geolocation.getCurrentPosition(function(pos){
+      var me = { lat:pos.coords.latitude, lng:pos.coords.longitude };
+      window._lastGeo = { lat:+me.lat.toFixed(4), lng:+me.lng.toFixed(4) };
+      var acc = Math.min(pos.coords.accuracy||0, 500);
+      var arch = state.archived || [];
+      var best = null;
+      state.sites.forEach(function(s, i){
+        if(arch.indexOf(i)>=0 || !s.geo || !s.geo.lat) return;
+        var d = distM(me, s.geo);
+        if(d <= ARRIVE_M + acc*0.5 && (!best || d < best.d)) best = { s:s, i:i, d:d };
+      });
+      if(!best) return;
+      recordVisit(best.s);
+      if(!isDismissed(best.s.name)) showArrive(best.s, best.i, best.d);
+    }, function(){}, { enableHighAccuracy:false, timeout:15000, maximumAge:60000 });
+  }
+  function arriveStart(){
+    var go = function(){
+      arriveCheck();
+      setInterval(arriveCheck, 3*60*1000);
+      document.addEventListener('visibilitychange', function(){ if(!document.hidden) arriveCheck(); });
+    };
+    // 위치 권한이 이미 허용된 경우에만 자동 실행 (켤 때마다 권한 팝업이 뜨지 않게)
+    try{
+      if(navigator.permissions && navigator.permissions.query){
+        navigator.permissions.query({name:'geolocation'}).then(function(p){
+          if(p.state==='granted') go();
+          else p.onchange = function(){ if(p.state==='granted') go(); };
+        }).catch(go);
+        return;
+      }
+    }catch(e){}
+    go();
+  }
+  window.arriveCheck = arriveCheck;
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', function(){ setTimeout(arriveStart, 2500); });
+  else setTimeout(arriveStart, 2500);
+
+  /* ─────────────── 💬 카톡 보고 문구 ─────────────── */
+  function firstNum(v){ var m=String(v||'').match(/-?\d+(\.\d+)?/); return m?parseFloat(m[0]):NaN; }
+  function decimals(v){ var m=String(v||'').match(/-?\d+(?:\.(\d+))?/); return m&&m[1]?m[1].length:0; }
+  function weekday(ds){ return ['일','월','화','수','목','금','토'][new Date(ds+'T12:00:00').getDay()]; }
+  window.buildSiteReport = function(site, date){
+    var ds = toDash(date);
+    var recs = site.records.filter(function(r){ return r.date===date; });
+    var lines = [];
+    lines.push('[계측 보고] '+site.name);
+    var w = site.weather && site.weather[date];
+    lines.push('📅 '+ds+' ('+weekday(ds)+')'+(w?' · '+wxLong(w):''));
+    if(!recs.length){
+      lines.push('계측 기록 없음');
+    } else {
+      var byType = {};
+      recs.forEach(function(r){ var t=(r.label||'').split(' ')[0]||'기타'; byType[t]=(byType[t]||0)+1; });
+      var typeStr = Object.keys(byType).map(function(t){ return t+' '+byType[t]; }).join(', ');
+      lines.push('✅ 계측 '+recs.length+'개소 완료 ('+typeStr+')');
+      // 직전 회차 대비 변화량
+      var prevDates = site.dates.filter(function(d){ return toDash(d) < ds; }).sort(function(a,b){ return toDash(b).localeCompare(toDash(a)); });
+      var changes = [];
+      recs.forEach(function(r){
+        var cur = firstNum(r.value); if(isNaN(cur)) return;
+        for(var i=0;i<prevDates.length;i++){
+          var p = site.records.find(function(x){ return x.date===prevDates[i] && x.label===r.label; });
+          if(p){ var pv=firstNum(p.value); if(!isNaN(pv)) changes.push({ label:r.label, diff:cur-pv, dec:Math.max(decimals(r.value),decimals(p.value)) }); break; }
+        }
+      });
+      if(changes.length){
+        changes.sort(function(a,b){ return Math.abs(b.diff)-Math.abs(a.diff); });
+        var top = changes.slice(0,3).filter(function(c){ return c.diff!==0; });
+        if(top.length){
+          lines.push('📈 직전 회차 대비 큰 변화');
+          top.forEach(function(c){ lines.push('  · '+c.label+' '+(c.diff>0?'+':'')+c.diff.toFixed(Math.min(Math.max(c.dec,1),4))); });
+        } else {
+          lines.push('📈 직전 회차 대비 변화 없음');
+        }
+      }
+    }
+    var memo = (site.memos && site.memos[date]) || '';
+    lines.push('📝 특이사항: '+(memo || '없음'));
+    return lines.join('\n');
+  };
+  function copyText(t){
+    if(navigator.clipboard && window.isSecureContext){
+      return navigator.clipboard.writeText(t).then(function(){ return true; }).catch(function(){ return legacyCopy(t); });
+    }
+    return Promise.resolve(legacyCopy(t));
+  }
+  function legacyCopy(t){
+    var ta=document.createElement('textarea'); ta.value=t; ta.style.cssText='position:fixed;left:-9999px;top:0;';
+    document.body.appendChild(ta); ta.select(); var ok=false; try{ ok=document.execCommand('copy'); }catch(e){} ta.remove(); return ok;
+  }
+  window.openSiteReport = function(){
+    var site = state.sites[state.selectedSiteIdx]; if(!site) return;
+    var date = state.selectedDate;
+    if(!date){
+      var withRec = site.dates.filter(function(d){ return site.records.some(function(r){ return r.date===d; }); });
+      date = withRec.sort(function(a,b){ return toDash(b).localeCompare(toDash(a)); })[0];
+    }
+    if(!date){ toast('계측 기록이 있는 날짜가 없어요.'); return; }
+    var m = document.getElementById('siteReportModal');
+    if(m) m.remove();
+    m = document.createElement('div');
+    m.id = 'siteReportModal';
+    m.style.cssText = 'position:fixed;inset:0;z-index:999999;background:rgba(0,0,0,0.55);display:flex;align-items:flex-end;justify-content:center;font-family:\'Noto Sans KR\',sans-serif;';
+    m.onclick = function(e){ if(e.target===m) m.remove(); };
+    var dateOpts = site.dates.slice().sort(function(a,b){ return toDash(b).localeCompare(toDash(a)); })
+      .map(function(d){ return '<option value="'+h(d)+'"'+(d===date?' selected':'')+'>'+h(toDash(d))+'</option>'; }).join('');
+    m.innerHTML =
+      '<div style="background:#fff;width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));box-sizing:border-box;">'
+      +'<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">'
+      +  '<div style="font-size:16px;font-weight:800;color:#0f172a;flex:1;">💬 보고 문구</div>'
+      +  '<select id="srDate" style="width:auto;padding:6px 8px;font-size:13px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;">'+dateOpts+'</select>'
+      +  '<button id="srClose" style="width:auto;border:none;background:none;font-size:22px;color:#94a3b8;cursor:pointer;padding:0 4px;">×</button>'
+      +'</div>'
+      +'<textarea id="srText" style="width:100%;height:220px;box-sizing:border-box;font-size:14px;line-height:1.55;padding:12px;border:1px solid #cbd5e1;border-radius:10px;color:#0f172a;background:#f8fafc;font-family:inherit;resize:vertical;"></textarea>'
+      +'<div style="font-size:11px;color:#94a3b8;margin:6px 2px 10px;">내용은 보내기 전에 직접 고쳐도 돼요.</div>'
+      +'<div style="display:flex;gap:8px;">'
+      +  '<button id="srCopy" style="flex:1;padding:12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0f172a;font-size:14px;font-weight:800;cursor:pointer;">복사</button>'
+      +  '<button id="srShare" style="flex:2;padding:12px;border:none;border-radius:10px;background:#fee500;color:#191919;font-size:14px;font-weight:800;cursor:pointer;">카톡으로 보내기</button>'
+      +'</div>'
+      +'</div>';
+    document.body.appendChild(m);
+    var ta = document.getElementById('srText');
+    var fill = function(d){ ta.value = buildSiteReport(site, d); };
+    fill(date);
+    document.getElementById('srDate').onchange = function(){ fill(this.value); };
+    document.getElementById('srClose').onclick = function(){ m.remove(); };
+    document.getElementById('srCopy').onclick = function(){
+      copyText(ta.value).then(function(ok){ toast(ok?'복사됐어요. 카톡에 붙여넣기 하세요.':'복사에 실패했어요. 길게 눌러 직접 복사해 주세요.'); });
+    };
+    document.getElementById('srShare').onclick = function(){
+      var t = ta.value;
+      if(navigator.share){
+        navigator.share({ text:t }).catch(function(){});
+      } else {
+        copyText(t).then(function(){ toast('복사됐어요. 카톡을 열어 붙여넣기 하세요.'); });
+      }
+    };
+    // 날씨가 아직 없으면 받아서 문구 갱신
+    if(!(site.weather && site.weather[date])){
+      var edited = false; ta.addEventListener('input', function(){ edited = true; });
+      wxEnsure(site, function(){ var s=document.getElementById('srDate'); if(s && !edited && document.body.contains(ta)) fill(s.value); });
+    }
+  };
+
+  /* ─────────────── 💹 현장별 손익 ─────────────── */
+  var SC_KEY = 'ssenc_site_costs';
+  var SC_CATS = ['인건비','출장비(유류·톨비)','자재비','장비','외주','식대','기타'];
+  function scGet(){ try{ return JSON.parse(localStorage.getItem(SC_KEY)||'[]'); }catch(e){ return []; } }
+  function scSave(d){ localStorage.setItem(SC_KEY, JSON.stringify(d)); try{ if(typeof autoSyncUpload==='function') autoSyncUpload(); }catch(e){} }
+  function won(n){ return Math.round(n||0).toLocaleString('ko-KR'); }
+  function wonS(n){ n=Math.round(n||0); if(n>=100000000) return (Math.round(n/10000000)/10)+'억'; if(n>=10000) return Math.round(n/10000).toLocaleString('ko-KR')+'만'; return n.toLocaleString('ko-KR'); }
+  function num(v){ return parseFloat(String(v==null?'':v).replace(/,/g,''))||0; }
+  var spYear = 'all', spOpen = null;
+
+  function spCollect(){
+    var claims=[], pays=[], maeip=[];
+    try{ claims = gsGetClaims(); }catch(e){ try{ claims=JSON.parse(localStorage.getItem('ssenc_giseong')||'[]'); }catch(_){} }
+    try{ pays = gsGetPayments(); }catch(e){ try{ pays=JSON.parse(localStorage.getItem('ssenc_payments')||'[]'); }catch(_){} }
+    try{ maeip = JSON.parse(localStorage.getItem('ssenc_maeip')||'[]'); }catch(e){}
+    var costs = scGet();
+    var inYear = function(d){ return spYear==='all' || String(d||'').slice(0,4)===spYear; };
+    var map = {};
+    var get = function(name){ name=String(name||'').trim(); if(!name) return null; if(!map[name]) map[name]={ site:name, sales:0, paid:0, cost:0, costs:[], legacy:0 }; return map[name]; };
+    claims.forEach(function(c){ if(!inYear(c.date)) return; var s=get(c.site); if(s) s.sales += num(c.amount); });
+    pays.forEach(function(p){ if(!inYear(p.date)) return; var s=get(p.site); if(s) s.paid += num(p.amount); });
+    maeip.forEach(function(m){ if(!m.site || !inYear(m.date)) return; var s=get(m.site); if(s){ s.cost += num(m.amount); s.legacy += num(m.amount); } });
+    costs.forEach(function(c){ if(!inYear(c.date)) return; var s=get(c.site); if(s){ s.cost += num(c.amount); s.costs.push(c); } });
+    var list = Object.keys(map).map(function(k){ var s=map[k]; s.profit=s.sales-s.cost; s.margin=s.sales>0?s.profit/s.sales*100:0; s.unpaid=Math.max(0,s.sales-s.paid); return s; });
+    list.sort(function(a,b){ return b.sales-a.sales || b.cost-a.cost; });
+    var years = {};
+    claims.concat(costs).forEach(function(x){ var y=String(x.date||'').slice(0,4); if(/^\d{4}$/.test(y)) years[y]=1; });
+    return { list:list, years:Object.keys(years).sort().reverse() };
+  }
+
+  window.openSiteProfit = function(){
+    if(typeof isLoggedIn!=='undefined' && !isLoggedIn && typeof requireLogin==='function'){ requireLogin('siteProfit'); return; }
+    var m = document.getElementById('siteProfitModal');
+    if(!m){
+      m = document.createElement('div');
+      m.id = 'siteProfitModal';
+      var st=document.createElement('style'); st.textContent='@media (display-mode: fullscreen), (display-mode: standalone){ .sp-head{ padding-top:max(40px, env(safe-area-inset-top)) !important; } }'; document.head.appendChild(st);
+      m.style.cssText = 'position:fixed;inset:0;z-index:999999;background:#f1f5f9;overflow-y:auto;font-family:\'Noto Sans KR\',sans-serif;';
+      document.body.appendChild(m);
+    }
+    m.style.display = 'block';
+    spRender();
+  };
+  window.closeSiteProfit = function(){ var m=document.getElementById('siteProfitModal'); if(m) m.style.display='none'; };
+
+  function spRender(){
+    var m = document.getElementById('siteProfitModal'); if(!m) return;
+    var data = spCollect();
+    var T = data.list.reduce(function(a,s){ a.sales+=s.sales; a.cost+=s.cost; a.unpaid+=s.unpaid; return a; }, {sales:0,cost:0,unpaid:0});
+    T.profit = T.sales - T.cost;
+    var yearBtns = ['all'].concat(data.years).map(function(y){
+      var on = y===spYear;
+      return '<button onclick="__spYear(\''+y+'\')" style="width:auto;flex-shrink:0;padding:6px 12px;border-radius:16px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid '+(on?'#0d1b2a':'#cbd5e1')+';background:'+(on?'#0d1b2a':'#fff')+';color:'+(on?'#fff':'#475569')+';">'+(y==='all'?'전체':y+'년')+'</button>';
+    }).join('');
+    var tile = function(label, val, color){ return '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 8px;text-align:center;min-width:0;"><div style="font-size:15px;font-weight:800;color:'+color+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+val+'</div><div style="font-size:10px;color:#64748b;margin-top:3px;font-weight:600;">'+label+'</div></div>'; };
+    var rows = data.list.map(function(s){
+      var open = spOpen===s.site;
+      var pc = s.profit>=0 ? '#059669' : '#dc2626';
+      var html = '<div style="background:#fff;border:1px solid '+(open?'#2563eb':'#e2e8f0')+';border-radius:12px;margin-bottom:6px;overflow:hidden;">'
+        +'<div onclick="__spToggle(this)" data-site="'+h(s.site)+'" style="padding:10px 12px;cursor:pointer;display:flex;align-items:center;gap:10px;">'
+        +  '<div style="flex:1;min-width:0;">'
+        +    '<div style="font-size:14px;font-weight:700;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+h(s.site)+'</div>'
+        +    '<div style="font-size:11px;color:#64748b;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">매출 '+won(s.sales)+' · 비용 '+won(s.cost)+(s.unpaid>0?' · <span style="color:#d97706;">미수 '+won(s.unpaid)+'</span>':'')+'</div>'
+        +  '</div>'
+        +  '<div style="text-align:right;flex-shrink:0;">'
+        +    '<div style="font-size:14px;font-weight:800;color:'+pc+';">'+(s.profit<0?'-':'')+won(Math.abs(s.profit))+'</div>'
+        +    '<div style="font-size:10px;color:#94a3b8;">'+(s.sales>0?('이익률 '+s.margin.toFixed(0)+'%'):'매출 없음')+'</div>'
+        +  '</div>'
+        +'</div>';
+      if(open){
+        var opts = SC_CATS.map(function(c){ return '<option>'+c+'</option>'; }).join('');
+        var costRows = s.costs.slice().sort(function(a,b){ return String(b.date).localeCompare(String(a.date)); }).map(function(c){
+          return '<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #f1f5f9;font-size:12px;">'
+            +'<span style="color:#94a3b8;flex-shrink:0;">'+h(String(c.date).slice(5))+'</span>'
+            +'<span style="flex:1;min-width:0;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+h(c.category)+(c.note?' · '+h(c.note):'')+'</span>'
+            +'<span style="font-weight:700;color:#0f172a;flex-shrink:0;">'+won(c.amount)+'</span>'
+            +'<button onclick="__spDel(\''+h(c.id)+'\')" style="width:auto;border:none;background:none;color:#cbd5e1;font-size:16px;cursor:pointer;padding:0 2px;flex-shrink:0;">×</button>'
+            +'</div>';
+        }).join('');
+        if(s.legacy>0) costRows += '<div style="padding:7px 0;border-top:1px solid #f1f5f9;font-size:11px;color:#94a3b8;">+ 매입관리에서 이 현장으로 등록된 매입 '+won(s.legacy)+'원 포함</div>';
+        var inp = 'box-sizing:border-box;padding:8px;font-size:13px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;';
+        html += '<div style="padding:4px 12px 12px;background:#f8fafc;border-top:1px solid #e2e8f0;">'
+          +'<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0;font-size:11px;color:#64748b;text-align:center;">'
+          +  '<div>기성 매출<br><b style="color:#0f172a;font-size:13px;">'+won(s.sales)+'</b></div>'
+          +  '<div>입금<br><b style="color:#0f172a;font-size:13px;">'+won(s.paid)+'</b></div>'
+          +  '<div>미수<br><b style="color:'+(s.unpaid>0?'#d97706':'#0f172a')+';font-size:13px;">'+won(s.unpaid)+'</b></div>'
+          +'</div>'
+          +'<div style="font-size:12px;font-weight:800;color:#0f172a;margin:10px 0 4px;">비용 내역</div>'
+          +(costRows || '<div style="font-size:12px;color:#94a3b8;padding:6px 0;">아직 등록된 비용이 없어요.</div>')
+          +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px;">'
+          +  '<input id="spDate" type="date" value="'+todayDash()+'" style="'+inp+'width:100%;">'
+          +  '<select id="spCat" style="'+inp+'width:100%;">'+opts+'</select>'
+          +  '<input id="spAmt" inputmode="numeric" placeholder="금액 (원)" style="'+inp+'width:100%;" oninput="var v=this.value.replace(/[^0-9]/g,\'\');this.value=v?Number(v).toLocaleString(\'ko-KR\'):\'\';">'
+          +  '<input id="spNote" placeholder="메모 (선택)" style="'+inp+'width:100%;">'
+          +'</div>'
+          +'<button onclick="__spAdd()" style="width:100%;margin-top:8px;padding:10px;border:none;border-radius:9px;background:#0d1b2a;color:#fff;font-size:13px;font-weight:800;cursor:pointer;">+ 비용 추가</button>'
+          +'</div>';
+      }
+      return html + '</div>';
+    }).join('');
+    m.innerHTML =
+      '<div class="sp-head" style="position:sticky;top:0;z-index:2;background:#0d1b2a;color:#fff;padding:max(10px, env(safe-area-inset-top)) 12px 10px;display:flex;align-items:center;gap:10px;">'
+      + '<button onclick="closeSiteProfit()" style="width:auto;padding:6px 12px;border:none;border-radius:8px;background:rgba(255,255,255,0.12);color:#fff;font-size:15px;cursor:pointer;">←</button>'
+      + '<div style="font-size:16px;font-weight:800;">💹 현장별 손익</div>'
+      +'</div>'
+      +'<div style="max-width:700px;margin:0 auto;padding:12px 10px 100px;">'
+      + '<div style="display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;">'+yearBtns+'</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px;">'
+      +   tile('매출', wonS(T.sales), '#0f172a') + tile('비용', wonS(T.cost), '#0f172a')
+      +   tile('이익', (T.profit<0?'-':'')+wonS(Math.abs(T.profit)), T.profit>=0?'#059669':'#dc2626') + tile('미수', wonS(T.unpaid), T.unpaid>0?'#d97706':'#0f172a')
+      + '</div>'
+      + '<div style="font-size:11px;color:#64748b;margin:0 2px 8px;line-height:1.5;">매출은 기성관리 청구액, 비용은 현장을 눌러 직접 넣은 금액이에요. 금액은 부가세 빼고 넣으면 정확해요.</div>'
+      + (rows || '<div style="text-align:center;color:#94a3b8;font-size:13px;padding:30px 0;">기성 청구 내역이 없어요.<br>기성관리에서 청구를 등록하면 여기에 현장별로 나와요.</div>')
+      +'</div>';
+  }
+  window.__spYear = function(y){ spYear=y; spRender(); };
+  window.__spToggle = function(el){ var s=el.getAttribute('data-site'); spOpen = (spOpen===s)?null:s; spRender(); };
+  window.__spAdd = function(){
+    if(!spOpen) return;
+    var amt = num(document.getElementById('spAmt').value);
+    if(amt<=0){ toast('금액을 입력해 주세요.'); return; }
+    var c = { id:Date.now()+'_'+Math.random().toString(36).slice(2,6), site:spOpen,
+      date:document.getElementById('spDate').value || todayDash(),
+      category:document.getElementById('spCat').value, amount:amt,
+      note:document.getElementById('spNote').value.trim(), createdAt:Date.now() };
+    var list = scGet(); list.push(c); scSave(list);
+    try{ if(typeof logAction==='function') logAction('등록','현장비용', spOpen+' · '+c.category+' ₩'+won(amt)); }catch(e){}
+    spRender(); toast('비용이 추가됐어요.');
+  };
+  window.__spDel = function(id){
+    var list = scGet(); var c = list.find(function(x){ return String(x.id)===String(id); }); if(!c) return;
+    if(!confirm(c.category+' '+won(c.amount)+'원을 삭제할까요?')) return;
+    scSave(list.filter(function(x){ return String(x.id)!==String(id); }));
+    try{ if(typeof logAction==='function') logAction('삭제','현장비용', c.site+' · '+c.category+' ₩'+won(c.amount)); }catch(e){}
+    spRender();
+  };
+})();
+
+</script>
 </body>
 </html>
