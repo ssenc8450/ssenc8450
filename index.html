@@ -19724,19 +19724,22 @@ document.addEventListener('DOMContentLoaded', function(){
     var dateOpts = site.dates.slice().sort(function(a,b){ return toDash(b).localeCompare(toDash(a)); })
       .map(function(d){ return '<option value="'+h(d)+'"'+(d===date?' selected':'')+'>'+h(toDash(d))+'</option>'; }).join('');
     m.innerHTML =
-      '<div style="background:#fff;width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));box-sizing:border-box;">'
+      '<div class="sr-sheet" style="background:#fff;width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom));box-sizing:border-box;max-height:calc(100dvh - 40px);overflow-y:auto;">'
       +'<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">'
       +  '<div style="font-size:16px;font-weight:800;color:#0f172a;flex:1;">💬 보고 문구</div>'
       +  '<select id="srDate" style="width:auto;padding:6px 8px;font-size:13px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;">'+dateOpts+'</select>'
       +  '<button id="srClose" style="width:auto;border:none;background:none;font-size:22px;color:#94a3b8;cursor:pointer;padding:0 4px;">×</button>'
       +'</div>'
-      +'<textarea id="srText" style="width:100%;height:220px;box-sizing:border-box;font-size:14px;line-height:1.55;padding:12px;border:1px solid #cbd5e1;border-radius:10px;color:#0f172a;background:#f8fafc;font-family:inherit;resize:vertical;"></textarea>'
+      +'<textarea id="srText" style="width:100%;height:min(200px, 32dvh);box-sizing:border-box;font-size:14px;line-height:1.55;padding:12px;border:1px solid #cbd5e1;border-radius:10px;color:#0f172a;background:#f8fafc;font-family:inherit;resize:vertical;"></textarea>'
       +'<div style="font-size:11px;color:#94a3b8;margin:6px 2px 10px;">내용은 보내기 전에 직접 고쳐도 돼요.</div>'
       +'<div style="display:flex;gap:8px;">'
       +  '<button id="srCopy" style="flex:1;padding:12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0f172a;font-size:14px;font-weight:800;cursor:pointer;">복사</button>'
       +  '<button id="srShare" style="flex:2;padding:12px;border:none;border-radius:10px;background:#fee500;color:#191919;font-size:14px;font-weight:800;cursor:pointer;">카톡으로 보내기</button>'
       +'</div>'
       +'</div>';
+    if(!document.getElementById('srSheetStyle')){ var st=document.createElement('style'); st.id='srSheetStyle';
+      st.textContent='@media (display-mode: fullscreen), (display-mode: standalone){ .sr-sheet{ padding-bottom:max(64px, calc(16px + env(safe-area-inset-bottom))) !important; } }';
+      document.head.appendChild(st); }
     document.body.appendChild(m);
     var ta = document.getElementById('srText');
     var fill = function(d){ ta.value = buildSiteReport(site, d); };
