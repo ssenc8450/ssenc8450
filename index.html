@@ -929,6 +929,7 @@ th{white-space:nowrap;}
     <button onclick="closeDrawer();openROIAnalysis()" style="background:#fff;border:1px solid #e2e8f0;color:#334155;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;padding:6px 12px;border-radius:7px;">📊 ROI</button>
     <button onclick="closeDrawer();openSiteProfit()" style="background:#fff;border:1px solid #e2e8f0;color:#334155;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;padding:6px 12px;border-radius:7px;">💹 현장 손익</button>
     <button onclick="closeDrawer();openTrash()" style="background:#fff;border:1px solid #e2e8f0;color:#334155;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;padding:6px 12px;border-radius:7px;">🗑 휴지통</button>
+    <button onclick="closeDrawer();openAnnualReport()" style="background:#fff;border:1px solid #e2e8f0;color:#334155;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;padding:6px 12px;border-radius:7px;">📈 연간 실적</button>
   </div>
   <div style="margin-top:8px;display:flex;gap:5px;justify-content:center;flex-wrap:wrap;max-width:100%;">
     <button onclick="closeDrawer();openNotiSettings()" style="background:#fff;border:1px solid #e6ebf2;color:#64748b;font-size:11px;font-weight:600;cursor:pointer;font-family:'Noto Sans KR',sans-serif;width:auto;padding:6px 10px;border-radius:7px;">🔔 알림</button>
@@ -1514,6 +1515,7 @@ th{white-space:nowrap;}
     <div class="ov-bar">
       <span>📄 견적서 미리보기</span>
       <div class="ov-btns">
+        <button class="ov-btn" onclick="quoteShare()" style="background:#fee500;color:#191919;border:none;font-weight:800;">💬 카톡 보내기</button>
         <button class="ov-btn ov-btn-print" onclick="savePreviewAsPDF('print')">🖨 인쇄</button>
         <button class="ov-btn ov-btn-close" onclick="closePreview()">✕ 닫기</button>
       </div>
@@ -3619,6 +3621,7 @@ function doQuickLogin(){
 window._appNavStack = window._appNavStack || [];
 function openApp(type) {
   if(type==='siteProfit'){ try{ openSiteProfit(); }catch(e){} return; }
+  if(type==='annualReport'){ try{ openAnnualReport(); }catch(e){} return; }
   try {
     var curPage = sessionStorage.getItem('ssenc_page');
     if(curPage && curPage !== 'menu' && curPage !== type){
@@ -7844,6 +7847,11 @@ async function savePreviewAsPDF(mode){
     + '<div class="page">' + page2 + '</div>'
     + '</body></html>';
 
+  if(mode === 'share'){
+    // 💬 PDF로 만들어 공유 창(카톡 등)으로 보내기
+    if(typeof window.saveDocAsPDF !== 'function'){ alert('PDF 기능을 쓸 수 없어요.'); return false; }
+    return await window.saveDocAsPDF(docHtml, fileTitle + '.pdf');
+  }
   window.printDocHtml(docHtml, { title: fileTitle });
 }
 function quotePrintCSS(){
@@ -19020,6 +19028,9 @@ function dashFullRender(targetId){
        +  '<div style="font-size:10px;color:#94a3b8;margin-top:3px;">' + unpaidOutCnt + '건 미지급</div></div>'
        +  '</div>';
 
+  /* 📤 답 없는 견적 */
+  try { if(typeof followCardHtml === 'function'){ const _f = followCardHtml(); if(_f) html += _f; } } catch(e){}
+
   /* ④ 6개월 매출/매입 추이 */
   const months = [];
   for(let i=5; i>=0; i--){
@@ -19334,6 +19345,7 @@ function mcMerge(gi){
     <div onclick="quickGo('quote')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">📋</span> 견적서 생성</div>
     <div onclick="quickGo('giseong')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">📊</span> 기성 관리</div>
     <div onclick="closeQuickMenu();openSiteProfit()" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">💹</span> 현장별 손익</div>
+    <div onclick="closeQuickMenu();openAnnualReport()" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">📈</span> 연간 실적</div>
     <div onclick="closeQuickMenu();openTrash()" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">🗑</span> 휴지통 <span class="trash-count" style="font-size:12px;color:rgba(255,255,255,0.5);font-weight:600;"></span></div>
     <div onclick="quickGo('maechul')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">💵</span> 매출 관리</div>
     <div onclick="quickGo('maeip')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">💼</span> 매입 관리</div>
@@ -20305,6 +20317,290 @@ document.addEventListener('DOMContentLoaded', function(){
   setTimeout(function(){ measure(); paint(); }, 4000);
   setInterval(function(){ if(document.visibilityState==='visible'){ measure(); paint(); } }, 60000);
   window.syncPaint = function(){ measure(); paint(); };
+})();
+
+</script>
+<script>
+/* ═══════════════════════════════════════════════════════════
+   📤 견적서 카톡 공유 + 후속 연락 알림 · 📈 연간 실적 요약
+   ═══════════════════════════════════════════════════════════ */
+(function(){
+  var FOLLOW_DAYS = 3;     // 보낸 뒤 이 일수가 지나도 결과가 없으면 알림
+  function h(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function pad(n){ return String(n).padStart(2,'0'); }
+  function ymd(d){ d=d||new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+  function days(iso){ if(!iso) return 0; var a=new Date(iso); a.setHours(0,0,0,0); var b=new Date(); b.setHours(0,0,0,0); return Math.round((b-a)/86400000); }
+  function n(v){ return parseFloat(String(v==null?'':v).replace(/,/g,''))||0; }
+  function won(v){ return Math.round(v||0).toLocaleString('ko-KR'); }
+  function toast(m){ try{ (window.showQToast||window.showToast)(m); }catch(e){ try{ showToast(m); }catch(_){ alert(m); } } }
+  function qList(){ try{ return getQuoteList(); }catch(e){ try{ return JSON.parse(localStorage.getItem('ssenc_quotes')||'[]'); }catch(_){ return []; } } }
+  function qSave(list){ try{ saveQuoteList(list); }catch(e){ localStorage.setItem('ssenc_quotes', JSON.stringify(list)); } try{ if(typeof autoSyncUpload==='function') autoSyncUpload(); }catch(e){} }
+
+  // 견적 금액 (공급가액)
+  window.quoteSupplyOf = function(q){
+    var t = 0;
+    if(q.partItems){
+      ['material','labor','drilling','service'].forEach(function(k){
+        (q.partItems[k]||[]).forEach(function(it){ t += n(it.qty) * n(it.price); });
+      });
+    } else (q.items||[]).forEach(function(it){ t += n(it.qty) * n(it.price); });
+    return Math.round(t);
+  };
+  function clientPhone(name){
+    try{
+      var key = (typeof window.companyKey==='function') ? window.companyKey(name) : name;
+      var book = JSON.parse(localStorage.getItem('ssenc_clients')||'[]');
+      var c = book.find(function(b){ var k=(typeof window.companyKey==='function')?window.companyKey(b.name||''):b.name; return k===key; });
+      return c && c.phone ? String(c.phone).replace(/[^0-9+]/g,'') : '';
+    }catch(e){ return ''; }
+  }
+
+  /* ─── 보낸 기록 ─── */
+  window.quoteMarkSent = function(editId){
+    var list = qList(); var q = list.find(function(x){ return x._editId===editId; });
+    if(!q) return false;
+    var now = new Date().toISOString();
+    q.sentAt = q.sentAt || now;
+    q.lastSentAt = now;
+    q.followAt = now;
+    q.sentLog = (q.sentLog||[]).concat([now]);
+    if(!q.result || q.result==='') q.result = 'waiting';
+    qSave(list);
+    try{ if(typeof logAction==='function') logAction('발송','견적서', (q.clientName||'-')+' · '+(q.projectName||'-')); }catch(e){}
+    try{ renderQuoteList(); }catch(e){}
+    return true;
+  };
+  window.quoteSetResult = function(editId, result){
+    var list = qList(); var q = list.find(function(x){ return String(x._editId)===String(editId); });
+    if(!q) return;
+    if(result==='contacted'){ q.followAt = new Date().toISOString(); q.contactLog = (q.contactLog||[]).concat([q.followAt]); toast('연락 기록했어요. '+FOLLOW_DAYS+'일 뒤 다시 알려 드릴게요.'); }
+    else { q.result = result; q.resultAt = new Date().toISOString(); toast(result==='won'?'수주로 표시했어요 🎉':'실패로 표시했어요.'); }
+    qSave(list);
+    try{ renderQuoteList(); }catch(e){}
+    try{ if(typeof dashFullRender==='function' && document.getElementById('dashFull')) dashFullRender('dashFull'); }catch(e){}
+    try{ renderFollowBox(); }catch(e){}
+  };
+  window.quoteWaitingList = function(){
+    return qList().filter(function(q){ return q.sentAt && q.result==='waiting' && days(q.followAt||q.lastSentAt||q.sentAt) >= FOLLOW_DAYS; })
+      .sort(function(a,b){ return (a.followAt||a.sentAt).localeCompare(b.followAt||b.sentAt); });
+  };
+
+  /* ─── 미리보기 화면에서 카톡으로 보내기 ─── */
+  window.quoteShare = async function(){
+    if(!currentEditId){
+      if(!confirm('견적서를 먼저 저장해야 "보낸 날짜"가 기록돼요.\n지금 저장하고 보낼까요?\n\n[취소]를 누르면 저장 없이 보내기만 해요.')){
+        await savePreviewAsPDF('share'); return;
+      }
+      try{ saveQuote(); }catch(e){}
+    }
+    var id = currentEditId;
+    var ok = await savePreviewAsPDF('share');
+    if(ok && id && confirm('견적서를 보냈나요?\n[확인]을 누르면 보낸 날짜를 기록하고, '+FOLLOW_DAYS+'일 동안 답이 없으면 알려 드려요.')){
+      if(quoteMarkSent(id)) toast('보낸 날짜를 기록했어요.');
+    }
+  };
+  // 목록 카드에서 바로 보내기
+  window.quoteShareFromList = async function(editId){
+    if(currentEditId !== editId){
+      var before = currentEditId;
+      loadQuote(editId);
+      if(currentEditId !== editId) return;     // 불러오기 취소
+    }
+    var ok = await savePreviewAsPDF('share');
+    if(ok && confirm('견적서를 보냈나요?\n[확인]을 누르면 보낸 날짜를 기록하고, '+FOLLOW_DAYS+'일 동안 답이 없으면 알려 드려요.')){ quoteMarkSent(editId); toast('보낸 날짜를 기록했어요.'); }
+  };
+
+  /* ─── 견적 목록 카드에 상태 표시 + 버튼 ─── */
+  function badgeHtml(q){
+    if(!q.sentAt) return '';
+    var d = days(q.lastSentAt||q.sentAt);
+    var sent = (q.lastSentAt||q.sentAt).slice(5,10).replace('-','/');
+    if(q.result==='won') return '<span style="background:#dcfce7;color:#15803d;">✅ 수주</span>';
+    if(q.result==='lost') return '<span style="background:#f1f5f9;color:#64748b;">✖ 실패</span>';
+    var wait = days(q.followAt||q.lastSentAt||q.sentAt);
+    var late = wait >= FOLLOW_DAYS;
+    return '<span style="background:'+(late?'#fee2e2':'#e0f2fe')+';color:'+(late?'#b91c1c':'#0369a1')+';">📤 '+sent+' 보냄 · '+(d===0?'오늘':d+'일째')+(late?' 답 없음':'')+'</span>';
+  }
+  if(typeof buildQuoteCard === 'function'){
+    var _build = buildQuoteCard;
+    buildQuoteCard = function(q2){
+      var card = _build.apply(this, arguments);
+      try{
+        var row0 = card.firstElementChild;
+        var btns = row0 && row0.children[1];
+        var share = document.createElement('button');
+        share.textContent = '💬 보내기';
+        share.style.cssText = 'padding:6px 12px;background:#fee500;color:#191919;border:none;border-radius:7px;font-size:12px;font-weight:800;cursor:pointer;font-family:\'Noto Sans KR\',sans-serif;';
+        share.addEventListener('click', function(){ quoteShareFromList(q2._editId); });
+        if(btns) btns.insertBefore(share, btns.children[1] || null);
+        if(q2.sentAt){
+          var info = row0 && row0.children[0];
+          var box = document.createElement('div');
+          box.style.cssText = 'margin-top:7px;';
+          box.innerHTML = '<div style="display:inline-block;font-size:11px;font-weight:700;">'+badgeHtml(q2).replace('<span style="','<span style="padding:3px 8px;border-radius:6px;display:inline-block;')+'</div>'
+            + (q2.result==='waiting' ? '<div style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap;">'
+              + '<button data-r="won" style="width:auto;padding:4px 9px;border:1px solid #86efac;background:#f0fdf4;color:#15803d;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">수주</button>'
+              + '<button data-r="lost" style="width:auto;padding:4px 9px;border:1px solid #e2e8f0;background:#fff;color:#64748b;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">실패</button>'
+              + '<button data-r="contacted" style="width:auto;padding:4px 9px;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">연락함</button>'
+              + '</div>' : (q2.result ? '<button data-r="waiting" style="width:auto;margin-top:6px;padding:3px 8px;border:none;background:none;color:#94a3b8;font-size:10px;cursor:pointer;text-decoration:underline;">결과 되돌리기</button>' : ''));
+          box.querySelectorAll('button[data-r]').forEach(function(b){ b.addEventListener('click', function(e){ e.stopPropagation(); quoteSetResult(q2._editId, b.getAttribute('data-r')); }); });
+          if(info) info.appendChild(box);
+        }
+      }catch(e){ console.warn(e); }
+      return card;
+    };
+  }
+
+  /* ─── 홈 화면: 답 없는 견적 알림 ─── */
+  function followCardHtml(){
+    var list = quoteWaitingList();
+    if(!list.length) return '';
+    var rows = list.slice(0,5).map(function(q){
+      var w = days(q.followAt||q.lastSentAt||q.sentAt);
+      var ph = clientPhone(q.clientName||'');
+      var sup = quoteSupplyOf(q);
+      return '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #f1f5f9;">'
+        + '<div style="flex:1;min-width:0;">'
+        +   '<div style="font-size:12px;font-weight:700;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+h(q.clientName||'(거래처 없음)')+'</div>'
+        +   '<div style="font-size:10px;color:#94a3b8;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+h(q.projectName||'')+(sup?' · ₩'+won(sup):'')+' · <b style="color:#dc2626;">'+w+'일째 답 없음</b></div>'
+        + '</div>'
+        + (ph ? '<a href="tel:'+h(ph)+'" onclick="event.stopPropagation();quoteSetResult(\''+h(q._editId)+'\',\'contacted\')" style="flex-shrink:0;text-decoration:none;padding:5px 9px;border-radius:7px;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:800;">📞 전화</a>' : '')
+        + '<button onclick="event.stopPropagation();quoteSetResult(\''+h(q._editId)+'\',\'contacted\')" style="width:auto;flex-shrink:0;padding:5px 9px;border:1px solid #e2e8f0;border-radius:7px;background:#fff;color:#475569;font-size:11px;font-weight:700;cursor:pointer;">연락함</button>'
+        + '</div>';
+    }).join('');
+    return '<div onclick="openApp(\'quote\')" style="cursor:pointer;background:#fff;border:1px solid #fecaca;border-radius:16px;padding:16px;box-shadow:0 1px 3px rgba(15,23,42,0.05);">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><span style="font-size:13px;font-weight:800;color:#1e293b;">📤 답 없는 견적 '+list.length+'건</span><span style="font-size:11px;color:#2563eb;font-weight:700;">견적서 ›</span></div>'
+      + '<div style="font-size:10px;color:#94a3b8;margin-bottom:4px;">보낸 지 '+FOLLOW_DAYS+'일이 지났어요. 연락했으면 [연락함]을 눌러 주세요.</div>'
+      + rows + '</div>';
+  }
+  window.followCardHtml = followCardHtml;
+  function renderFollowBox(){}
+
+  /* ═════════ 📈 연간 실적 요약 ═════════ */
+  var ayYear = new Date().getFullYear();
+  function quoteYear(q){
+    var m = String(q.quoteDate||'').match(/^(\d{4})/) || String(q.savedAt||'').match(/(\d{4})/);
+    return m ? +m[1] : null;
+  }
+  function collectYear(y){
+    var Y = String(y);
+    var r = { y:y, sites:0, newSites:0, visits:0, records:0, photos:0, siteRank:[],
+      sales:0, salesTotal:0, paid:0, unpaid:0, purch:0, months:new Array(12).fill(0), clientRank:[],
+      quotes:0, quoteWon:0, quoteLost:0, quoteAmt:0, years:{} };
+    // 계측
+    var _sites = (typeof state!=='undefined' && state && state.sites && state.sites.length) ? state.sites : (function(){ try{ return (JSON.parse(localStorage.getItem('hyunjang_v4')||'{}').sites)||[]; }catch(e){ return []; } })();
+    _sites.forEach(function(s){
+      var dates = {}, recs = 0;
+      (s.records||[]).forEach(function(rc){ var d=String(rc.date||'').replace(/\//g,'-'); r.years[d.slice(0,4)]=1; if(d.slice(0,4)===Y){ dates[d]=1; recs++; } });
+      var nd = Object.keys(dates).length;
+      Object.keys(s.photos||{}).forEach(function(d){ if(String(d).replace(/\//g,'-').slice(0,4)===Y) r.photos += (s.photos[d]||[]).length; });
+      if(nd){
+        r.sites++; r.visits += nd; r.records += recs;
+        r.siteRank.push({ name:s.name, n:nd });
+        var first = s.created || (s.dates||[]).map(function(d){ return String(d).replace(/\//g,'-'); }).sort()[0] || '';
+        if(String(first).slice(0,4)===Y) r.newSites++;
+      }
+    });
+    r.siteRank.sort(function(a,b){ return b.n-a.n; });
+    // 매출 (매출관리와 같은 기준)
+    var rows = []; try{ rows = maGetMerged() || []; }catch(e){}
+    var byC = {}, cName = {};
+    rows.forEach(function(x){
+      var d = String(x.date||''); r.years[d.slice(0,4)]=1;
+      if(d.slice(0,4)!==Y) return;
+      var sup = n(x.amount), tot = n(x.total) || Math.round(sup*1.1);
+      var pd = n(x.paidAmount); var pdV = (x._src==='기성') ? Math.min(tot, pd + Math.round(pd*0.1)) : pd;
+      r.sales += sup; r.salesTotal += tot; r.paid += pdV; r.unpaid += Math.max(0, tot-pdV);
+      var mi = parseInt(d.slice(5,7),10)-1; if(mi>=0 && mi<12) r.months[mi] += sup;
+      var raw = (x.client||'').trim() || '(미지정)';
+      var k = (typeof window.companyKey==='function') ? window.companyKey(raw) : raw;
+      byC[k] = (byC[k]||0) + sup; if(!cName[k] || raw.length > cName[k].length) cName[k] = raw;
+    });
+    r.clientRank = Object.keys(byC).map(function(k){ return { name:cName[k], v:byC[k] }; }).sort(function(a,b){ return b.v-a.v; });
+    // 매입
+    var pu = []; try{ pu = mpGet() || []; }catch(e){}
+    pu.forEach(function(p){ var d=String(p.date||''); if(d.slice(0,4)===Y) r.purch += n(p.amount); });
+    // 견적
+    qList().forEach(function(q){
+      var qy = quoteYear(q); if(qy) r.years[qy]=1;
+      if(qy!==y) return;
+      r.quotes++; r.quoteAmt += quoteSupplyOf(q);
+      if(q.result==='won') r.quoteWon++; else if(q.result==='lost') r.quoteLost++;
+    });
+    r.profit = r.sales - r.purch;
+    // 전년 비교
+    return r;
+  }
+  function eok(v){ var a=Math.abs(v); if(a>=100000000) return (v/100000000).toFixed(2).replace(/\.?0+$/,'')+'억'; if(a>=10000) return Math.round(v/10000).toLocaleString('ko-KR')+'만'; return won(v); }
+  function reportHtml(r, prev, forPdf){
+    var maxM = Math.max.apply(null, r.months.concat([1]));
+    var growth = (prev && prev.sales>0) ? Math.round((r.sales-prev.sales)/prev.sales*100) : null;
+    var tile = function(label, val, sub, color){ return '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:11px 8px;text-align:center;"><div style="font-size:10px;color:#64748b;font-weight:700;">'+label+'</div><div style="font-size:17px;font-weight:900;color:'+(color||'#0f172a')+';margin-top:3px;white-space:nowrap;">'+val+'</div>'+(sub?'<div style="font-size:10px;color:#94a3b8;margin-top:2px;">'+sub+'</div>':'')+'</div>'; };
+    var sec = function(t){ return '<div style="font-size:13px;font-weight:800;color:#0f172a;margin:16px 2px 8px;">'+t+'</div>'; };
+    var rank = function(arr, fmt){ return arr.slice(0,5).map(function(x,i){ return '<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #f1f5f9;font-size:12px;"><span style="width:18px;font-weight:900;color:'+(i<3?'#2563eb':'#94a3b8')+';">'+(i+1)+'</span><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#334155;font-weight:600;">'+h(x.name)+'</span><span style="font-weight:800;color:#0f172a;">'+fmt(x)+'</span></div>'; }).join('') || '<div style="font-size:12px;color:#94a3b8;padding:6px 0;">자료 없음</div>'; };
+    var bars = '<div style="display:flex;align-items:flex-end;gap:4px;height:90px;">' + r.months.map(function(v){
+        var hh = Math.max(2, Math.round(v/maxM*80));
+        return '<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:90px;"><div style="font-size:7px;color:#94a3b8;margin-bottom:2px;white-space:nowrap;">'+(v?eok(v):'')+'</div><div style="width:100%;height:'+hh+'px;background:'+(v?'#2563eb':'#e2e8f0')+';border-radius:3px 3px 0 0;"></div></div>';
+      }).join('') + '</div><div style="display:flex;gap:4px;margin-top:4px;">' + r.months.map(function(_,i){ return '<div style="flex:1;text-align:center;font-size:9px;color:#94a3b8;">'+(i+1)+'</div>'; }).join('') + '</div>';
+    var winRate = (r.quoteWon+r.quoteLost) ? Math.round(r.quoteWon/(r.quoteWon+r.quoteLost)*100) : null;
+    var comp = (document.getElementById('menuCompanyName')||{}).textContent || '';
+    return '<div style="font-family:\'Noto Sans KR\',sans-serif;'+(forPdf?'padding:28px;background:#f8fafc;':'')+'">'
+      + (forPdf ? '<div style="font-size:12px;color:#64748b;font-weight:700;">'+h(comp.trim())+'</div><div style="font-size:24px;font-weight:900;color:#0f172a;margin:2px 0 12px;">'+r.y+'년 연간 실적</div>' : '')
+      + '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;">'
+      +   tile('매출 (공급가)', eok(r.sales), growth==null?'':('전년 대비 '+(growth>=0?'▲':'▼')+Math.abs(growth)+'%'), '#0f172a')
+      +   tile('매입', eok(r.purch), '', '#0f172a')
+      +   tile('손익', eok(r.profit), r.sales?('이익률 '+Math.round(r.profit/r.sales*100)+'%'):'', r.profit>=0?'#059669':'#dc2626')
+      +   tile('계측 현장', r.sites+'곳', '신규 '+r.newSites+'곳')
+      +   tile('계측 횟수', r.visits.toLocaleString('ko-KR')+'회', '기록 '+r.records.toLocaleString('ko-KR')+'건')
+      +   tile('미수금', eok(r.unpaid), '부가세 포함', r.unpaid>0?'#d97706':'#0f172a')
+      + '</div>'
+      + sec('📊 월별 매출 (공급가)') + '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px;">'+bars+'</div>'
+      + sec('🏢 거래처 매출 순위') + '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:4px 12px;">'+rank(r.clientRank, function(x){ return '₩'+won(x.v); })+'</div>'
+      + sec('🏗 많이 간 현장') + '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:4px 12px;">'+rank(r.siteRank, function(x){ return x.n+'회'; })+'</div>'
+      + sec('📄 견적') + '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;">'
+      +   tile('견적서', r.quotes+'건', r.quoteAmt?'₩'+eok(r.quoteAmt):'')
+      +   tile('수주', r.quoteWon+'건', winRate==null?'':'수주율 '+winRate+'%', '#059669')
+      +   tile('사진', r.photos.toLocaleString('ko-KR')+'장', '현장 사진')
+      + '</div>'
+      + '<div style="font-size:10px;color:#94a3b8;margin:12px 2px 0;line-height:1.5;">매출은 매출관리 기준(기성 청구 + 직접·홈택스 매출), 손익은 공급가 기준 매출 − 매입이에요. 견적 수주율은 [수주]/[실패]를 표시한 견적만 계산해요.</div>'
+      + '</div>';
+  }
+  window.openAnnualReport = function(){
+    if(typeof isLoggedIn!=='undefined' && !isLoggedIn && typeof requireLogin==='function'){ requireLogin('annualReport'); return; }
+    var m = document.getElementById('annualModal');
+    if(!m){
+      m = document.createElement('div'); m.id='annualModal';
+      m.style.cssText = 'position:fixed;inset:0;z-index:999999;background:#f1f5f9;overflow-y:auto;font-family:\'Noto Sans KR\',sans-serif;';
+      document.body.appendChild(m);
+    }
+    m.style.display='block';
+    renderAnnual();
+  };
+  window.closeAnnualReport = function(){ var m=document.getElementById('annualModal'); if(m) m.style.display='none'; };
+  window.__ayYear = function(y){ ayYear=+y; renderAnnual(); };
+  function renderAnnual(){
+    var m = document.getElementById('annualModal'); if(!m) return;
+    var r = collectYear(ayYear), prev = collectYear(ayYear-1);
+    var ys = Object.keys(r.years).filter(function(y){ return /^\d{4}$/.test(y); }).map(Number);
+    ys.push(new Date().getFullYear()); ys = ys.filter(function(v,i,a){ return a.indexOf(v)===i; }).sort(function(a,b){ return b-a; });
+    var opts = ys.map(function(y){ return '<option value="'+y+'"'+(y===ayYear?' selected':'')+'>'+y+'년</option>'; }).join('');
+    m.innerHTML =
+      '<div class="sp-head" style="position:sticky;top:0;z-index:2;background:#0d1b2a;color:#fff;padding:max(10px, env(safe-area-inset-top)) 12px 10px;display:flex;align-items:center;gap:10px;">'
+      + '<button onclick="closeAnnualReport()" style="width:auto;padding:6px 12px;border:none;border-radius:8px;background:rgba(255,255,255,0.12);color:#fff;font-size:15px;cursor:pointer;">←</button>'
+      + '<div style="font-size:16px;font-weight:800;flex:1;">📈 연간 실적</div>'
+      + '<select onchange="__ayYear(this.value)" style="width:auto;padding:6px 8px;border-radius:8px;border:none;font-size:13px;font-weight:700;">'+opts+'</select>'
+      +'</div>'
+      +'<div style="max-width:700px;margin:0 auto;padding:12px 10px 110px;">'
+      + reportHtml(r, prev, false)
+      + '<button onclick="annualToPdf()" style="width:100%;margin-top:14px;padding:12px;border:none;border-radius:10px;background:#0d1b2a;color:#fff;font-size:14px;font-weight:800;cursor:pointer;">📄 PDF로 저장 · 공유</button>'
+      +'</div>';
+  }
+  window.annualToPdf = function(){
+    var r = collectYear(ayYear), prev = collectYear(ayYear-1);
+    var doc = '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>*{box-sizing:border-box;} body{margin:0;}</style></head><body><div class="page" style="width:794px;">'+reportHtml(r, prev, true)+'</div></body></html>';
+    if(typeof window.saveDocAsPDF==='function') window.saveDocAsPDF(doc, ayYear+'년 연간실적.pdf', { onePage:true });
+    else alert('PDF 기능을 쓸 수 없어요.');
+  };
 })();
 
 </script>
