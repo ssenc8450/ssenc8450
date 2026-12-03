@@ -1562,7 +1562,7 @@ window.addEventListener('popstate', function(e){
   const app = state && state.ssencApp;
 
   // 앱 화면에서 뒤로가기 → 메뉴 또는 로그인으로
-  const apps = ['siteApp','quoteApp','giseongApp','maeipApp','ledgerApp','clientAnalysisApp'];
+  const apps = ['siteApp','quoteApp','giseongApp','maeipApp','maechulApp','ledgerApp','clientAnalysisApp','calendarApp','hadoApp','dashApp'];
   const anyOpen = apps.some(id => {
     const el = document.getElementById(id);
     return el && el.style.display !== 'none';
@@ -3654,7 +3654,7 @@ function openApp(type) {
     if(_bn){ _bn.style.display='flex'; _bn.style.transform='translateY(0)'; _bn.style.opacity='1'; }
     if(typeof navHighlight==='function'){ navHighlight(type==='site'?'site':(type==='quote'?'quote':'')); }
     var _appId = ({site:'siteApp', quote:'quoteApp', giseong:'giseongApp', maeip:'maeipApp', maechul:'maechulApp', ledger:'ledgerApp', clientAnalysis:'clientAnalysisApp', calendar:'calendarApp', hado:'hadoApp', dashboard:'dashApp'})[type];
-    if(_appId){ var _ae=document.getElementById(_appId); if(_ae) _ae.style.paddingBottom='90px'; }
+    if(_appId){ var _ae=document.getElementById(_appId); if(_ae) _ae.style.paddingBottom='146px'; }
   } catch(e){}
   try{ setTimeout(function(){ if(typeof injectHamburgers==='function') injectHamburgers(); }, 50); }catch(e){}
   if (type === 'site') {
@@ -19452,7 +19452,7 @@ window.addEventListener('load', function(){ setTimeout(injectHamburgers, 300); }
 </script>
 
 <!-- 하단 고정 탭 메뉴 -->
-<div id="bottomNav" style="display:none;position:fixed;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:999999;background:#fff;border:1px solid #eef1f6;border-radius:26px;box-shadow:0 6px 24px rgba(15,23,42,0.14);padding:10px 6px;font-family:'Noto Sans KR',sans-serif;transition:transform 0.3s ease, opacity 0.3s ease;">
+<div id="bottomNav" style="display:none;position:fixed;left:16px;right:16px;bottom:calc(14px + max(env(safe-area-inset-bottom, 0px), 52px));z-index:999999;background:#fff;border:1px solid #eef1f6;border-radius:26px;box-shadow:0 6px 24px rgba(15,23,42,0.14);padding:10px 6px;font-family:'Noto Sans KR',sans-serif;transition:transform 0.3s ease, opacity 0.3s ease;">
   <button onclick="navGo('home')" data-nav="home" style="flex:1;background:none;border:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;cursor:pointer;">
     <span style="font-size:20px;line-height:1;">🏠</span><span style="font-size:11px;font-weight:700;color:#94a3b8;">홈</span>
   </button>
@@ -19487,7 +19487,7 @@ function navHighlight(where){
   });
 }
 document.addEventListener('DOMContentLoaded', function(){
-  try { document.body.style.paddingBottom = '84px'; } catch(e){}
+  try { document.body.style.paddingBottom = '140px'; } catch(e){}
   // 드로어(더보기 메뉴)를 최상위(body)로 빼내어 어느 화면에서든 그 자리에서 열리게 함
   try {
     var ov = document.getElementById('drawerOverlay');
