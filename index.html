@@ -6102,11 +6102,14 @@ function addBaseTiles(map){
   } else {
     // CARTO는 API 키가 필요해져서 제외. 키 없이 되는 배경지도를 순서대로 시도하고,
     // 타일이 계속 실패하면 다음 지도로 자동 전환.
+    // ※ Esri는 한국 상세 배율(16 등)에서 'Map data not yet available' 이미지를 정상 응답으로 내려줘
+    //   실패 감지가 안 되므로, 한국 상세 데이터가 있는 OpenStreetMap을 우선 사용.
+    //   Esri는 백업용이며 데이터가 있는 배율(12)까지만 받아서 확대 표시.
     var providers = [
-      { url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-        opt:{ maxZoom:19, attribution:'© Esri' } },
       { url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-        opt:{ maxZoom:19, attribution:'© OpenStreetMap' } }
+        opt:{ maxZoom:19, attribution:'© OpenStreetMap' } },
+      { url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        opt:{ maxZoom:19, maxNativeZoom:12, attribution:'© Esri' } }
     ];
     var i = 0;
     (function useProvider(){
