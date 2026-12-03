@@ -3708,21 +3708,9 @@ function closeApp(type) {
   const ids = {site:'siteApp', quote:'quoteApp', giseong:'giseongApp', maeip:'maeipApp', maechul:'maechulApp', ledger:'ledgerApp', clientAnalysis:'clientAnalysisApp', calendar:'calendarApp', hado:'hadoApp', dashboard:'dashApp'};
   document.getElementById(ids[type] || 'siteApp').style.display = 'none';
 
-  // 이동 기록이 있으면 바로 이전 화면으로 복귀
-  try {
-    if(window._appNavStack && window._appNavStack.length > 0){
-      var prev = window._appNavStack.pop();
-      var prevId = ids[prev];
-      if(prevId && document.getElementById(prevId)){
-        document.getElementById(prevId).style.display = 'block';
-        sessionStorage.setItem('ssenc_page', prev);
-        try{ setTimeout(function(){ if(typeof injectHamburgers==='function') injectHamburgers(); }, 50); }catch(e){}
-        return;
-      }
-    }
-  } catch(e){}
+  // ← 버튼은 항상 홈(메뉴)으로 이동 (이전 앱으로 되돌아가지 않음)
+  try{ window._appNavStack = []; }catch(e){}
 
-  // 기록이 없으면 메뉴로
   sessionStorage.setItem('ssenc_page', 'menu');
   if(type === 'site' && !isLoggedIn){
     document.getElementById('loginScreen').style.display = 'flex';
