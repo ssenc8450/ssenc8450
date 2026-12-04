@@ -12578,9 +12578,31 @@ var gsShowEnded = false;
 function gsGetEndedSites(){ try{ return JSON.parse(localStorage.getItem(GS_ENDED_SITES_KEY)||'[]'); }catch(e){ return []; } }
 function gsSaveEndedSites(d){ localStorage.setItem(GS_ENDED_SITES_KEY, JSON.stringify(d)); }
 function gsIsEnded(site){ return gsGetEndedSites().indexOf(site) !== -1; }
+// 화면 표시용 현장명: 저장 키(주소)가 아니라 견적서의 현장명(projectName)으로
+function gsSiteLabel(site){
+  if(!site) return '';
+  try{
+    const cl = gsGetClaims().filter(c => c.site === site && (c.projectName||'').trim())
+      .sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+    if(cl.length) return cl[0].projectName.trim();
+    const qs = JSON.parse(localStorage.getItem('ssenc_quotes')||'[]');
+    const q = qs.find(q => (q.siteLocation||'') === site && (q.projectName||'').trim());
+    if(q) return q.projectName.trim();
+  }catch(e){}
+  return site;
+}
+function gsEndSiteHome(site){
+  if(!site) return;
+  if(!confirm('"'+gsSiteLabel(site)+'" 현장을 종료할까요?\n진행 현장 목록에서 빠져요. (데이터는 그대로 남고, 기성관리 > 종료 현장에서 되돌릴 수 있어요.)')) return;
+  const list = gsGetEndedSites();
+  if(list.indexOf(site)===-1){ list.push(site); gsSaveEndedSites(list); }
+  if(typeof gsShowToast==='function') gsShowToast('🏁 현장을 종료했어요.');
+  try{ gsRenderProgress(); }catch(e){}
+  try{ ['menuDashFull','dashFull'].forEach(id=>{ if(document.getElementById(id)) dashFullRender(id); }); }catch(e){}
+}
 function gsEndSite(site){
   if(!site) return;
-  if(!confirm('"'+site+'" 현장을 종료 처리할까요?\n진행 목록에서 숨겨집니다. (데이터는 그대로 보관되며 언제든 복원할 수 있어요.)')) return;
+  if(!confirm('"'+gsSiteLabel(site)+'" 현장을 종료 처리할까요?\n진행 목록에서 숨겨집니다. (데이터는 그대로 보관되며 언제든 복원할 수 있어요.)')) return;
   const list = gsGetEndedSites();
   if(list.indexOf(site)===-1){ list.push(site); gsSaveEndedSites(list); }
   if(typeof gsShowToast==='function') gsShowToast('🏁 현장을 종료했어요.');
@@ -12673,7 +12695,7 @@ function gsRenderClaimList(forceSite){
   sel.innerHTML = '<option value="">-- 현장을 선택하세요 --</option>';
   sites.forEach(s=>{
     const opt = document.createElement('option');
-    opt.value = s; opt.textContent = s;
+    opt.value = s; opt.textContent = gsSiteLabel(s);
     sel.appendChild(opt);
   });
   if(prev) sel.value = prev;
@@ -12847,7 +12869,8 @@ function gsRenderProgress(){
       ? `<button onclick="gsRestoreSite('${safeSite}')" style="width:100%;margin-top:12px;padding:10px;background:#eef2ff;color:#3730a3;border:1.5px solid #c7d2fe;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">↩ 진행중으로 되돌리기</button>`
       : `<button onclick="gsEndSite('${safeSite}')" style="width:100%;margin-top:12px;padding:10px;background:#fff;color:#64748b;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">🏁 현장 종료 / 정리</button>`;
     card.innerHTML = `
-      <div style="font-size:15px;font-weight:800;color:#0d1b2a;">${s.site}${endedBadge}</div>
+      <div style="font-size:15px;font-weight:800;color:#0d1b2a;">${gsSiteLabel(s.site)}${endedBadge}</div>
+      ${gsSiteLabel(s.site)!==s.site?`<div style="font-size:11px;color:#94a3b8;">📍 ${s.site}</div>`:''}
       <div style="font-size:12px;color:#6b7280;margin-bottom:10px;">${s.client}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px;text-align:center;">
         <div style="background:#f4f7fb;border-radius:8px;padding:8px;">
@@ -19981,9 +20004,18 @@ function dashFullRender(targetId){
   /* ⑦ 진행 현장 */
   let sHtml = secHead('🏗 진행 현장 <span style="color:#2563eb;">' + siteList.length + '개</span>', 'giseong', '기성관리');
   if(siteList.length){
-    sHtml += siteList.slice(0,5).map(st =>
-      rowLine(esc(st.name), '₩' + won(st.amt), '기성 ' + st.cnt + '회' + (st.last ? ' · 최근 ' + esc(st.last) : ''), '#2563eb')
-    ).join('');
+    sHtml += siteList.slice(0,5).map(st => {
+      const lbl = (typeof gsSiteLabel === 'function') ? gsSiteLabel(st.name) : st.name;
+      const js = JSON.stringify(st.name).replace(/"/g,'&quot;');
+      return '<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #f1f5f9;">'
+        + '<div style="min-width:0;flex:1;">'
+        + '<div style="font-size:12px;color:#334155;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(lbl) + '</div>'
+        + '<div style="font-size:10px;color:#94a3b8;margin-top:2px;">기성 ' + st.cnt + '회' + (st.last ? ' · 최근 ' + esc(st.last) : '') + '</div>'
+        + '</div>'
+        + '<div style="font-size:12px;font-weight:800;color:#2563eb;white-space:nowrap;">₩' + won(st.amt) + '</div>'
+        + '<button onclick="event.stopPropagation();gsEndSiteHome(' + js + ')" style="flex:0 0 auto !important;width:auto !important;min-width:0 !important;padding:5px 9px !important;margin:0 !important;background:#f1f5f9 !important;color:#64748b !important;border:1px solid #e2e8f0 !important;border-radius:7px !important;font-size:10.5px !important;font-weight:700 !important;cursor:pointer;font-family:inherit;box-shadow:none !important;">🏁 종료</button>'
+        + '</div>';
+    }).join('');
     if(siteList.length > 5) sHtml += '<div style="font-size:10px;color:#94a3b8;text-align:center;padding-top:8px;">외 ' + (siteList.length-5) + '개 현장</div>';
   } else {
     sHtml += '<div style="font-size:11px;color:#94a3b8;text-align:center;padding:8px 0;">진행 중인 현장 없음</div>';
