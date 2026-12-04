@@ -6073,7 +6073,23 @@ function siteGeoRender(){
     +  '<a href="'+gmap+'" target="_blank" rel="noopener" style="flex:0 0 auto;padding:9px 15px;font-size:14px;font-weight:800;background:#e8f0fe;color:#1a73e8;border-radius:8px;text-decoration:none;white-space:nowrap;line-height:1;display:flex;align-items:center;">G</a>'
     +  '<button onclick="if(confirm(\'현재 위치로 다시 저장할까요? (기존 좌표는 덮어써집니다)\'))geoCaptureForSite(state.sites[state.selectedSiteIdx], true)" style="flex:1;padding:9px 10px;font-size:13px;font-weight:700;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text-sub);cursor:pointer;white-space:nowrap;">다시 잡기</button>'
     +'</div>';
-  // 전체 지도와 동일한 방식(Leaflet)으로 상세 지도 렌더
+  // 카카오맵 우선, 안 되면 Leaflet(OpenStreetMap)으로 상세 지도 렌더
+  ensureKakaoMap(function(){
+    var el = document.getElementById('siteGeoMap');
+    if(!el) return;
+    try{ if(_siteGeoMap){ _siteGeoMap.remove(); _siteGeoMap=null; } }catch(e){}
+    var pos = new kakao.maps.LatLng(lat, lng);
+    var km = new kakao.maps.Map(el, { center: pos, level: 4 });
+    km.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);
+    km.addControl(new kakao.maps.MapTypeControl(), kakao.maps.ControlPosition.TOPRIGHT);
+    new kakao.maps.Marker({ position: pos, map: km });
+    setTimeout(function(){ try{ km.relayout(); km.setCenter(pos); }catch(e){} }, 150);
+  }, function(){ siteGeoLeaflet(lat, lng); });
+  // 지역명 표시 + 접힘 상태 적용
+  updateSiteGeoRegion(site);
+  applySiteGeoCollapsed();
+}
+function siteGeoLeaflet(lat, lng){
   ensureLeaflet(function(){
     if(!window.L) return;
     var mapEl = document.getElementById('siteGeoMap');
@@ -6084,9 +6100,34 @@ function siteGeoRender(){
     L.circleMarker([lat,lng], {radius:9, color:'#fff', weight:2, fillColor:'#ef4444', fillOpacity:1}).addTo(_siteGeoMap);
     setTimeout(function(){ try{ _siteGeoMap.invalidateSize(); _siteGeoMap.setView([lat,lng], 16); }catch(e){} }, 150);
   });
-  // 지역명 표시 + 접힘 상태 적용
-  updateSiteGeoRegion(site);
-  applySiteGeoCollapsed();
+}
+
+// ── 카카오맵 (JavaScript 키 · 카카오 개발자 콘솔에 등록된 사이트 주소에서만 동작) ──
+var KAKAO_JS_KEY = 'd40f0883acccd3a8701be76bec22b42f';
+var _kakaoState = '', _kakaoQueue = [];
+function ensureKakaoMap(ok, fail){
+  if(_kakaoState === 'ok' && window.kakao && kakao.maps && kakao.maps.LatLng){ ok(); return; }
+  if(_kakaoState === 'fail' || !KAKAO_JS_KEY){ fail(); return; }
+  _kakaoQueue.push([ok, fail]);
+  if(_kakaoState === 'loading') return;
+  _kakaoState = 'loading';
+  var done = function(success){
+    if(_kakaoState !== 'loading') return;
+    _kakaoState = success ? 'ok' : 'fail';
+    var q = _kakaoQueue; _kakaoQueue = [];
+    q.forEach(function(f){ try{ (success ? f[0] : f[1])(); }catch(e){ console.warn('지도 오류', e); } });
+  };
+  var timer = setTimeout(function(){ done(false); }, 8000);
+  var sc = document.createElement('script');
+  sc.src = 'https://dapi.kakao.com/v2/maps/sdk.js?autoload=false&appkey=' + KAKAO_JS_KEY;
+  sc.onload = function(){
+    try{
+      if(window.kakao && kakao.maps && kakao.maps.load){ kakao.maps.load(function(){ clearTimeout(timer); done(true); }); }
+      else { clearTimeout(timer); done(false); }
+    }catch(e){ clearTimeout(timer); done(false); }
+  };
+  sc.onerror = function(){ clearTimeout(timer); done(false); };
+  document.head.appendChild(sc);
 }
 
 // ── 🗺 전체 현장 지도 (Leaflet · API 키 불필요) ──
@@ -6158,6 +6199,31 @@ function allSitesMapRender(){
   var emptyEl = document.getElementById('allSitesMapEmpty');
   if(emptyEl) emptyEl.style.display = pts.length ? 'none' : 'block';
 
+  ensureKakaoMap(function(){
+    try{ if(_allSitesMap){ _allSitesMap.remove(); _allSitesMap = null; _allSitesMarkers = []; } }catch(e){}
+    if(!_allSitesKMap || _allSitesKMap._el !== el){
+      el.innerHTML = '';
+      _allSitesKMap = new kakao.maps.Map(el, { center: new kakao.maps.LatLng(36.3, 127.8), level: 13 });
+      _allSitesKMap._el = el;
+      _allSitesKMap.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);
+    }
+    _allSitesKMarkers.forEach(function(m){ try{ m.setMap(null); }catch(e){} });
+    _allSitesKMarkers = [];
+    var info = new kakao.maps.InfoWindow({ removable: true });
+    pts.forEach(function(p){
+      var mk = new kakao.maps.Marker({ position: new kakao.maps.LatLng(p.lat, p.lng), map: _allSitesKMap, title: p.name });
+      var safe = String(p.name).replace(/</g,'&lt;');
+      kakao.maps.event.addListener(mk, 'click', function(){
+        info.setContent('<div style="padding:8px 10px;font-size:13px;line-height:1.5;min-width:140px;"><b>'+safe+'</b><br><a href="#" onclick="selectSite('+p.idx+');return false;">현장 열기 →</a></div>');
+        info.open(_allSitesKMap, mk);
+      });
+      _allSitesKMarkers.push(mk);
+    });
+    setTimeout(function(){ try{ _allSitesKMap.relayout(); _allSitesKMap.setCenter(new kakao.maps.LatLng(36.3, 127.8)); _allSitesKMap.setLevel(13); }catch(e){} }, 150);
+  }, function(){ allSitesLeaflet(el, pts); });
+}
+var _allSitesKMap = null, _allSitesKMarkers = [];
+function allSitesLeaflet(el, pts){
   ensureLeaflet(function(){
     if(!window.L) return;
     if(!_allSitesMap){
