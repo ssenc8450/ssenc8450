@@ -10191,8 +10191,9 @@ document.addEventListener('DOMContentLoaded', function() {
 #marginApp .mg-cost.auto{background:#eff6ff;color:#1e40af;}
 #marginApp .mg-cost.manual{background:#fffbeb;color:#111827;}
 #marginApp #mgMonths{flex:0 0 70px !important;width:70px !important;}
+#marginApp .mg-rate-sub > .mg-rate-base{flex:0 0 100px !important;width:100px !important;}
 /* 다른 화면용 전역 스타일이 버튼/입력칸을 늘리지 않도록 고정 */
-#marginApp .mg-rate > .mg-rate-name, #marginApp .mg-ex > .mg-ex-name, #marginApp #mgAddr { flex:1 1 auto !important; min-width:0 !important; width:auto !important; }
+#marginApp .mg-rate > .mg-rate-name, #marginApp .mg-ex > .mg-ex-name, #marginApp #mgAddr { flex:1 1 0 !important; min-width:0 !important; width:auto !important; }
 #marginApp .mg-rate > .mg-rate-price { flex:0 0 100px !important; width:100px !important; }
 #marginApp .mg-ex > .mg-ex-amt { flex:0 0 120px !important; width:120px !important; }
 #marginApp .mg-rate > button, #marginApp .mg-ex > button, #marginApp .mg-btn, #marginApp .mg-reset { flex:0 0 auto !important; width:auto !important; }
@@ -10211,8 +10212,8 @@ const MG_KEY = 'ssenc_margins';
 const MG_ORIGIN = { name:'미사역', lat:37.5631, lng:127.1929 };
 const MG_DEFAULT_RATES = {
   list: [
-    { name:'지중경사계', price:11000, perM:true },
-    { name:'지하수위계', price:3800,  perM:true },
+    { name:'지중경사계', price:11000, perM:true, base:20000 },
+    { name:'지하수위계', price:3800,  perM:true, base:20000 },
     { name:'지표침하계', price:2800,  perM:false },
     { name:'변형률계',   price:19000, perM:false },
     { name:'건물경사계', price:600,   perM:false },
@@ -10225,7 +10226,15 @@ const MG_DEFAULT_RATES = {
 };
 let _mgSaveTimer = null, _mgKey = null, mgMonthsTouched = false;  // _mgKey: 지금 화면에 표시 중인 견적의 저장 키
 function mgAll(){ try{ return JSON.parse(localStorage.getItem(MG_KEY)||'{}')||{}; }catch(e){ return {}; } }
-function mgRates(){ const r = mgAll()._rates; return r ? Object.assign({}, MG_DEFAULT_RATES, r) : JSON.parse(JSON.stringify(MG_DEFAULT_RATES)); }
+function mgRates(){
+  const r = mgAll()._rates;
+  const out = r ? Object.assign({}, JSON.parse(JSON.stringify(MG_DEFAULT_RATES)), r) : JSON.parse(JSON.stringify(MG_DEFAULT_RATES));
+  // 예전에 저장된 단가표에 '개소당 추가' 값이 없으면 기본값 채움
+  (out.list||[]).forEach(x => {
+    if(x.base === undefined){ const d = MG_DEFAULT_RATES.list.find(y => mgNorm(y.name) === mgNorm(x.name)); x.base = d && d.base ? d.base : 0; }
+  });
+  return out;
+}
 function mgNum(v){ return parseFloat(String(v==null?'':v).replace(/,/g,''))||0; }
 function mgFmt(n){ return Math.round(n).toLocaleString('ko-KR'); }
 function mgEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -10283,7 +10292,7 @@ function mgRule(partKey, name, unit, rates){
   if(!r) return { kind:'none' };
   if(r.perM){
     const isM = /^(m|M|미터|ｍ)$/.test(String(unit||'').trim());
-    return { kind: isM ? 'fix' : 'm', price: mgNum(r.price) };
+    return { kind: isM ? 'fix' : 'm', price: mgNum(r.price), base: mgNum(r.base) };
   }
   return { kind:'fix', price: mgNum(r.price) };
 }
@@ -10356,7 +10365,7 @@ function mgRender(){
       if(r.part !== lastPart){ html += '<div style="font-size:11px;font-weight:800;color:#1a56db;margin:10px 0 4px;">'+mgEsc(r.part)+'</div>'; lastPart = r.part; }
       const ov = rec.costs[r.key];
       const hasOv = ov != null && ov !== '';
-      html += '<div class="mg-row" data-key="'+mgEsc(r.key)+'" data-qty="'+r.qty+'" data-amt="'+r.amount+'" data-kind="'+rule.kind+'" data-price="'+(rule.price||0)+'" data-visits="'+(rule.visits||0)+'" data-pervisit="'+(rule.perVisit?1:0)+'" style="border:1px solid #eef1f6;border-radius:10px;padding:9px 10px;margin-bottom:6px;">'
+      html += '<div class="mg-row" data-key="'+mgEsc(r.key)+'" data-qty="'+r.qty+'" data-amt="'+r.amount+'" data-kind="'+rule.kind+'" data-price="'+(rule.price||0)+'" data-base="'+(rule.base||0)+'" data-visits="'+(rule.visits||0)+'" data-pervisit="'+(rule.perVisit?1:0)+'" style="border:1px solid #eef1f6;border-radius:10px;padding:9px 10px;margin-bottom:6px;">'
         + '<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:700;color:#111827;"><span style="word-break:break-all;">'+mgEsc(r.name)+'</span><span style="white-space:nowrap;color:#6b7280;font-weight:600;">'+mgFmt(r.qty)+' '+mgEsc(r.unit)+'</span></div>'
         + '<div style="font-size:12px;color:#6b7280;margin-top:3px;">견적 ₩'+mgFmt(r.price)+' × '+mgFmt(r.qty)+' = <b style="color:#111827;">₩'+mgFmt(r.amount)+'</b></div>'
         + (rule.kind === 'm' ? '<div style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;color:#374151;"><span style="white-space:nowrap;">'+mgEsc(r.unit||'개소')+'당 심도</span><input class="mg-depth mg-in" inputmode="decimal" placeholder="m" value="'+(rec.depth && rec.depth[r.key] ? rec.depth[r.key] : '')+'" oninput="mgRecalc();mgSaveSoon()" style="width:80px;padding:6px 8px;"/><span>m</span></div>' : '')
@@ -10446,8 +10455,9 @@ function mgRecalc(){
     let auto = null, howTxt = '';
     if(kind === 'fix'){ auto = price; howTxt = '단가표 ₩'+mgFmt(price); }
     else if(kind === 'm'){
-      const d = mgNum((row.querySelector('.mg-depth')||{}).value);
-      if(d){ auto = price * d; howTxt = 'm당 ₩'+mgFmt(price)+' × '+d+'m'; } else howTxt = '심도(m)를 입력하면 자동 계산 (m당 ₩'+mgFmt(price)+')';
+      const d = mgNum((row.querySelector('.mg-depth')||{}).value), base = mgNum(row.dataset.base);
+      const baseTxt = base ? ' + 개소당 ₩'+mgFmt(base) : '';
+      if(d){ auto = price * d + base; howTxt = 'm당 ₩'+mgFmt(price)+' × '+d+'m'+baseTxt; } else howTxt = '심도(m)를 입력하면 자동 계산 (m당 ₩'+mgFmt(price)+baseTxt+')';
     } else if(kind === 'svc'){
       const v = mgNum(row.dataset.visits);
       if(visit != null){
@@ -10640,7 +10650,7 @@ function mgToggleRates(){
 function mgRenderRates(){
   const r = mgRates();
   const box = document.getElementById('mgRates');
-  box.innerHTML = '<div style="font-size:11px;color:#6b7280;margin-bottom:6px;line-height:1.5;">품목명이 포함된 견적 항목에 자동 적용돼요. (예: ‘지중경사계’ → 지중경사계 항목, ‘설치’ 항목은 제외)<br>‘m당’ 체크 시 개소당 심도(m)를 곱해요. 천공·그라우팅 등은 품목 칸에 직접 입력하세요.</div>'
+  box.innerHTML = '<div style="font-size:11px;color:#6b7280;margin-bottom:6px;line-height:1.5;">품목명이 포함된 견적 항목에 자동 적용돼요. (예: ‘지중경사계’ → 지중경사계 항목, ‘설치’ 항목은 제외)<br>‘m당’ 체크 시 개소당 심도(m)를 곱하고, ‘개소당 추가’ 금액을 더해요. 천공·그라우팅 등은 품목 칸에 직접 입력하세요.</div>'
     + '<div id="mgRateRows">' + (r.list||[]).map(x => mgRateRowHTML(x)).join('') + '</div>'
     + '<button onclick="document.getElementById(\'mgRateRows\').insertAdjacentHTML(\'beforeend\', mgRateRowHTML({name:\'\',price:0,perM:false}))" class="mg-btn" style="background:#374151;margin:4px 0 12px;">+ 품목 추가</button>'
     + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">'
@@ -10652,11 +10662,16 @@ function mgRenderRates(){
     + '<button onclick="if(confirm(\'단가표를 처음 값으로 되돌릴까요?\')){var a=mgAll();var k=(a._rates||{}).kakaoKey;delete a._rates;if(k)a._rates=Object.assign(JSON.parse(JSON.stringify(MG_DEFAULT_RATES)),{kakaoKey:k});localStorage.setItem(MG_KEY,JSON.stringify(a));mgRenderRates();mgSave(false);mgRender();}" style="margin-top:10px;background:none;border:none;color:#9ca3af;font-size:12px;text-decoration:underline;cursor:pointer;">처음 값으로 되돌리기</button>';
 }
 function mgRateRowHTML(x){
-  return '<div class="mg-rate" style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">'
+  return '<div class="mg-rate" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px;">'
     + '<input class="mg-rate-name mg-in" value="'+mgEsc(x.name)+'" placeholder="품목명" oninput="mgSaveRates()" style="flex:1;min-width:0;text-align:left;"/>'
     + '<input class="mg-rate-price mg-in" inputmode="numeric" value="'+(x.price?mgFmt(x.price):'')+'" placeholder="단가" oninput="mgFmtInput(this);mgSaveRates()" style="width:100px;"/>'
-    + '<label style="display:flex;align-items:center;gap:3px;font-size:12px;white-space:nowrap;color:#374151;"><input class="mg-rate-perm" type="checkbox" '+(x.perM?'checked':'')+' onchange="mgSaveRates()"/>m당</label>'
+    + '<label style="display:flex;align-items:center;gap:3px;font-size:12px;white-space:nowrap;color:#374151;"><input class="mg-rate-perm" type="checkbox" '+(x.perM?'checked':'')+' onchange="this.closest(\'.mg-rate\').querySelector(\'.mg-rate-sub\').style.display=this.checked?\'flex\':\'none\';mgSaveRates()"/>m당</label>'
     + '<button onclick="this.parentNode.remove();mgSaveRates()" style="padding:6px 9px;background:#fee2e2;color:#dc2626;border:none;border-radius:7px;font-size:13px;cursor:pointer;">✕</button>'
+    + '<div class="mg-rate-sub" style="flex:1 0 100%;display:'+(x.perM?'flex':'none')+';align-items:center;gap:6px;justify-content:flex-end;font-size:12px;color:#374151;margin-top:-2px;">'
+    +   '<span style="white-space:nowrap;">↳ 개소당 추가</span>'
+    +   '<input class="mg-rate-base mg-in" inputmode="numeric" value="'+(x.base?mgFmt(x.base):'')+'" placeholder="0" oninput="mgFmtInput(this);mgSaveRates()" style="width:100px;padding:6px 8px;"/>'
+    +   '<span>원</span>'
+    + '</div>'
     + '</div>';
 }
 let _mgRateTimer = null;
@@ -10668,7 +10683,7 @@ function mgSaveRates(){
     document.querySelectorAll('#mgRateRows .mg-rate').forEach(row => {
       const name = row.querySelector('.mg-rate-name').value.trim();
       if(!name) return;
-      list.push({ name, price: mgNum(row.querySelector('.mg-rate-price').value), perM: row.querySelector('.mg-rate-perm').checked });
+      list.push({ name, price: mgNum(row.querySelector('.mg-rate-price').value), perM: row.querySelector('.mg-rate-perm').checked, base: mgNum((row.querySelector('.mg-rate-base')||{}).value) });
     });
     const all = mgAll();
     all._rates = { list, fuel: mgNum(document.getElementById('mgRateFuel').value), weeks: mgNum(document.getElementById('mgRateWeeks').value) || 4, round: document.getElementById('mgRateRound').checked, kakaoKey: (document.getElementById('mgRateKakao').value||'').trim() };
