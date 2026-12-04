@@ -10125,6 +10125,18 @@ document.addEventListener('DOMContentLoaded', function() {
       <div id="mgInfo" style="font-size:12px;color:#6b7280;margin-top:6px;"></div>
     </div>
     <div id="mgSummary"></div>
+    <div class="mg-card" id="mgMonthCard">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div class="mg-h" style="flex:1 1 auto;">📅 월 평균 마진</div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span style="font-size:12px;color:#374151;font-weight:700;white-space:nowrap;">총 용역</span>
+          <input id="mgMonths" class="mg-in" inputmode="decimal" placeholder="개월" oninput="mgMonthsTouched=true;mgRecalc();mgSaveSoon()" style="width:70px;padding:7px 8px;"/>
+          <span style="font-size:12px;color:#374151;font-weight:700;">개월</span>
+        </div>
+      </div>
+      <div id="mgMonthHint" style="font-size:11px;color:#6b7280;margin-top:4px;"></div>
+      <div id="mgMonthOut" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px;"></div>
+    </div>
     <div class="mg-card" id="mgTravelCard">
       <div class="mg-h">🚗 이동비 (계측용역 원가)</div>
       <div style="font-size:11px;color:#6b7280;margin:2px 0 8px;line-height:1.5;">출발: <b id="mgOriginLbl">미사역</b> → 현장 주소까지 <b>자동차 주행거리</b>로 계산해요.<br>방문 1회 = 주행거리(km) × 기름값 + 톨비 · 한 달 = 방문 1회 × 월 방문횟수</div>
@@ -10178,6 +10190,7 @@ document.addEventListener('DOMContentLoaded', function() {
 #marginApp .mg-btn{flex:0 0 auto;width:auto;padding:9px 14px;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;white-space:nowrap;}
 #marginApp .mg-cost.auto{background:#eff6ff;color:#1e40af;}
 #marginApp .mg-cost.manual{background:#fffbeb;color:#111827;}
+#marginApp #mgMonths{flex:0 0 70px !important;width:70px !important;}
 /* 다른 화면용 전역 스타일이 버튼/입력칸을 늘리지 않도록 고정 */
 #marginApp .mg-rate > .mg-rate-name, #marginApp .mg-ex > .mg-ex-name, #marginApp #mgAddr { flex:1 1 auto !important; min-width:0 !important; width:auto !important; }
 #marginApp .mg-rate > .mg-rate-price { flex:0 0 100px !important; width:100px !important; }
@@ -10210,7 +10223,7 @@ const MG_DEFAULT_RATES = {
   round: true,   // 왕복 계산
   weeks: 4       // 한 달 주 수
 };
-let _mgSaveTimer = null, _mgKey = null;  // _mgKey: 지금 화면에 표시 중인 견적의 저장 키
+let _mgSaveTimer = null, _mgKey = null, mgMonthsTouched = false;  // _mgKey: 지금 화면에 표시 중인 견적의 저장 키
 function mgAll(){ try{ return JSON.parse(localStorage.getItem(MG_KEY)||'{}')||{}; }catch(e){ return {}; } }
 function mgRates(){ const r = mgAll()._rates; return r ? Object.assign({}, MG_DEFAULT_RATES, r) : JSON.parse(JSON.stringify(MG_DEFAULT_RATES)); }
 function mgNum(v){ return parseFloat(String(v==null?'':v).replace(/,/g,''))||0; }
@@ -10328,6 +10341,8 @@ function mgRender(){
   document.getElementById('mgAddr').value = rec.addr != null ? rec.addr : (src.siteLocation || '');
   document.getElementById('mgKm').value = rec.km ? rec.km : '';
   document.getElementById('mgToll').value = rec.toll ? mgFmt(rec.toll) : '';
+  document.getElementById('mgMonths').value = rec.months ? rec.months : '';
+  mgMonthsTouched = !!rec.months;
   document.getElementById('mgDistMsg').textContent = rec.kmNote || '';
   mgUpdateKakao();
   // 품목
@@ -10420,8 +10435,9 @@ function mgRecalc(){
     vc.innerHTML = visit == null ? '<span style="color:#9ca3af;font-weight:600;">주행거리를 입력하거나 [거리 계산]을 눌러 주세요.</span>'
       : '방문 1회 = '+km+'km × '+mgFmt(rates.fuel)+'원 + 톨비 '+mgFmt(toll)+'원 = <span style="color:#1d4ed8;">₩'+mgFmt(visit)+'</span>';
   }
-  let supply = 0, cost = 0, missing = 0;
+  let supply = 0, cost = 0, missing = 0, autoMonths = 0;
   document.querySelectorAll('#mgItems .mg-row').forEach(row => {
+    if(row.dataset.kind === 'svc' && row.dataset.pervisit !== '1') autoMonths += mgNum(row.dataset.qty);
     const qty = mgNum(row.dataset.qty), amt = mgNum(row.dataset.amt);
     const kind = row.dataset.kind, price = mgNum(row.dataset.price);
     const inp = row.querySelector('.mg-cost');
@@ -10455,6 +10471,23 @@ function mgRecalc(){
   let extra = 0;
   document.querySelectorAll('#mgExtras .mg-ex-amt').forEach(i => { extra += mgNum(i.value); });
   mgSummary({ supply, cost, extra, missing });
+  mgMonthly(supply, cost + extra, autoMonths);
+}
+// 총 용역 개월수 → 1개월 평균 매출·원가·마진
+function mgMonthly(supply, totalCost, autoMonths){
+  const inp = document.getElementById('mgMonths'); if(!inp) return;
+  if(!mgMonthsTouched || inp.value.trim() === ''){ mgMonthsTouched = false; inp.value = autoMonths ? autoMonths : ''; }
+  const months = mgNum(inp.value);
+  document.getElementById('mgMonthHint').textContent = autoMonths
+    ? '견적서 계측용역 개월수 합계 '+autoMonths+'개월' + (mgMonthsTouched && months !== autoMonths ? ' · 직접 입력한 값으로 계산 중 (칸을 비우면 자동)' : ' (자동) · 기간이 다르면 직접 고치세요')
+    : '견적서에 개월 단위 계측용역이 없어요. 개월수를 직접 입력하세요.';
+  const out = document.getElementById('mgMonthOut');
+  if(!months){ out.innerHTML = ''; return; }
+  const margin = supply - totalCost, r = mgRate(margin, supply);
+  const box = (t, v, c) => '<div style="background:#f8fafc;border-radius:10px;padding:8px 4px;text-align:center;"><div style="font-size:10px;color:#6b7280;font-weight:700;">'+t+'</div><div style="font-size:14px;font-weight:900;color:'+(c||'#111827')+';margin-top:2px;">'+v+'</div></div>';
+  out.innerHTML = box('월 매출', '₩'+mgFmt(supply/months))
+    + box('월 원가', '₩'+mgFmt(totalCost/months), '#374151')
+    + box('월 마진', '₩'+mgFmt(margin/months), mgRateColor(r));
 }
 
 function mgSummary(s){
@@ -10497,6 +10530,7 @@ function mgSave(showMsg){
   rec.addr = document.getElementById('mgAddr').value;
   rec.km = mgNum(document.getElementById('mgKm').value) || '';
   rec.toll = mgNum(document.getElementById('mgToll').value) || 0;
+  rec.months = mgMonthsTouched ? (mgNum(document.getElementById('mgMonths').value) || '') : '';
   rec.kmNote = document.getElementById('mgDistMsg').textContent || '';
   rec.updatedAt = new Date().toISOString();
   all[key] = rec;
