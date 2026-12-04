@@ -9875,7 +9875,7 @@ document.addEventListener('DOMContentLoaded', function() {
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;min-width:0;">
-          <div class="gf"><label>현장명</label><input id="gc-site" placeholder="현장명 입력"/></div>
+          <div class="gf"><label>현장명</label><input id="gc-site" placeholder="현장명 입력" oninput="try{gsNegoPreview()}catch(e){}"/></div>
           <div class="gf"><label>발주처</label><input id="gc-client" placeholder="발주처명"/></div>
           <div class="gf"><label>계약금액 (원)</label><input id="gc-contract" placeholder="0" class="gs-money" readonly style="background:#f4f7fb;"/></div>
           <div class="gf"><label>용역구분</label>
@@ -9908,6 +9908,24 @@ document.addEventListener('DOMContentLoaded', function() {
           <div id="gc-nego-preview" style="margin-top:8px;font-size:12px;color:#7f1d1d;font-weight:700;line-height:1.7;">
             NEGO 금액을 입력하면 청구금액에서 차감됩니다.
           </div>
+        </div>
+
+        <!-- 💳 선급금(계약금) 공제 -->
+        <div id="gc-adv-box" style="margin-top:12px;background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:10px;padding:12px;">
+          <div style="font-size:12px;font-weight:800;color:#1e40af;margin-bottom:6px;">💳 선급금(계약금) 공제</div>
+          <div id="gc-adv-info" style="font-size:12px;color:#1e3a8a;line-height:1.7;margin-bottom:6px;">현장명을 입력하면 선급금 정보가 표시돼요.</div>
+          <div id="gc-adv-deduct-wrap" class="gf" style="display:none;"><label style="color:#1e40af;">이번 청구에서 뺄 선급금 (원)</label>
+            <input id="gc-adv-deduct" placeholder="0" class="gs-money" inputmode="decimal" oninput="this.dataset.touched='1';gsNegoPreview()"/></div>
+          <details id="gc-adv-reg" style="margin-top:8px;">
+            <summary style="font-size:12px;font-weight:800;color:#1d4ed8;cursor:pointer;">＋ 선급금 받은 것 등록하기</summary>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px;">
+              <div class="gf"><label>선급금 (공급가, 원)</label><input id="gc-adv-amt" placeholder="0" class="gs-money" inputmode="decimal"/></div>
+              <div class="gf"><label>받은 날짜</label><input id="gc-adv-date" type="date"/></div>
+              <div class="gf"><label>용역 개월수</label><input id="gc-adv-months" placeholder="개월" inputmode="decimal"/></div>
+            </div>
+            <div style="font-size:10px;color:#1e40af;margin-top:4px;opacity:.85;">매달 기성 청구 때 선급금 ÷ 개월수 만큼 자동으로 빼요. 등록하면 선급금도 매출(청구)로 잡혀요.</div>
+            <button type="button" onclick="gsAddAdvance()" style="margin-top:8px;width:100%;padding:10px;background:#1d4ed8;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:800;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">선급금 등록</button>
+          </details>
         </div>
 
         <!-- 항목별 전회/금회/누계 테이블 -->
@@ -11782,17 +11800,90 @@ function gsNegoPreview(){
     }
   } catch(e){}
   const nego = Math.max(0, gsToNum(document.getElementById('gc-nego')?.value || '0'));
-  if(nego <= 0){
+  try { gsAdvRefresh(gross - nego); } catch(e){}
+  const adv = Math.max(0, gsToNum(document.getElementById('gc-adv-deduct')?.value || '0'));
+  if(nego <= 0 && adv <= 0){
     box.innerHTML = 'NEGO 금액을 입력하면 청구금액에서 차감됩니다.';
     return;
   }
-  const net = gross - nego;
+  const net = gross - nego - adv;
   const vat = Math.round(net * 0.1);
   box.innerHTML =
       '청구금액 <b>₩' + gsFmt(gross) + '</b><br>'
-    + 'NEGO <b style="color:#dc2626;">- ₩' + gsFmt(nego) + '</b><br>'
+    + (nego > 0 ? 'NEGO <b style="color:#dc2626;">- ₩' + gsFmt(nego) + '</b><br>' : '')
+    + (adv > 0 ? '선급금 공제 <b style="color:#1d4ed8;">- ₩' + gsFmt(adv) + '</b><br>' : '')
     + '<span style="color:#0d1b2a;">실제 청구액(공급가) <b>₩' + gsFmt(net) + '</b> · VAT포함 <b>₩' + gsFmt(net + vat) + '</b></span>'
-    + (net < 0 ? '<br><span style="color:#dc2626;">⚠️ NEGO가 청구금액보다 큽니다</span>' : '');
+    + (net < 0 ? '<br><span style="color:#dc2626;">⚠️ 차감액이 청구금액보다 큽니다</span>' : '');
+}
+
+/* ── 💳 선급금(계약금) ──
+   - 선급금은 현장별로 '선급금' 청구 1건으로 등록 (isAdvance) → 매출·미수금에 그대로 잡힘
+   - 이후 기성 청구마다 선급금 ÷ 용역개월수 만큼 공제 (advDeduct), 마지막엔 남은 금액만 */
+function gsAdvOf(site, excludeId){
+  const claims = gsGetClaims().filter(c => c.site === site);
+  const advs = claims.filter(c => c.isAdvance);
+  const total = advs.reduce((s,c)=>s+gsToNum(c.amount),0);
+  const months = advs.reduce((m,c)=>Math.max(m, gsToNum(c.advMonths)), 0);
+  const used = claims.filter(c => !c.isAdvance && c.id !== excludeId).reduce((s,c)=>s+gsToNum(c.advDeduct),0);
+  return { total, months, used, remain: Math.max(0, total - used), monthly: months > 0 ? Math.round(total / months) : 0 };
+}
+function gsAdvRefresh(netBeforeAdv){
+  const site = (document.getElementById('gc-site')?.value || '').trim();
+  const info = document.getElementById('gc-adv-info');
+  const wrap = document.getElementById('gc-adv-deduct-wrap');
+  const inp = document.getElementById('gc-adv-deduct');
+  if(!info || !inp) return;
+  // 등록 칸의 개월수: 견적 항목 중 '개월' 단위 계약수량 합계로 미리 채움
+  const mEl = document.getElementById('gc-adv-months');
+  if(mEl && !mEl.value && typeof gsCurrentItems !== 'undefined'){
+    const m = gsCurrentItems.filter(it => /개월/.test(it.unit||'')).reduce((s,it)=>s+(gsToNum(it.contractQty)||0),0);
+    if(m > 0) mEl.value = m;
+  }
+  if(!site){ info.textContent = '현장명을 입력하면 선급금 정보가 표시돼요.'; wrap.style.display = 'none'; return; }
+  const a = gsAdvOf(site, (typeof gsEditingId !== 'undefined') ? gsEditingId : null);
+  if(a.total <= 0){
+    info.innerHTML = '이 현장에 등록된 선급금이 없어요.';
+    wrap.style.display = 'none';
+    if(inp.dataset.touched !== '1') inp.value = '';
+    return;
+  }
+  wrap.style.display = '';
+  info.innerHTML = '선급금 <b>₩'+gsFmt(a.total)+'</b>'+(a.months?' · '+a.months+'개월 → 월 <b>₩'+gsFmt(a.monthly)+'</b>':'')
+    + '<br>지금까지 공제 ₩'+gsFmt(a.used)+' · <b>남은 선급금 ₩'+gsFmt(a.remain)+'</b>';
+  if(inp.dataset.touched !== '1'){
+    let d = a.months ? Math.min(a.monthly, a.remain) : 0;
+    // 남은 금액이 월 공제액의 절반보다 작게 남으면 이번에 같이 정리 (반올림 자투리 방지)
+    if(a.months && a.remain - d > 0 && a.remain - d < a.monthly / 2) d = a.remain;
+    if(netBeforeAdv != null && netBeforeAdv > 0) d = Math.min(d, netBeforeAdv);
+    inp.value = d > 0 ? gsFmt(d) : '';
+  }
+}
+function gsAddAdvance(){
+  const site = (document.getElementById('gc-site')?.value || '').trim();
+  const client = (document.getElementById('gc-client')?.value || '').trim();
+  const amt = gsToNum(document.getElementById('gc-adv-amt')?.value || '0');
+  const date = document.getElementById('gc-adv-date')?.value || '';
+  const months = gsToNum(document.getElementById('gc-adv-months')?.value || '0');
+  if(!site){ alert('먼저 위에서 견적서를 선택하거나 현장명을 입력해 주세요.'); return; }
+  if(!(amt > 0)){ alert('선급금 금액을 입력해 주세요.'); return; }
+  if(!date){ alert('선급금 받은 날짜를 선택해 주세요.'); return; }
+  if(!(months > 0)){ alert('용역 개월수를 입력해 주세요. (선급금을 몇 달에 나눠 뺄지)'); return; }
+  if(!confirm('선급금을 등록할까요?\n\n현장: '+site+'\n선급금: ₩'+gsFmt(amt)+' (VAT 별도)\n'+months+'개월 → 매달 ₩'+gsFmt(Math.round(amt/months))+'씩 기성에서 공제')) return;
+  const list = gsGetClaims();
+  list.unshift({
+    id: Date.now(), site, client,
+    projectName: (document.getElementById('gc-projname')?.value || '').trim(),
+    contract: gsToNum(document.getElementById('gc-contract')?.value || '0'),
+    round: '선급금', amount: amt, gross: amt, date, note: '선급금(계약금) · '+months+'개월 분할 공제',
+    isAdvance: true, advMonths: months, itemSnapshot: []
+  });
+  gsSaveClaims(list);
+  if(typeof logAction === 'function') logAction('등록', '선급금', site+' ₩'+gsFmt(amt));
+  ['gc-adv-amt','gc-adv-date'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+  const reg = document.getElementById('gc-adv-reg'); if(reg) reg.open = false;
+  try { gsNegoPreview(); } catch(e){}
+  try { gsRenderClaimList(site); gsPopulatePaymentSiteSel(); } catch(e){}
+  gsShowToast('선급금이 등록됐어요.');
 }
 
 function gsAddClaim(){
@@ -11848,6 +11939,14 @@ function gsAddClaim(){
     }
     amount = gross - nego;                                // 실제 청구액 = 항목합계 - 네고
   }
+  // ── 💳 선급금 공제 ──
+  const advDeduct = Math.max(0, gsToNum(document.getElementById('gc-adv-deduct')?.value || '0'));
+  if(advDeduct > 0){
+    if(advDeduct > amount){ alert('⚠️ 선급금 공제액이 청구금액보다 큽니다.\n\n청구금액: ₩' + gsFmt(amount) + '\n공제액: ₩' + gsFmt(advDeduct)); return; }
+    const _a = gsAdvOf(site, gsEditingId);
+    if(advDeduct > _a.remain + 1 && !confirm('공제액(₩'+gsFmt(advDeduct)+')이 남은 선급금(₩'+gsFmt(_a.remain)+')보다 많아요. 그래도 저장할까요?')) return;
+    amount = amount - advDeduct;
+  }
 
   const list = gsGetClaims();
 
@@ -11859,7 +11958,7 @@ function gsAddClaim(){
     const idx = list.findIndex(x => x.id === gsEditingId);
     if(idx >= 0){
       list[idx] = { ...list[idx], site, projectName, client, contract, round, amount, date, note,
-        gross, nego, negoNote,
+        gross, nego, negoNote, advDeduct,
         itemSnapshot: gsCurrentItems.map(it=>({...it})) };
     }
     gsSaveClaims(list);
@@ -11869,7 +11968,7 @@ function gsAddClaim(){
     // 신규 등록
     list.unshift({
       id: Date.now(), site, projectName, client, contract, round, amount, date, note,
-      gross, nego, negoNote,
+      gross, nego, negoNote, advDeduct,
       itemSnapshot: gsCurrentItems.map(it=>({...it})),
     });
     gsSaveClaims(list);
@@ -11889,7 +11988,8 @@ function gsAddClaim(){
   }
 
   // 폼 초기화
-  ['gc-site','gc-client','gc-round','gc-note','gc-manual-amount','gc-nego','gc-nego-note'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+  ['gc-site','gc-client','gc-round','gc-note','gc-manual-amount','gc-nego','gc-nego-note','gc-adv-deduct','gc-adv-months'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+  { const _ad = document.getElementById('gc-adv-deduct'); if(_ad) _ad.dataset.touched = ''; }
   try { gsNegoPreview(); } catch(e){}
   const contractEl = document.getElementById('gc-contract'); if(contractEl) contractEl.value = '';
   const quoteSelEl = document.getElementById('gc-quote-sel'); if(quoteSelEl) quoteSelEl.value = '';
@@ -12183,7 +12283,8 @@ function gsPrintClaim(id){
   const dateKor  = (function(){ const p=(c.date||'').split('-'); return p.length>=3 ? (p[0]+'년 '+p[1]+'월 '+p[2]+'일') : (c.date||''); })();
   // ── NEGO(할인) ──
   const negoAmt  = Math.max(0, gsToNum(c.nego));                 // 할인액
-  const grossAmt = (c.gross != null ? gsToNum(c.gross) : (supplyCur + negoAmt)); // 할인 전 소계
+  const advAmt   = Math.max(0, gsToNum(c.advDeduct));            // 선급금 공제액
+  const grossAmt = (c.gross != null ? gsToNum(c.gross) : (supplyCur + negoAmt + advAmt)); // 할인 전 소계
   const negoNoteTxt = (c.negoNote||'').trim();
 
   // ── 세부내역 행 생성 (샘플 양식: 수량 위 / 금액 아래) ──
@@ -12397,17 +12498,21 @@ function gsPrintClaim(id){
           </tr>
         </tbody>
       </table>
-      ${negoAmt > 0 ? `
+      ${(negoAmt > 0 || advAmt > 0) ? `
       <table class="det" style="margin-top:14px;">
         <tbody>
           <tr>
             <td style="text-align:right;padding:6px 12px;font-weight:700;background:#e9edf2;width:78%;">기성 소계 (금회수량 기준)</td>
             <td style="text-align:right;padding:6px 12px;font-weight:700;">${gsFmt(grossAmt)} 원</td>
           </tr>
-          <tr>
+          ${negoAmt > 0 ? `<tr>
             <td style="text-align:right;padding:6px 12px;font-weight:700;color:#b91c1c;background:#fef2f2;">NEGO (할인 차감)${negoNoteTxt ? ' · ' + negoNoteTxt : ''}</td>
             <td style="text-align:right;padding:6px 12px;font-weight:800;color:#b91c1c;">- ${gsFmt(negoAmt)} 원</td>
-          </tr>
+          </tr>` : ''}
+          ${advAmt > 0 ? `<tr>
+            <td style="text-align:right;padding:6px 12px;font-weight:700;color:#1d4ed8;background:#eff6ff;">선급금 공제</td>
+            <td style="text-align:right;padding:6px 12px;font-weight:800;color:#1d4ed8;">- ${gsFmt(advAmt)} 원</td>
+          </tr>` : ''}
           <tr>
             <td style="text-align:right;padding:7px 12px;font-weight:800;background:#eef3fc;color:#16233f;">금회 기성청구액 (공급가액)</td>
             <td style="text-align:right;padding:7px 12px;font-weight:800;color:#16233f;">${gsFmt(supplyCur)} 원</td>
@@ -12657,6 +12762,8 @@ function gsEditClaim(id){
   // 💰 네고 복원
   sv('gc-nego', c.nego ? Number(c.nego).toLocaleString('ko-KR') : '');
   sv('gc-nego-note', c.negoNote || '');
+  { const _ad = document.getElementById('gc-adv-deduct'); if(_ad){ _ad.value = c.advDeduct ? Number(c.advDeduct).toLocaleString('ko-KR') : ''; _ad.dataset.touched = '1'; } }
+  gsEditingId = id;
   try { gsNegoPreview(); } catch(e){}
 
   // 버튼 텍스트·색상 변경
