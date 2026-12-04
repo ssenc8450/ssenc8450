@@ -12593,7 +12593,7 @@ function gsSiteLabel(site){
 }
 function gsEndSiteHome(site){
   if(!site) return;
-  if(!confirm('"'+gsSiteLabel(site)+'" 현장을 종료할까요?\n진행 현장 목록에서 빠져요. (데이터는 그대로 남고, 기성관리 > 종료 현장에서 되돌릴 수 있어요.)')) return;
+  if(!confirm('"'+gsSiteLabel(site)+'" 현장을 종료할까요?\n진행 현장 목록에서 빠져요. (데이터는 그대로 남고, 홈 > 진행 현장 > 종료 현장 보기에서 되돌릴 수 있어요.)')) return;
   const list = gsGetEndedSites();
   if(list.indexOf(site)===-1){ list.push(site); gsSaveEndedSites(list); }
   if(typeof gsShowToast==='function') gsShowToast('🏁 현장을 종료했어요.');
@@ -12612,6 +12612,10 @@ function gsRestoreSite(site){
   gsSaveEndedSites(gsGetEndedSites().filter(s=>s!==site));
   if(typeof gsShowToast==='function') gsShowToast('현장을 다시 진행중으로 되돌렸어요.');
   gsRenderProgress();
+}
+function gsOpenEndedSites(){
+  try{ openApp('giseong'); }catch(e){}
+  setTimeout(()=>{ try{ gsTab('progress'); if(!gsShowEnded) gsToggleEndedSites(); else gsRenderProgress(); window.scrollTo(0,0); }catch(e){} }, 150);
 }
 function gsToggleEndedSites(){
   gsShowEnded = !gsShowEnded;
@@ -20019,6 +20023,9 @@ function dashFullRender(targetId){
     if(siteList.length > 5) sHtml += '<div style="font-size:10px;color:#94a3b8;text-align:center;padding-top:8px;">외 ' + (siteList.length-5) + '개 현장</div>';
   } else {
     sHtml += '<div style="font-size:11px;color:#94a3b8;text-align:center;padding:8px 0;">진행 중인 현장 없음</div>';
+  }
+  if(ended.size){
+    sHtml += '<div onclick="event.stopPropagation();gsOpenEndedSites()" style="margin-top:10px;padding:9px;text-align:center;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:9px;font-size:11.5px;font-weight:700;color:#64748b;cursor:pointer;">🏁 종료 현장 ' + ended.size + '개 보기 · 되돌리기 ›</div>';
   }
   html += card(sHtml);
 
