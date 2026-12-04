@@ -10392,7 +10392,11 @@ function mgFillSources(){
   list.forEach(q => {
     if(!q || q._editId == null) return;
     const has = all[mgQuoteKey(q)] ? ' 💹' : '';
-    html += '<option value="'+mgEsc(q._editId)+'">'+mgEsc((q.clientName||'(거래처 없음)')+' · '+(q.projectName||'(견적명 없음)')+(q.quoteDate?' · '+q.quoteDate:''))+has+'</option>';
+    // 같은 이름 견적이 여러 개 저장된 경우 구분되도록 공급가 합계·저장시각 표시
+    let sum = 0; Object.values(q.partItems||{}).forEach(arr => (arr||[]).forEach(it => { if(!it._hidden) sum += mgNum(it.qty)*mgNum(it.price); }));
+    const nego = Object.values(q.partItems||{}).some(arr => (arr||[]).some(it => mgNum(it.price) < 0));
+    const saved = String(q.savedAt||'').replace(/:\d\d$/,'');
+    html += '<option value="'+mgEsc(q._editId)+'">'+mgEsc((q.clientName||'(거래처 없음)')+' · '+(q.projectName||'(견적명 없음)')+' · ₩'+mgFmt(sum)+(nego?' (네고포함)':'')+(saved?' · 저장 '+saved:''))+has+'</option>';
   });
   sel.innerHTML = html;
   sel.value = Array.from(sel.options).some(o => o.value === prev) ? prev : 'current';
