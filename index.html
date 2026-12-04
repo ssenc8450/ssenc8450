@@ -927,6 +927,13 @@ th{white-space:nowrap;}
         <div class="s">매출 · 미수금 · 신뢰도</div>
       </div>
     </button>
+    <button class="menu-btn menu-btn-hado" onclick="closeDrawer();openApp('margin')">
+      <div class="menu-btn-icon">💹</div>
+      <div class="menu-btn-text">
+        <div class="t">마진</div>
+        <div class="s">견적 품목별 원가 · 마진 (내부용)</div>
+      </div>
+    </button>
     <button class="menu-btn menu-btn-hado" onclick="closeDrawer();openApp('hado')">
       <div class="menu-btn-icon">🧾</div>
       <div class="menu-btn-text">
@@ -1416,6 +1423,7 @@ th{white-space:nowrap;}
     <span class="app-back-title">📋 견적서 생성</span>
     <div style="margin-left:auto;display:flex;gap:6px;">
       <button onclick="runQuoteValidation()" title="검산" style="width:38px;height:38px;padding:0;background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.85);border:1px solid rgba(255,255,255,0.2);border-radius:9px;font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;">🧮</button>
+      <button onclick="openApp('margin')" title="마진 (내부용)" style="width:38px;height:38px;padding:0;background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.85);border:1px solid rgba(255,255,255,0.2);border-radius:9px;font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;">💹</button>
       <button onclick="saveQuote()" title="저장" style="width:38px;height:38px;padding:0;background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.85);border:1px solid rgba(255,255,255,0.2);border-radius:9px;font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;">💾</button>
       <button id="openListBtn" title="목록" style="width:38px;height:38px;padding:0;background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.85);border:1px solid rgba(255,255,255,0.2);border-radius:9px;font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;">📁</button>
     </div>
@@ -1562,7 +1570,7 @@ window.addEventListener('popstate', function(e){
   const app = state && state.ssencApp;
 
   // 앱 화면에서 뒤로가기 → 메뉴 또는 로그인으로
-  const apps = ['siteApp','quoteApp','giseongApp','maeipApp','maechulApp','ledgerApp','clientAnalysisApp','calendarApp','hadoApp','dashApp'];
+  const apps = ['siteApp','quoteApp','giseongApp','maeipApp','maechulApp','ledgerApp','clientAnalysisApp','calendarApp','hadoApp','dashApp','marginApp'];
   const anyOpen = apps.some(id => {
     const el = document.getElementById(id);
     return el && el.style.display !== 'none';
@@ -3476,6 +3484,9 @@ function restoreSession(){
   } else if(page === 'dashboard'){
     document.getElementById('loginScreen').style.display = 'none';
     openApp('dashboard');
+  } else if(page === 'margin'){
+    document.getElementById('loginScreen').style.display = 'none';
+    openApp('margin');
   } else {
     // 알 수 없는 페이지 값이면 안전하게 메뉴로
     document.getElementById('loginScreen').style.display = 'none';
@@ -3642,7 +3653,7 @@ function openApp(type) {
     var curPage = sessionStorage.getItem('ssenc_page');
     if(curPage && curPage !== 'menu' && curPage !== type){
       window._appNavStack.push(curPage);
-      var curId = ({site:'siteApp', quote:'quoteApp', giseong:'giseongApp', maeip:'maeipApp', maechul:'maechulApp', ledger:'ledgerApp', clientAnalysis:'clientAnalysisApp', calendar:'calendarApp', hado:'hadoApp', dashboard:'dashApp'})[curPage];
+      var curId = ({site:'siteApp', quote:'quoteApp', giseong:'giseongApp', maeip:'maeipApp', maechul:'maechulApp', ledger:'ledgerApp', clientAnalysis:'clientAnalysisApp', calendar:'calendarApp', hado:'hadoApp', dashboard:'dashApp', margin:'marginApp'})[curPage];
       if(curId){ var ce=document.getElementById(curId); if(ce) ce.style.display='none'; }
     }
   } catch(e){}
@@ -3653,7 +3664,7 @@ function openApp(type) {
     var _bn = document.getElementById('bottomNav');
     if(_bn){ _bn.style.display='flex'; _bn.style.transform='translateY(0)'; _bn.style.opacity='1'; }
     if(typeof navHighlight==='function'){ navHighlight(type==='site'?'site':(type==='quote'?'quote':'')); }
-    var _appId = ({site:'siteApp', quote:'quoteApp', giseong:'giseongApp', maeip:'maeipApp', maechul:'maechulApp', ledger:'ledgerApp', clientAnalysis:'clientAnalysisApp', calendar:'calendarApp', hado:'hadoApp', dashboard:'dashApp'})[type];
+    var _appId = ({site:'siteApp', quote:'quoteApp', giseong:'giseongApp', maeip:'maeipApp', maechul:'maechulApp', ledger:'ledgerApp', clientAnalysis:'clientAnalysisApp', calendar:'calendarApp', hado:'hadoApp', dashboard:'dashApp', margin:'marginApp'})[type];
     if(_appId){ var _ae=document.getElementById(_appId); if(_ae) _ae.style.paddingBottom='146px'; }
   } catch(e){}
   try{ setTimeout(function(){ if(typeof injectHamburgers==='function') injectHamburgers(); }, 50); }catch(e){}
@@ -3694,6 +3705,9 @@ function openApp(type) {
   } else if (type === 'hado') {
     document.getElementById('hadoApp').style.display = 'block';
     hdInit();
+  } else if (type === 'margin') {
+    document.getElementById('marginApp').style.display = 'block';
+    try { mgOpen(); } catch(e){ console.error('margin error', e); }
   } else if (type === 'dashboard') {
     document.getElementById('dashApp').style.display = 'block';
     try { dashFullRender(); } catch(e){ console.error('dashboard error', e); }
@@ -3705,7 +3719,7 @@ function openApp(type) {
 }
 
 function closeApp(type) {
-  const ids = {site:'siteApp', quote:'quoteApp', giseong:'giseongApp', maeip:'maeipApp', maechul:'maechulApp', ledger:'ledgerApp', clientAnalysis:'clientAnalysisApp', calendar:'calendarApp', hado:'hadoApp', dashboard:'dashApp'};
+  const ids = {site:'siteApp', quote:'quoteApp', giseong:'giseongApp', maeip:'maeipApp', maechul:'maechulApp', ledger:'ledgerApp', clientAnalysis:'clientAnalysisApp', calendar:'calendarApp', hado:'hadoApp', dashboard:'dashApp', margin:'marginApp'};
   document.getElementById(ids[type] || 'siteApp').style.display = 'none';
 
   // ← 버튼은 항상 홈(메뉴)으로 이동 (이전 앱으로 되돌아가지 않음)
@@ -5122,6 +5136,7 @@ function showStorageUsage(){
     const label = key === 'hyunjang_v4' ? '🏗 현장(사진포함)'
       : key === 'ssenc_giseong' ? '📊 기성청구'
       : key === 'ssenc_quotes' ? '📄 견적서'
+      : key === 'ssenc_margins' ? '💹 마진'
       : key === 'ssenc_maeip' ? '💰 매입'
       : key === 'ssenc_payments' ? '✅ 입금'
       : key === 'ssenc_clients' ? '📋 거래처'
@@ -10090,6 +10105,294 @@ document.addEventListener('DOMContentLoaded', function() {
 <!-- ─────────────────────────────── -->
 <!-- 하도정산 앱                     -->
 <!-- ─────────────────────────────── -->
+<!-- 💹 마진 관리 (내부용 · 견적서 출력물에는 절대 포함되지 않음) -->
+<div id="marginApp" style="display:none;position:fixed;inset:0;z-index:99997;overflow-y:auto;overflow-x:hidden;background:#f0f4f8;font-family:'Noto Sans KR',sans-serif;max-width:100vw;">
+  <div class="app-back-bar">
+    <button class="app-back-btn" onclick="closeApp('margin')">←</button>
+    <span class="app-back-title">💹 마진</span>
+    <div class="app-head-actions" style="display:flex;gap:5px;">
+      <button onclick="openApp('quote')" style="flex:0 0 auto;width:auto;padding:6px 12px;background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.85);border:1px solid rgba(255,255,255,0.2);border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;white-space:nowrap;">📋 견적서로</button>
+      <button onclick="mgSave(true)" style="flex:0 0 auto;width:auto;padding:6px 12px;background:#16a34a;color:#fff;border:none;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;white-space:nowrap;">💾 저장</button>
+    </div>
+  </div>
+  <div style="max-width:900px;margin:0 auto;padding:12px 12px 150px;">
+    <div style="background:#fef3c7;border:1px solid #fcd34d;color:#92400e;border-radius:10px;padding:9px 12px;font-size:12px;font-weight:600;margin-bottom:10px;line-height:1.5;">
+      🔒 내부 전용 화면이에요. 여기 입력한 원가·마진은 견적서(미리보기·인쇄·PDF·카톡)에 <b>절대 표시되지 않아요.</b>
+    </div>
+    <div style="background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,0.06);">
+      <div style="font-size:12px;font-weight:700;color:#6b7280;margin-bottom:6px;">견적서 선택</div>
+      <select id="mgSource" onchange="mgRender()" style="width:100%;padding:10px;border:1px solid #e5e7eb;border-radius:8px;font-size:14px;font-family:'Noto Sans KR',sans-serif;background:#f9fafb;"></select>
+      <div id="mgInfo" style="font-size:12px;color:#6b7280;margin-top:6px;"></div>
+    </div>
+    <div id="mgSummary"></div>
+    <div style="background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,0.06);">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+        <div style="font-size:14px;font-weight:800;color:#111827;">품목별 원가 입력 <span style="font-size:11px;color:#9ca3af;font-weight:600;">(견적서 항목과 동일 · 원가는 단가 기준)</span></div>
+      </div>
+      <div id="mgItems"></div>
+    </div>
+    <div style="background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,0.06);">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+        <div style="font-size:14px;font-weight:800;color:#111827;">추가 원가 <span style="font-size:11px;color:#9ca3af;font-weight:600;">(견적서에 없는 비용: 경비·출장비 등)</span></div>
+        <button onclick="mgAddExtra()" style="padding:6px 12px;background:#374151;color:#fff;border:none;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">+ 추가</button>
+      </div>
+      <div id="mgExtras"></div>
+    </div>
+    <div id="mgTargetBox" style="background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,0.06);">
+      <div style="font-size:14px;font-weight:800;color:#111827;margin-bottom:4px;">목표 마진율로 견적단가 계산</div>
+      <div style="font-size:11px;color:#6b7280;margin-bottom:8px;line-height:1.5;">원가를 입력한 품목만 계산해요. 견적단가 = 원가 ÷ (1 − 마진율), 100원 단위 올림.<br>‘지금 작성 중인 견적서’를 선택했을 때만 견적서에 반영할 수 있어요.</div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <input id="mgTargetRate" type="number" inputmode="decimal" placeholder="예) 20" style="width:90px;padding:9px;border:1px solid #e5e7eb;border-radius:8px;font-size:14px;text-align:right;"/>
+        <span style="font-size:14px;font-weight:700;color:#374151;">%</span>
+        <button onclick="mgApplyTarget()" style="flex:1;padding:10px;background:#0d1b2a;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">견적서 단가에 반영</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+/* ═══════════════════════════════════════════════════════════
+   💹 마진 관리
+   - 견적서 항목(partItems)과 같은 품목으로 원가/마진 계산
+   - 데이터는 'ssenc_margins' 에 별도 저장 (견적서 데이터·출력물과 완전히 분리)
+   ═══════════════════════════════════════════════════════════ */
+const MG_KEY = 'ssenc_margins';
+let _mgSaveTimer = null;
+function mgAll(){ try{ return JSON.parse(localStorage.getItem(MG_KEY)||'{}')||{}; }catch(e){ return {}; } }
+function mgNum(v){ return parseFloat(String(v==null?'':v).replace(/,/g,''))||0; }
+function mgFmt(n){ return Math.round(n).toLocaleString('ko-KR'); }
+function mgEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function mgRate(m, base){ return base > 0 ? (m/base*100) : 0; }
+function mgRateColor(r){ return r < 0 ? '#dc2626' : (r < 10 ? '#d97706' : '#059669'); }
+
+// 선택된 견적서 데이터 (current = 작성 중인 견적서)
+function mgGetSource(){
+  const sel = document.getElementById('mgSource');
+  const v = sel ? sel.value : 'current';
+  if(v === 'current' || !v){
+    const g = id => (document.getElementById(id)||{}).value || '';
+    return {
+      isCurrent: true,
+      clientName: g('clientName'), projectName: g('projectName'), quoteDate: g('quoteDate'),
+      partItems: (typeof partItems !== 'undefined') ? partItems : {},
+      partCustomLabel: (typeof partCustomLabel !== 'undefined') ? partCustomLabel : {},
+      partHidden: (typeof partHidden !== 'undefined') ? partHidden : {}
+    };
+  }
+  const q = (typeof getQuoteList==='function' ? getQuoteList() : []).find(x => String(x._editId) === v);
+  return q ? Object.assign({isCurrent:false}, q) : null;
+}
+// 견적서 단위 키: 거래처 + 견적명 (견적서를 다시 저장해도 마진 정보 유지)
+function mgQuoteKey(src){ return (src.clientName||'').trim() + '|' + (src.projectName||'').trim(); }
+
+// 견적서 항목 → 행 목록 (같은 이름 중복 시 순번으로 구분)
+function mgRows(src){
+  const rows = [], seen = {};
+  const parts = (typeof PARTS !== 'undefined') ? PARTS : [];
+  parts.forEach(part => {
+    if(src.partHidden && src.partHidden[part.key]) return;
+    const label = part.label || ((src.partCustomLabel||{})[part.key]||'').trim() || '기타';
+    ((src.partItems||{})[part.key]||[]).forEach(it => {
+      if(it._hidden) return;
+      const qty = mgNum(it.qty), price = mgNum(it.price);
+      if(!(it.name||'').trim() && !qty && !price) return;
+      let k = part.key + '|' + (it.name||'').trim() + '|' + (it.unit||'').trim();
+      seen[k] = (seen[k]||0) + 1;
+      if(seen[k] > 1) k += '#' + seen[k];
+      rows.push({ key:k, part:label, name:it.name||'(품목명 없음)', unit:it.unit||'', qty, price, amount: qty*price, ref: it });
+    });
+  });
+  return rows;
+}
+function mgRecord(src){
+  const all = mgAll();
+  return all[mgQuoteKey(src)] || { costs:{}, extras:[] };
+}
+
+function mgFillSources(){
+  const sel = document.getElementById('mgSource'); if(!sel) return;
+  const prev = sel.value || 'current';
+  const list = (typeof getQuoteList==='function') ? getQuoteList() : [];
+  const all = mgAll();
+  let html = '<option value="current">✏️ 지금 작성 중인 견적서</option>';
+  list.forEach(q => {
+    if(!q || q._editId == null) return;
+    const has = all[mgQuoteKey(q)] ? ' 💹' : '';
+    html += '<option value="'+mgEsc(q._editId)+'">'+mgEsc((q.clientName||'(거래처 없음)')+' · '+(q.projectName||'(견적명 없음)')+(q.quoteDate?' · '+q.quoteDate:''))+has+'</option>';
+  });
+  sel.innerHTML = html;
+  sel.value = Array.from(sel.options).some(o => o.value === prev) ? prev : 'current';
+}
+
+function mgRender(){
+  const src = mgGetSource();
+  const itemsBox = document.getElementById('mgItems');
+  const exBox = document.getElementById('mgExtras');
+  const info = document.getElementById('mgInfo');
+  const tBox = document.getElementById('mgTargetBox');
+  if(!itemsBox) return;
+  if(!src){ itemsBox.innerHTML = '<div style="padding:20px;text-align:center;color:#9ca3af;font-size:13px;">견적서를 찾을 수 없어요.</div>'; exBox.innerHTML=''; mgSummary(); return; }
+  if(tBox) tBox.style.opacity = src.isCurrent ? '1' : '0.5';
+  info.textContent = (src.clientName||'(거래처 없음)') + ' · ' + (src.projectName||'(견적명 없음)');
+  const rec = mgRecord(src);
+  const rows = mgRows(src);
+  if(!rows.length){
+    itemsBox.innerHTML = '<div style="padding:20px;text-align:center;color:#9ca3af;font-size:13px;line-height:1.6;">견적서에 품목이 없어요.<br>견적서에서 공종 항목을 먼저 입력해 주세요.</div>';
+  } else {
+    let lastPart = null, html = '';
+    rows.forEach(r => {
+      if(r.part !== lastPart){ html += '<div style="font-size:11px;font-weight:800;color:#1a56db;margin:10px 0 4px;">'+mgEsc(r.part)+'</div>'; lastPart = r.part; }
+      const cost = rec.costs[r.key];
+      html += '<div class="mg-row" data-key="'+mgEsc(r.key)+'" data-qty="'+r.qty+'" data-amt="'+r.amount+'" style="border:1px solid #eef1f6;border-radius:10px;padding:9px 10px;margin-bottom:6px;">'
+        + '<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:700;color:#111827;"><span style="word-break:break-all;">'+mgEsc(r.name)+'</span><span style="white-space:nowrap;color:#6b7280;font-weight:600;">'+mgFmt(r.qty)+' '+mgEsc(r.unit)+'</span></div>'
+        + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;font-size:12px;align-items:center;">'
+        +   '<div style="color:#6b7280;">견적단가 <b style="color:#111827;">₩'+mgFmt(r.price)+'</b><br>견적금액 <b style="color:#111827;">₩'+mgFmt(r.amount)+'</b></div>'
+        +   '<div><input class="mg-cost" inputmode="numeric" placeholder="원가 단가" value="'+(cost!=null && cost!=='' ? mgFmt(mgNum(cost)) : '')+'" oninput="mgOnCost(this)" style="width:100%;box-sizing:border-box;padding:8px;border:1px solid #d1d5db;border-radius:7px;font-size:14px;text-align:right;background:#fffbeb;"/></div>'
+        + '</div>'
+        + '<div class="mg-line" style="margin-top:6px;font-size:12px;text-align:right;"></div>'
+        + '</div>';
+    });
+    itemsBox.innerHTML = html;
+  }
+  // 추가 원가
+  const ex = rec.extras || [];
+  exBox.innerHTML = ex.length ? ex.map((e,i) =>
+    '<div class="mg-ex" style="display:flex;gap:6px;margin-bottom:6px;">'
+    + '<input class="mg-ex-name" placeholder="항목명" value="'+mgEsc(e.name)+'" oninput="mgSaveSoon()" style="flex:1;min-width:0;padding:8px;border:1px solid #d1d5db;border-radius:7px;font-size:13px;"/>'
+    + '<input class="mg-ex-amt" inputmode="numeric" placeholder="금액" value="'+(e.amt?mgFmt(e.amt):'')+'" oninput="mgOnCost(this)" style="width:120px;padding:8px;border:1px solid #d1d5db;border-radius:7px;font-size:14px;text-align:right;background:#fffbeb;"/>'
+    + '<button onclick="this.parentNode.remove();mgRecalc();mgSave(false);" style="padding:0 10px;background:#fee2e2;color:#dc2626;border:none;border-radius:7px;font-size:14px;cursor:pointer;">✕</button>'
+    + '</div>').join('') : '<div style="font-size:12px;color:#9ca3af;">없음</div>';
+  mgRecalc();
+}
+
+function mgOnCost(el){
+  const raw = String(el.value).replace(/[^0-9.]/g,'');
+  if(raw !== ''){
+    const n = mgNum(raw);
+    const fmtd = raw.endsWith('.') ? raw : mgFmt(n);
+    if(el.value !== fmtd) el.value = fmtd;
+  }
+  mgRecalc();
+  mgSaveSoon();
+}
+
+function mgRecalc(){
+  let supply = 0, cost = 0, costedSupply = 0, missing = 0;
+  document.querySelectorAll('#mgItems .mg-row').forEach(row => {
+    const qty = mgNum(row.dataset.qty), amt = mgNum(row.dataset.amt);
+    const inp = row.querySelector('.mg-cost');
+    const has = inp && inp.value.trim() !== '';
+    const c = has ? mgNum(inp.value) * qty : 0;
+    supply += amt;
+    const line = row.querySelector('.mg-line');
+    if(has){
+      cost += c; costedSupply += amt;
+      const m = amt - c, r = mgRate(m, amt);
+      line.innerHTML = '<span style="color:#6b7280;">원가 ₩'+mgFmt(c)+'</span> · <b style="color:'+mgRateColor(r)+';">마진 ₩'+mgFmt(m)+' ('+r.toFixed(1)+'%)</b>';
+    } else { missing++; line.innerHTML = '<span style="color:#9ca3af;">원가 미입력</span>'; }
+  });
+  let extra = 0;
+  document.querySelectorAll('#mgExtras .mg-ex-amt').forEach(i => { extra += mgNum(i.value); });
+  mgSummary({ supply, cost, extra, missing });
+}
+
+function mgSummary(s){
+  const box = document.getElementById('mgSummary'); if(!box) return;
+  s = s || { supply:0, cost:0, extra:0, missing:0 };
+  const totalCost = s.cost + s.extra;
+  const margin = s.supply - totalCost;
+  const r = mgRate(margin, s.supply);
+  const card = (t, v, c) => '<div style="background:#fff;border-radius:12px;padding:10px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,0.06);"><div style="font-size:11px;color:#6b7280;font-weight:700;">'+t+'</div><div style="font-size:16px;font-weight:900;color:'+(c||'#111827')+';margin-top:2px;">'+v+'</div></div>';
+  box.innerHTML = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">'
+    + card('견적 공급가액', '₩'+mgFmt(s.supply))
+    + card('총 원가', '₩'+mgFmt(totalCost), '#374151')
+    + card('마진 금액', '₩'+mgFmt(margin), mgRateColor(r))
+    + card('마진율', r.toFixed(1)+'%', mgRateColor(r))
+    + '</div>'
+    + (s.missing ? '<div style="font-size:11px;color:#d97706;margin:-4px 0 10px;font-weight:600;">⚠ 원가 미입력 품목 '+s.missing+'개는 원가 0원으로 계산돼요.</div>' : '')
+    + (s.extra ? '<div style="font-size:11px;color:#6b7280;margin:-4px 0 10px;">품목 원가 ₩'+mgFmt(s.cost)+' + 추가 원가 ₩'+mgFmt(s.extra)+'</div>' : '');
+}
+
+function mgCollect(){
+  const costs = {}, extras = [];
+  document.querySelectorAll('#mgItems .mg-row').forEach(row => {
+    const v = row.querySelector('.mg-cost').value.trim();
+    if(v !== '') costs[row.dataset.key] = mgNum(v);
+  });
+  document.querySelectorAll('#mgExtras .mg-ex').forEach(r => {
+    const name = r.querySelector('.mg-ex-name').value.trim();
+    const amt = mgNum(r.querySelector('.mg-ex-amt').value);
+    if(name || amt) extras.push({ name, amt });
+  });
+  return { costs, extras };
+}
+function mgSaveSoon(){ if(_mgSaveTimer) clearTimeout(_mgSaveTimer); _mgSaveTimer = setTimeout(()=>mgSave(false), 600); }
+function mgSave(showMsg){
+  if(_mgSaveTimer){ clearTimeout(_mgSaveTimer); _mgSaveTimer = null; }
+  const src = mgGetSource(); if(!src) return;
+  const key = mgQuoteKey(src);
+  if(key === '|'){ if(showMsg) alert('견적서에 거래처명이나 견적명을 먼저 입력해 주세요.\n(마진 정보는 거래처+견적명 기준으로 저장돼요)'); return; }
+  const all = mgAll();
+  const rec = mgCollect();
+  // 이전에 있던 원가 중 지금 화면에 없는 품목(숨김 등)도 보존
+  const prev = all[key] || {};
+  rec.costs = Object.assign({}, prev.costs||{}, rec.costs);
+  document.querySelectorAll('#mgItems .mg-row').forEach(row => {
+    if(row.querySelector('.mg-cost').value.trim() === '') delete rec.costs[row.dataset.key];
+  });
+  rec.updatedAt = new Date().toISOString();
+  all[key] = rec;
+  localStorage.setItem(MG_KEY, JSON.stringify(all));
+  if(showMsg) mgToast('마진 정보가 저장됐어요.');
+}
+function mgAddExtra(){
+  const src = mgGetSource(); if(!src) return;
+  if(mgQuoteKey(src) === '|'){ alert('견적서에 거래처명이나 견적명을 먼저 입력해 주세요.'); return; }
+  const box = document.getElementById('mgExtras');
+  if(!box.querySelector('.mg-ex')) box.innerHTML = '';
+  const div = document.createElement('div');
+  div.className = 'mg-ex'; div.style.cssText = 'display:flex;gap:6px;margin-bottom:6px;';
+  div.innerHTML = '<input class="mg-ex-name" placeholder="항목명" oninput="mgSaveSoon()" style="flex:1;min-width:0;padding:8px;border:1px solid #d1d5db;border-radius:7px;font-size:13px;"/>'
+    + '<input class="mg-ex-amt" inputmode="numeric" placeholder="금액" oninput="mgOnCost(this)" style="width:120px;padding:8px;border:1px solid #d1d5db;border-radius:7px;font-size:14px;text-align:right;background:#fffbeb;"/>'
+    + '<button onclick="this.parentNode.remove();mgRecalc();mgSave(false);" style="padding:0 10px;background:#fee2e2;color:#dc2626;border:none;border-radius:7px;font-size:14px;cursor:pointer;">✕</button>';
+  box.appendChild(div);
+  div.querySelector('.mg-ex-name').focus();
+}
+function mgToast(msg){
+  let t = document.getElementById('mgToast');
+  if(!t){ t = document.createElement('div'); t.id = 'mgToast';
+    t.style.cssText = 'position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:1000001;background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,0.25);transition:opacity .3s;pointer-events:none;';
+    document.body.appendChild(t); }
+  t.textContent = msg; t.style.opacity = '1';
+  clearTimeout(t._h); t._h = setTimeout(()=>{ t.style.opacity = '0'; }, 2000);
+}
+// 목표 마진율 → 견적단가 계산 후 작성 중인 견적서에 반영
+function mgApplyTarget(){
+  const src = mgGetSource();
+  if(!src || !src.isCurrent){ alert('‘지금 작성 중인 견적서’를 선택했을 때만 반영할 수 있어요.\n저장된 견적서는 견적서 화면에서 불러온 뒤 반영해 주세요.'); return; }
+  const rate = mgNum(document.getElementById('mgTargetRate').value);
+  if(!(rate > 0 && rate < 100)){ alert('목표 마진율을 0~100 사이로 입력해 주세요. (예: 20)'); return; }
+  mgSave(false);
+  const rec = mgRecord(src);
+  const rows = mgRows(src).filter(r => rec.costs[r.key] != null);
+  if(!rows.length){ alert('원가를 입력한 품목이 없어요.'); return; }
+  const preview = rows.slice(0,8).map(r => {
+    const np = Math.ceil(rec.costs[r.key] / (1 - rate/100) / 100) * 100;
+    return '• '+r.name+': ₩'+mgFmt(r.price)+' → ₩'+mgFmt(np);
+  }).join('\n') + (rows.length > 8 ? '\n... 외 '+(rows.length-8)+'개' : '');
+  if(!confirm('마진율 '+rate+'% 로 견적단가를 바꿀까요?\n\n'+preview)) return;
+  rows.forEach(r => { r.ref.price = String(Math.ceil(rec.costs[r.key] / (1 - rate/100) / 100) * 100); });
+  try{ if(typeof renderItems==='function') renderItems(); }catch(e){}
+  try{ if(typeof calcAll==='function') calcAll(); }catch(e){}
+  mgRender();
+  mgToast('견적단가에 반영됐어요. 견적서에서 💾 저장해 주세요.');
+}
+
+function mgOpen(){
+  mgFillSources();
+  mgRender();
+}
+</script>
+
 <div id="hadoApp" style="display:none;position:fixed;inset:0;z-index:99997;overflow-y:auto;overflow-x:hidden;background:#f0f4f8;font-family:'Noto Sans KR',sans-serif;max-width:100vw;">
   <div class="app-back-bar">
     <button class="app-back-btn" onclick="closeApp('hado')">←</button>
@@ -15128,7 +15431,8 @@ const SSENC_BACKUP_KEYS = [
   'ssenc_quotes',
   'ssenc_maeip',
   'ssenc_giseong_archived_sites',
-  'ssenc_site_costs'
+  'ssenc_site_costs',
+  'ssenc_margins'
 ];
 
 /* ═══════════════════════════════════════════════════════════
@@ -15155,7 +15459,8 @@ const CLOUD_KEYS = [
   'ssenc_site_status',
   'ssenc_noti_settings',
   'ssenc_hado_ssenc',
-  'ssenc_hado_salt'
+  'ssenc_hado_salt',
+  'ssenc_margins'
 ];
 const AUTO_SYNC_KEY = 'ssenc_auto_sync';
 const LAST_SYNC_KEY = 'ssenc_last_sync';
@@ -19375,6 +19680,7 @@ function mcMerge(gi){
     <div onclick="quickGo('ledger')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">📒</span> 장부</div>
     <div onclick="quickGo('clientAnalysis')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">📇</span> 거래처</div>
     <div onclick="quickGo('hado')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">🧾</span> 하도정산</div>
+    <div onclick="quickGo('margin')" style="display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:10px;cursor:pointer;color:#fff;font-size:14px;font-weight:700;"><span style="font-size:18px;width:26px;text-align:center;">💹</span> 마진</div>
   </div>
 </div>
 <script>
@@ -19396,7 +19702,7 @@ function closeQuickMenu(){
 }
 function quickGo(target){
   closeQuickMenu();
-  var allApps = ['siteApp','quoteApp','giseongApp','maeipApp','maechulApp','ledgerApp','clientAnalysisApp','calendarApp','hadoApp'];
+  var allApps = ['siteApp','quoteApp','giseongApp','maeipApp','maechulApp','ledgerApp','clientAnalysisApp','calendarApp','hadoApp','marginApp'];
   allApps.forEach(function(id){ var el=document.getElementById(id); if(el) el.style.display='none'; });
   setTimeout(function(){
     if(target === 'menu'){
@@ -19522,7 +19828,7 @@ document.addEventListener('DOMContentLoaded', function(){
   attach(window);
   // 앱 내 주요 스크롤 영역들도 감지
   document.addEventListener('DOMContentLoaded', function(){
-    ['menuScreen','siteApp','quoteApp','giseongApp','maechulApp','maeipApp','ledgerApp','clientAnalysisApp','calendarApp','hadoApp','dashApp'].forEach(function(id){
+    ['menuScreen','siteApp','quoteApp','giseongApp','maechulApp','maeipApp','ledgerApp','clientAnalysisApp','calendarApp','hadoApp','dashApp','marginApp'].forEach(function(id){
       var el = document.getElementById(id); if(el) attach(el);
     });
   });
