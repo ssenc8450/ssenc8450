@@ -20210,7 +20210,7 @@ window.addEventListener('load', function(){ setTimeout(injectHamburgers, 300); }
     <span style="font-size:20px;line-height:1;">🏗️</span><span style="font-size:11px;font-weight:700;color:#94a3b8;">현장</span>
   </button>
   <button onclick="navGo('more')" data-nav="more" style="flex:1;background:none;border:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;cursor:pointer;">
-    <span style="font-size:20px;line-height:1;">☰</span><span style="font-size:11px;font-weight:700;color:#94a3b8;">더보기</span>
+    <span style="font-size:20px;line-height:1;">☰</span><span style="font-size:11px;font-weight:700;color:#94a3b8;">전체메뉴</span>
   </button>
 </div>
 <script>
@@ -21373,6 +21373,125 @@ document.addEventListener('DOMContentLoaded', function(){
   };
 })();
 
+</script>
+<!-- ☰ 전체 메뉴 (하나로 통합: 홈 ☰ · 하단 더보기 · 각 화면 ☰ 모두 이 메뉴를 엶) -->
+<div id="amOverlay" onclick="closeAllMenu()" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:1000002;opacity:0;transition:opacity .2s;"></div>
+<div id="amPanel" style="position:fixed;left:0;right:0;bottom:0;max-height:88vh;background:#f8fafc;z-index:1000003;border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,0.25);transform:translateY(105%);transition:transform .25s ease;display:flex;flex-direction:column;font-family:'Noto Sans KR',sans-serif;max-width:640px;margin:0 auto;">
+  <div style="padding:10px 18px 6px;flex-shrink:0;">
+    <div style="width:42px;height:5px;border-radius:3px;background:#cbd5e1;margin:0 auto 10px;"></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;">
+      <span style="font-size:18px;font-weight:900;color:#0f172a;">전체 메뉴</span>
+      <button onclick="closeAllMenu()" style="width:36px;height:36px;border:none;border-radius:50%;background:#e2e8f0;color:#334155;font-size:18px;cursor:pointer;flex:0 0 auto;">✕</button>
+    </div>
+    <div id="amSync" onclick="if(typeof syncStatusHelp==='function')syncStatusHelp()" style="margin-top:6px;font-size:11px;cursor:pointer;"></div>
+  </div>
+  <div style="overflow-y:auto;padding:4px 14px calc(20px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch;">
+    <div class="am-sec">자주 쓰는 메뉴</div>
+    <div class="am-grid">
+      <button class="am-tile" onclick="amGo('menu')"><span>🏠</span>홈</button>
+      <button class="am-tile" onclick="amGo('site')"><span>🏗️</span>현장 관리</button>
+      <button class="am-tile" onclick="amGo('quote')"><span>📋</span>견적서</button>
+      <button class="am-tile" onclick="amGo('giseong')"><span>📊</span>기성</button>
+    </div>
+    <div class="am-sec">돈 관리</div>
+    <div class="am-grid">
+      <button class="am-tile" onclick="amGo('maechul')"><span>💵</span>매출</button>
+      <button class="am-tile" onclick="amGo('maeip')"><span>💼</span>매입</button>
+      <button class="am-tile" onclick="amGo('ledger')"><span>📒</span>장부</button>
+      <button class="am-tile" onclick="amGo('clientAnalysis')"><span>📇</span>거래처</button>
+      <button class="am-tile" onclick="amGo('margin')"><span>💹</span>마진</button>
+      <button class="am-tile" onclick="amRun('openSiteProfit')"><span>🏗️</span>현장별 손익</button>
+      <button class="am-tile" onclick="amRun('openAnnualReport')"><span>📈</span>연간 실적</button>
+      <button class="am-tile" onclick="amGo('hado')"><span>🧾</span>하도정산</button>
+    </div>
+    <div class="am-sec">도구</div>
+    <div class="am-grid">
+      <button class="am-tile" onclick="amRun('openGlobalSearch')"><span>🔍</span>통합검색</button>
+      <button class="am-tile" onclick="amRun('openQuickRegister')"><span>⚡</span>빠른등록</button>
+      <button class="am-tile" onclick="amRun('openROIAnalysis')"><span>📊</span>ROI 분석</button>
+      <button class="am-tile" onclick="amRun('openTrash')"><span>🗑️</span>휴지통</button>
+    </div>
+    <details class="am-more">
+      <summary>⚙️ 설정 · 백업 <span style="font-weight:500;color:#94a3b8;">(가끔 쓰는 기능)</span></summary>
+      <div class="am-list">
+        <button onclick="amRun('openNotiSettings')">🔔 알림 설정</button>
+        <button onclick="amRun('openAuditPage')">📋 작업 이력</button>
+        <button onclick="amRun('openLockSettings')">🔒 잠금 설정</button>
+        <button onclick="amRun('toggleAutoSync',true)">🔄 자동 동기화 켜기/끄기</button>
+        <button onclick="amRun('cloudUploadAll',true)">☁️ 클라우드에 올리기</button>
+        <button onclick="amRun('cloudDownloadAll',true)">☁️ 클라우드에서 받기</button>
+        <button onclick="amRun('ssEncBackupAll',true)">💾 백업 파일 만들기</button>
+        <button onclick="amRun('ssEncRestoreAll',true)">📂 백업 파일로 복원</button>
+        <button onclick="amRun('showBackupList')">🗄️ 백업 목록에서 복원</button>
+        <button onclick="amRun('saveBackupFileForMybox',true)">📥 마이박스용 백업 저장</button>
+        <button onclick="amRun('showStorageUsage')">💾 저장 용량 보기</button>
+        <button onclick="amRun('doInstallFromMenu',true)">📲 홈 화면에 앱 설치</button>
+      </div>
+    </details>
+    <div style="text-align:center;margin-top:16px;">
+      <div id="amEmail" style="font-size:11px;color:#94a3b8;margin-bottom:8px;"></div>
+      <button onclick="amRun('confirmLogout')" style="display:inline-block !important;margin:0 auto;width:auto;background:#fff;border:1px solid #fecaca;color:#dc2626;font-size:13px;font-weight:700;padding:9px 22px;border-radius:10px;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">로그아웃</button>
+    </div>
+  </div>
+</div>
+<style>
+#amPanel .am-sec{font-size:12px;font-weight:800;color:#64748b;margin:14px 4px 8px;}
+#amPanel .am-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+#amPanel .am-tile{width:auto !important;min-width:0 !important;flex:none !important;background:#fff;border:1px solid #e8edf3;border-radius:14px;padding:12px 2px 10px;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12px;font-weight:700;color:#1e293b;cursor:pointer;font-family:'Noto Sans KR',sans-serif;box-shadow:0 1px 2px rgba(15,23,42,0.04);line-height:1.2;word-break:keep-all;}
+#amPanel .am-tile span{font-size:24px;line-height:1;}
+#amPanel .am-tile.on{border-color:#2563eb;background:#eff6ff;color:#1d4ed8;}
+#amPanel .am-more{margin-top:16px;background:#fff;border:1px solid #e8edf3;border-radius:14px;padding:4px 12px;}
+#amPanel .am-more summary{font-size:13px;font-weight:800;color:#334155;padding:10px 2px;cursor:pointer;list-style:none;}
+#amPanel .am-more summary::-webkit-details-marker{display:none;}
+#amPanel .am-more summary::after{content:'▾';float:right;color:#94a3b8;}
+#amPanel .am-more[open] summary::after{content:'▴';}
+#amPanel .am-list{display:flex;flex-direction:column;padding-bottom:8px;}
+#amPanel .am-list button{width:100% !important;display:block !important;text-align:left !important;justify-content:flex-start !important;background:none !important;box-shadow:none !important;border-radius:0 !important;border:none !important;border-top:1px solid #f1f5f9 !important;padding:11px 4px;font-size:13px;font-weight:600;color:#334155;cursor:pointer;font-family:'Noto Sans KR',sans-serif;}
+</style>
+<script>
+/* 전체 메뉴: 예전 메뉴 두 개(흰 드로어 · 어두운 빠른메뉴)를 하나로 통합 */
+function openAllMenu(){
+  var ov = document.getElementById('amOverlay'), pn = document.getElementById('amPanel');
+  if(!ov || !pn) return;
+  try{ if(typeof syncPaint==='function') syncPaint(); }catch(e){}
+  try{ var sl = document.getElementById('qmSyncLine'); document.getElementById('amSync').innerHTML = sl ? sl.innerHTML.replace(/color:\s*#fff/gi,'color:#334155').replace(/rgba\(255,\s*255,\s*255,\s*0?\.\d+\)/gi,'#94a3b8') : ''; }catch(e){}
+  try{ var em = document.getElementById('menuUserEmail'); document.getElementById('amEmail').textContent = em ? em.textContent : ''; }catch(e){}
+  // 지금 보고 있는 화면 강조
+  var cur = ''; try{ cur = sessionStorage.getItem('ssenc_page') || 'menu'; }catch(e){}
+  document.querySelectorAll('#amPanel .am-tile').forEach(function(b){
+    var m = (b.getAttribute('onclick')||'').match(/amGo\('([^']+)'\)/);
+    b.classList.toggle('on', !!(m && m[1] === cur));
+  });
+  ov.style.display = 'block';
+  requestAnimationFrame(function(){ ov.style.opacity = '1'; pn.style.transform = 'translateY(0)'; });
+  try{ var bn=document.getElementById('bottomNav'); if(bn) bn.style.visibility='hidden'; }catch(e){}
+}
+function closeAllMenu(){
+  var ov = document.getElementById('amOverlay'), pn = document.getElementById('amPanel');
+  if(pn) pn.style.transform = 'translateY(105%)';
+  if(ov){ ov.style.opacity = '0'; setTimeout(function(){ ov.style.display = 'none'; }, 220); }
+  try{ var bn=document.getElementById('bottomNav'); if(bn) bn.style.visibility='visible'; }catch(e){}
+}
+function amGo(target){
+  closeAllMenu();
+  var apps = ['siteApp','quoteApp','giseongApp','maeipApp','maechulApp','ledgerApp','clientAnalysisApp','calendarApp','hadoApp','dashApp','marginApp'];
+  apps.forEach(function(id){ var el=document.getElementById(id); if(el) el.style.display='none'; });
+  try{ window._appNavStack = []; }catch(e){}
+  if(target === 'menu'){
+    try{ sessionStorage.setItem('ssenc_page','menu'); }catch(e){}
+    if(typeof showMenuScreen === 'function') showMenuScreen();
+  } else {
+    try{ sessionStorage.setItem('ssenc_page','menu'); }catch(e){}   // 이전 화면이 이동 기록에 남지 않도록
+    if(typeof openApp === 'function') openApp(target);
+  }
+}
+function amRun(fn, keepOpen){
+  if(!keepOpen) closeAllMenu();
+  try{ if(typeof window[fn] === 'function') window[fn](); else alert('이 기능을 찾을 수 없어요.'); }catch(e){ console.error(fn, e); }
+}
+// 예전 메뉴를 여는 모든 버튼이 새 전체 메뉴를 열도록 연결
+window.openDrawer = function(){ openAllMenu(); };
+window.openQuickMenu = function(){ openAllMenu(); };
 </script>
 </body>
 </html>
