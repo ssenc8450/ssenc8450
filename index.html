@@ -10111,60 +10111,124 @@ document.addEventListener('DOMContentLoaded', function() {
     <button class="app-back-btn" onclick="closeApp('margin')">←</button>
     <span class="app-back-title">💹 마진</span>
     <div class="app-head-actions" style="display:flex;gap:5px;">
-      <button onclick="openApp('quote')" style="flex:0 0 auto;width:auto;padding:6px 12px;background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.85);border:1px solid rgba(255,255,255,0.2);border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;white-space:nowrap;">📋 견적서로</button>
+      <button onclick="mgSave(false);openApp('quote')" style="flex:0 0 auto;width:auto;padding:6px 12px;background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.85);border:1px solid rgba(255,255,255,0.2);border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;white-space:nowrap;">📋 견적서로</button>
       <button onclick="mgSave(true)" style="flex:0 0 auto;width:auto;padding:6px 12px;background:#16a34a;color:#fff;border:none;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;white-space:nowrap;">💾 저장</button>
     </div>
   </div>
   <div style="max-width:900px;margin:0 auto;padding:12px 12px 150px;">
     <div style="background:#fef3c7;border:1px solid #fcd34d;color:#92400e;border-radius:10px;padding:9px 12px;font-size:12px;font-weight:600;margin-bottom:10px;line-height:1.5;">
-      🔒 내부 전용 화면이에요. 여기 입력한 원가·마진은 견적서(미리보기·인쇄·PDF·카톡)에 <b>절대 표시되지 않아요.</b>
+      🔒 내부 전용 화면이에요. 원가·마진은 견적서(미리보기·인쇄·PDF·카톡)에 <b>절대 표시되지 않아요.</b>
     </div>
-    <div style="background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,0.06);">
+    <div class="mg-card">
       <div style="font-size:12px;font-weight:700;color:#6b7280;margin-bottom:6px;">견적서 선택</div>
-      <select id="mgSource" onchange="mgRender()" style="width:100%;padding:10px;border:1px solid #e5e7eb;border-radius:8px;font-size:14px;font-family:'Noto Sans KR',sans-serif;background:#f9fafb;"></select>
+      <select id="mgSource" onchange="mgSave(false);mgRender()" class="mg-in" style="width:100%;text-align:left;background:#f9fafb;"></select>
       <div id="mgInfo" style="font-size:12px;color:#6b7280;margin-top:6px;"></div>
     </div>
     <div id="mgSummary"></div>
-    <div style="background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,0.06);">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
-        <div style="font-size:14px;font-weight:800;color:#111827;">품목별 원가 입력 <span style="font-size:11px;color:#9ca3af;font-weight:600;">(견적서 항목과 동일 · 원가는 단가 기준)</span></div>
+    <div class="mg-card" id="mgTravelCard">
+      <div class="mg-h">🚗 이동비 (계측용역 원가)</div>
+      <div style="font-size:11px;color:#6b7280;margin:2px 0 8px;line-height:1.5;">출발: <b id="mgOriginLbl">미사역</b> → 현장 주소까지 <b>자동차 주행거리</b>로 계산해요.<br>방문 1회 = 주행거리(km) × 기름값 + 톨비 · 한 달 = 방문 1회 × 월 방문횟수</div>
+      <div style="font-size:12px;font-weight:700;color:#374151;margin-bottom:4px;">현장 주소</div>
+      <div style="display:flex;gap:6px;margin-bottom:8px;">
+        <input id="mgAddr" class="mg-in" placeholder="예) 충북 단양군 단양읍 별곡리 123" oninput="mgSaveSoon()" style="flex:1;min-width:0;text-align:left;"/>
+        <button onclick="mgCalcDistance()" class="mg-btn" style="background:#2563eb;">거리 계산</button>
       </div>
+      <div id="mgDistMsg" style="font-size:11px;color:#6b7280;margin:-4px 0 8px;"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div><div class="mg-lbl" id="mgKmLbl">주행거리 (왕복 km)</div><input id="mgKm" class="mg-in" inputmode="decimal" placeholder="km" oninput="mgRecalc();mgSaveSoon()"/></div>
+        <div><div class="mg-lbl">톨비 (방문 1회 왕복)</div><input id="mgToll" class="mg-in" inputmode="numeric" placeholder="0" oninput="mgOnMoney(this)"/></div>
+      </div>
+      <a id="mgKakaoLink" href="#" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;font-size:12px;font-weight:700;color:#1d4ed8;">🗺 카카오맵 길찾기로 거리·톨비 확인 ›</a>
+      <div id="mgVisitCost" style="margin-top:8px;font-size:12px;color:#374151;font-weight:700;"></div>
+    </div>
+    <div class="mg-card">
+      <div class="mg-h">품목별 원가 <span style="font-size:11px;color:#9ca3af;font-weight:600;">(단가표로 자동 계산 · 칸을 고치면 직접입력)</span></div>
       <div id="mgItems"></div>
     </div>
-    <div style="background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,0.06);">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-        <div style="font-size:14px;font-weight:800;color:#111827;">추가 원가 <span style="font-size:11px;color:#9ca3af;font-weight:600;">(견적서에 없는 비용: 경비·출장비 등)</span></div>
-        <button onclick="mgAddExtra()" style="padding:6px 12px;background:#374151;color:#fff;border:none;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">+ 추가</button>
+    <div class="mg-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div class="mg-h">추가 원가 <span style="font-size:11px;color:#9ca3af;font-weight:600;">(견적서에 없는 비용)</span></div>
+        <button onclick="mgAddExtra()" class="mg-btn" style="background:#374151;">+ 추가</button>
       </div>
-      <div id="mgExtras"></div>
+      <div id="mgExtras" style="margin-top:8px;"></div>
     </div>
-    <div id="mgTargetBox" style="background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,0.06);">
-      <div style="font-size:14px;font-weight:800;color:#111827;margin-bottom:4px;">목표 마진율로 견적단가 계산</div>
-      <div style="font-size:11px;color:#6b7280;margin-bottom:8px;line-height:1.5;">원가를 입력한 품목만 계산해요. 견적단가 = 원가 ÷ (1 − 마진율), 100원 단위 올림.<br>‘지금 작성 중인 견적서’를 선택했을 때만 견적서에 반영할 수 있어요.</div>
+    <div class="mg-card">
+      <div onclick="mgToggleRates()" style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;">
+        <div class="mg-h">⚙️ 원가 단가표 <span style="font-size:11px;color:#9ca3af;font-weight:600;">(모든 견적 공통 · 언제든 수정)</span></div>
+        <span id="mgRatesArrow" style="color:#6b7280;">▼</span>
+      </div>
+      <div id="mgRates" style="display:none;margin-top:10px;"></div>
+    </div>
+    <div class="mg-card" id="mgTargetBox">
+      <div class="mg-h">목표 마진율로 견적단가 계산</div>
+      <div style="font-size:11px;color:#6b7280;margin:2px 0 8px;line-height:1.5;">원가가 있는 품목만 계산해요. 견적단가 = 원가 ÷ (1 − 마진율), 100원 단위 올림.<br>‘지금 작성 중인 견적서’를 선택했을 때만 반영돼요.</div>
       <div style="display:flex;gap:6px;align-items:center;">
-        <input id="mgTargetRate" type="number" inputmode="decimal" placeholder="예) 20" style="width:90px;padding:9px;border:1px solid #e5e7eb;border-radius:8px;font-size:14px;text-align:right;"/>
+        <input id="mgTargetRate" class="mg-in" type="number" inputmode="decimal" placeholder="예) 20" style="width:90px;"/>
         <span style="font-size:14px;font-weight:700;color:#374151;">%</span>
-        <button onclick="mgApplyTarget()" style="flex:1;padding:10px;background:#0d1b2a;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">견적서 단가에 반영</button>
+        <button onclick="mgApplyTarget()" class="mg-btn" style="flex:1;background:#0d1b2a;">견적서 단가에 반영</button>
       </div>
     </div>
   </div>
 </div>
+<style>
+#marginApp .mg-card{background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,0.06);}
+#marginApp .mg-h{font-size:14px;font-weight:800;color:#111827;}
+#marginApp .mg-lbl{font-size:11px;font-weight:700;color:#6b7280;margin-bottom:3px;}
+#marginApp .mg-in{width:100%;box-sizing:border-box;padding:9px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;text-align:right;font-family:'Noto Sans KR',sans-serif;background:#fff;}
+#marginApp .mg-btn{flex:0 0 auto;width:auto;padding:9px 14px;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;white-space:nowrap;}
+#marginApp .mg-cost.auto{background:#eff6ff;color:#1e40af;}
+#marginApp .mg-cost.manual{background:#fffbeb;color:#111827;}
+/* 다른 화면용 전역 스타일이 버튼/입력칸을 늘리지 않도록 고정 */
+#marginApp .mg-rate > .mg-rate-name, #marginApp .mg-ex > .mg-ex-name, #marginApp #mgAddr { flex:1 1 auto !important; min-width:0 !important; width:auto !important; }
+#marginApp .mg-rate > .mg-rate-price { flex:0 0 100px !important; width:100px !important; }
+#marginApp .mg-ex > .mg-ex-amt { flex:0 0 120px !important; width:120px !important; }
+#marginApp .mg-rate > button, #marginApp .mg-ex > button, #marginApp .mg-btn, #marginApp .mg-reset { flex:0 0 auto !important; width:auto !important; }
+#marginApp #mgTargetBox .mg-btn { flex:1 1 auto !important; }
+#marginApp input[type=checkbox] { width:auto !important; flex:0 0 auto !important; margin:0 !important; }
+#marginApp label { justify-content:flex-start !important; }
+</style>
 <script>
 /* ═══════════════════════════════════════════════════════════
    💹 마진 관리
    - 견적서 항목(partItems)과 같은 품목으로 원가/마진 계산
+   - 원가 단가표(공통)로 자동 계산, 칸을 고치면 직접입력으로 덮어씀
    - 데이터는 'ssenc_margins' 에 별도 저장 (견적서 데이터·출력물과 완전히 분리)
    ═══════════════════════════════════════════════════════════ */
 const MG_KEY = 'ssenc_margins';
-let _mgSaveTimer = null;
+const MG_ORIGIN = { name:'미사역', lat:37.5631, lng:127.1929 };
+const MG_DEFAULT_RATES = {
+  list: [
+    { name:'지중경사계', price:11000, perM:true },
+    { name:'지하수위계', price:3800,  perM:true },
+    { name:'지표침하계', price:2800,  perM:false },
+    { name:'변형률계',   price:19000, perM:false },
+    { name:'건물경사계', price:600,   perM:false },
+    { name:'균열측정계', price:300,   perM:false },
+    { name:'보고서',     price:22000, perM:false }
+  ],
+  fuel: 220,     // km당 기름값
+  round: true,   // 왕복 계산
+  weeks: 4       // 한 달 주 수
+};
+let _mgSaveTimer = null, _mgKey = null;  // _mgKey: 지금 화면에 표시 중인 견적의 저장 키
 function mgAll(){ try{ return JSON.parse(localStorage.getItem(MG_KEY)||'{}')||{}; }catch(e){ return {}; } }
+function mgRates(){ const r = mgAll()._rates; return r ? Object.assign({}, MG_DEFAULT_RATES, r) : JSON.parse(JSON.stringify(MG_DEFAULT_RATES)); }
 function mgNum(v){ return parseFloat(String(v==null?'':v).replace(/,/g,''))||0; }
 function mgFmt(n){ return Math.round(n).toLocaleString('ko-KR'); }
 function mgEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function mgRate(m, base){ return base > 0 ? (m/base*100) : 0; }
 function mgRateColor(r){ return r < 0 ? '#dc2626' : (r < 10 ? '#d97706' : '#059669'); }
+function mgNorm(s){ return String(s||'').replace(/\s/g,'').replace(/율/g,'률').replace(/축정/g,'측정'); }
+function mgToast(msg){
+  let t = document.getElementById('mgToast');
+  if(!t){ t = document.createElement('div'); t.id = 'mgToast';
+    t.style.cssText = 'position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:1000001;background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,0.25);transition:opacity .3s;pointer-events:none;max-width:86vw;text-align:center;';
+    document.body.appendChild(t); }
+  t.textContent = msg; t.style.opacity = '1';
+  clearTimeout(t._h); t._h = setTimeout(()=>{ t.style.opacity = '0'; }, 2200);
+}
 
-// 선택된 견적서 데이터 (current = 작성 중인 견적서)
+// 선택된 견적서 (current = 작성 중인 견적서)
 function mgGetSource(){
   const sel = document.getElementById('mgSource');
   const v = sel ? sel.value : 'current';
@@ -10172,7 +10236,7 @@ function mgGetSource(){
     const g = id => (document.getElementById(id)||{}).value || '';
     return {
       isCurrent: true,
-      clientName: g('clientName'), projectName: g('projectName'), quoteDate: g('quoteDate'),
+      clientName: g('clientName'), projectName: g('projectName'), quoteDate: g('quoteDate'), siteLocation: g('siteLocation'),
       partItems: (typeof partItems !== 'undefined') ? partItems : {},
       partCustomLabel: (typeof partCustomLabel !== 'undefined') ? partCustomLabel : {},
       partHidden: (typeof partHidden !== 'undefined') ? partHidden : {}
@@ -10181,10 +10245,37 @@ function mgGetSource(){
   const q = (typeof getQuoteList==='function' ? getQuoteList() : []).find(x => String(x._editId) === v);
   return q ? Object.assign({isCurrent:false}, q) : null;
 }
-// 견적서 단위 키: 거래처 + 견적명 (견적서를 다시 저장해도 마진 정보 유지)
+// 견적서 단위 키: 거래처 + 견적명 (견적서를 다시 저장해도 유지)
 function mgQuoteKey(src){ return (src.clientName||'').trim() + '|' + (src.projectName||'').trim(); }
+function mgRecord(src){ return mgAll()[mgQuoteKey(src)] || { costs:{}, depth:{}, extras:[] }; }
 
-// 견적서 항목 → 행 목록 (같은 이름 중복 시 순번으로 구분)
+// 월 방문 횟수 (품목명 기준)
+function mgVisits(name, weeks){
+  const n = mgNorm(name);
+  let m;
+  if(/2주1회/.test(n)) return weeks/2;
+  if((m = n.match(/주(\d+)회/))) return Number(m[1]) * weeks;
+  if((m = n.match(/월(\d+)회/))) return Number(m[1]);
+  return 0;
+}
+// 품목 → 원가 계산 방식
+function mgRule(partKey, name, unit, rates){
+  const n = mgNorm(name);
+  if(partKey === 'service'){
+    const v = mgVisits(name, rates.weeks);
+    if(v > 0) return { kind:'svc', visits:v, perVisit: /회/.test(unit||'') };
+  }
+  if(/설치/.test(n)) return { kind:'none' };
+  const r = (rates.list||[]).find(x => x.name && n.indexOf(mgNorm(x.name)) !== -1);
+  if(!r) return { kind:'none' };
+  if(r.perM){
+    const isM = /^(m|M|미터|ｍ)$/.test(String(unit||'').trim());
+    return { kind: isM ? 'fix' : 'm', price: mgNum(r.price) };
+  }
+  return { kind:'fix', price: mgNum(r.price) };
+}
+
+// 견적서 항목 → 행 목록
 function mgRows(src){
   const rows = [], seen = {};
   const parts = (typeof PARTS !== 'undefined') ? PARTS : [];
@@ -10198,14 +10289,10 @@ function mgRows(src){
       let k = part.key + '|' + (it.name||'').trim() + '|' + (it.unit||'').trim();
       seen[k] = (seen[k]||0) + 1;
       if(seen[k] > 1) k += '#' + seen[k];
-      rows.push({ key:k, part:label, name:it.name||'(품목명 없음)', unit:it.unit||'', qty, price, amount: qty*price, ref: it });
+      rows.push({ key:k, partKey:part.key, part:label, name:it.name||'(품목명 없음)', unit:it.unit||'', qty, price, amount: qty*price, ref: it });
     });
   });
   return rows;
-}
-function mgRecord(src){
-  const all = mgAll();
-  return all[mgQuoteKey(src)] || { costs:{}, extras:[] };
 }
 
 function mgFillSources(){
@@ -10227,65 +10314,139 @@ function mgRender(){
   const src = mgGetSource();
   const itemsBox = document.getElementById('mgItems');
   const exBox = document.getElementById('mgExtras');
-  const info = document.getElementById('mgInfo');
-  const tBox = document.getElementById('mgTargetBox');
   if(!itemsBox) return;
+  const rates = mgRates();
+  document.getElementById('mgOriginLbl').textContent = MG_ORIGIN.name;
+  document.getElementById('mgKmLbl').textContent = '주행거리 (' + (rates.round ? '왕복' : '편도') + ' km)';
+  _mgKey = src ? mgQuoteKey(src) : null;
   if(!src){ itemsBox.innerHTML = '<div style="padding:20px;text-align:center;color:#9ca3af;font-size:13px;">견적서를 찾을 수 없어요.</div>'; exBox.innerHTML=''; mgSummary(); return; }
-  if(tBox) tBox.style.opacity = src.isCurrent ? '1' : '0.5';
-  info.textContent = (src.clientName||'(거래처 없음)') + ' · ' + (src.projectName||'(견적명 없음)');
+  document.getElementById('mgTargetBox').style.opacity = src.isCurrent ? '1' : '0.5';
+  document.getElementById('mgInfo').textContent = (src.clientName||'(거래처 없음)') + ' · ' + (src.projectName||'(견적명 없음)');
   const rec = mgRecord(src);
+  // 이동비
+  document.getElementById('mgAddr').value = rec.addr != null ? rec.addr : (src.siteLocation || '');
+  document.getElementById('mgKm').value = rec.km ? rec.km : '';
+  document.getElementById('mgToll').value = rec.toll ? mgFmt(rec.toll) : '';
+  document.getElementById('mgDistMsg').textContent = rec.kmNote || '';
+  mgUpdateKakao();
+  // 품목
   const rows = mgRows(src);
   if(!rows.length){
     itemsBox.innerHTML = '<div style="padding:20px;text-align:center;color:#9ca3af;font-size:13px;line-height:1.6;">견적서에 품목이 없어요.<br>견적서에서 공종 항목을 먼저 입력해 주세요.</div>';
   } else {
     let lastPart = null, html = '';
     rows.forEach(r => {
+      const rule = mgRule(r.partKey, r.name, r.unit, rates);
       if(r.part !== lastPart){ html += '<div style="font-size:11px;font-weight:800;color:#1a56db;margin:10px 0 4px;">'+mgEsc(r.part)+'</div>'; lastPart = r.part; }
-      const cost = rec.costs[r.key];
-      html += '<div class="mg-row" data-key="'+mgEsc(r.key)+'" data-qty="'+r.qty+'" data-amt="'+r.amount+'" style="border:1px solid #eef1f6;border-radius:10px;padding:9px 10px;margin-bottom:6px;">'
+      const ov = rec.costs[r.key];
+      const hasOv = ov != null && ov !== '';
+      html += '<div class="mg-row" data-key="'+mgEsc(r.key)+'" data-qty="'+r.qty+'" data-amt="'+r.amount+'" data-kind="'+rule.kind+'" data-price="'+(rule.price||0)+'" data-visits="'+(rule.visits||0)+'" data-pervisit="'+(rule.perVisit?1:0)+'" style="border:1px solid #eef1f6;border-radius:10px;padding:9px 10px;margin-bottom:6px;">'
         + '<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:700;color:#111827;"><span style="word-break:break-all;">'+mgEsc(r.name)+'</span><span style="white-space:nowrap;color:#6b7280;font-weight:600;">'+mgFmt(r.qty)+' '+mgEsc(r.unit)+'</span></div>'
-        + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;font-size:12px;align-items:center;">'
-        +   '<div style="color:#6b7280;">견적단가 <b style="color:#111827;">₩'+mgFmt(r.price)+'</b><br>견적금액 <b style="color:#111827;">₩'+mgFmt(r.amount)+'</b></div>'
-        +   '<div><input class="mg-cost" inputmode="numeric" placeholder="원가 단가" value="'+(cost!=null && cost!=='' ? mgFmt(mgNum(cost)) : '')+'" oninput="mgOnCost(this)" style="width:100%;box-sizing:border-box;padding:8px;border:1px solid #d1d5db;border-radius:7px;font-size:14px;text-align:right;background:#fffbeb;"/></div>'
+        + '<div style="font-size:12px;color:#6b7280;margin-top:3px;">견적 ₩'+mgFmt(r.price)+' × '+mgFmt(r.qty)+' = <b style="color:#111827;">₩'+mgFmt(r.amount)+'</b></div>'
+        + (rule.kind === 'm' ? '<div style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;color:#374151;"><span style="white-space:nowrap;">'+mgEsc(r.unit||'개소')+'당 심도</span><input class="mg-depth mg-in" inputmode="decimal" placeholder="m" value="'+(rec.depth && rec.depth[r.key] ? rec.depth[r.key] : '')+'" oninput="mgRecalc();mgSaveSoon()" style="width:80px;padding:6px 8px;"/><span>m</span></div>' : '')
+        + '<div style="display:flex;align-items:center;gap:6px;margin-top:6px;">'
+        +   '<span style="font-size:12px;color:#374151;white-space:nowrap;">원가 단가</span>'
+        +   '<input class="mg-cost mg-in '+(hasOv?'manual':'auto')+'" data-ov="'+(hasOv?1:0)+'" inputmode="numeric" placeholder="'+(rule.kind==='none'?'직접 입력':'')+'" value="'+(hasOv?mgFmt(mgNum(ov)):'')+'" oninput="mgOnCost(this)" style="flex:1;min-width:0;padding:7px 8px;"/>'
+        +   '<button class="mg-reset" onclick="mgResetCost(this)" title="자동 계산으로" style="display:'+(hasOv && rule.kind!=='none'?'block':'none')+';padding:6px 8px;background:#e5e7eb;color:#374151;border:none;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">↺ 자동</button>'
         + '</div>'
-        + '<div class="mg-line" style="margin-top:6px;font-size:12px;text-align:right;"></div>'
+        + '<div class="mg-how" style="font-size:11px;color:#6b7280;margin-top:4px;text-align:right;"></div>'
+        + '<div class="mg-line" style="margin-top:2px;font-size:12px;text-align:right;"></div>'
         + '</div>';
     });
     itemsBox.innerHTML = html;
   }
   // 추가 원가
   const ex = rec.extras || [];
-  exBox.innerHTML = ex.length ? ex.map((e,i) =>
-    '<div class="mg-ex" style="display:flex;gap:6px;margin-bottom:6px;">'
-    + '<input class="mg-ex-name" placeholder="항목명" value="'+mgEsc(e.name)+'" oninput="mgSaveSoon()" style="flex:1;min-width:0;padding:8px;border:1px solid #d1d5db;border-radius:7px;font-size:13px;"/>'
-    + '<input class="mg-ex-amt" inputmode="numeric" placeholder="금액" value="'+(e.amt?mgFmt(e.amt):'')+'" oninput="mgOnCost(this)" style="width:120px;padding:8px;border:1px solid #d1d5db;border-radius:7px;font-size:14px;text-align:right;background:#fffbeb;"/>'
-    + '<button onclick="this.parentNode.remove();mgRecalc();mgSave(false);" style="padding:0 10px;background:#fee2e2;color:#dc2626;border:none;border-radius:7px;font-size:14px;cursor:pointer;">✕</button>'
-    + '</div>').join('') : '<div style="font-size:12px;color:#9ca3af;">없음</div>';
+  exBox.innerHTML = ex.map(e => mgExtraHTML(e.name, e.amt)).join('') || '<div class="mg-empty" style="font-size:12px;color:#9ca3af;">없음</div>';
   mgRecalc();
 }
+function mgExtraHTML(name, amt){
+  return '<div class="mg-ex" style="display:flex;gap:6px;margin-bottom:6px;">'
+    + '<input class="mg-ex-name mg-in" placeholder="항목명 (예: 출장비)" value="'+mgEsc(name||'')+'" oninput="mgSaveSoon()" style="flex:1;min-width:0;text-align:left;"/>'
+    + '<input class="mg-ex-amt mg-in" inputmode="numeric" placeholder="금액" value="'+(amt?mgFmt(amt):'')+'" oninput="mgOnMoney(this)" style="width:120px;background:#fffbeb;"/>'
+    + '<button onclick="this.parentNode.remove();mgRecalc();mgSave(false);" style="padding:0 10px;background:#fee2e2;color:#dc2626;border:none;border-radius:7px;font-size:14px;cursor:pointer;">✕</button>'
+    + '</div>';
+}
+function mgAddExtra(){
+  const src = mgGetSource(); if(!src) return;
+  if(mgQuoteKey(src) === '|'){ alert('견적서에 거래처명이나 견적명을 먼저 입력해 주세요.'); return; }
+  const box = document.getElementById('mgExtras');
+  const empty = box.querySelector('.mg-empty'); if(empty) empty.remove();
+  box.insertAdjacentHTML('beforeend', mgExtraHTML('', 0));
+  box.querySelector('.mg-ex:last-child .mg-ex-name').focus();
+}
 
-function mgOnCost(el){
+// 숫자 입력칸 콤마 처리
+function mgFmtInput(el){
   const raw = String(el.value).replace(/[^0-9.]/g,'');
-  if(raw !== ''){
-    const n = mgNum(raw);
-    const fmtd = raw.endsWith('.') ? raw : mgFmt(n);
-    if(el.value !== fmtd) el.value = fmtd;
-  }
-  mgRecalc();
-  mgSaveSoon();
+  if(raw === ''){ el.value = ''; return; }
+  const v = raw.endsWith('.') ? raw : mgFmt(mgNum(raw));
+  if(el.value !== v) el.value = v;
+}
+function mgOnMoney(el){ mgFmtInput(el); mgRecalc(); mgSaveSoon(); }
+function mgOnCost(el){
+  mgFmtInput(el);
+  const manual = el.value.trim() !== '';
+  el.dataset.ov = manual ? '1' : '0';
+  el.className = 'mg-cost mg-in ' + (manual ? 'manual' : 'auto');
+  const row = el.closest('.mg-row');
+  const rb = row.querySelector('.mg-reset');
+  if(rb) rb.style.display = (manual && row.dataset.kind !== 'none') ? 'block' : 'none';
+  mgRecalc(); mgSaveSoon();
+}
+function mgResetCost(btn){
+  const row = btn.closest('.mg-row');
+  const inp = row.querySelector('.mg-cost');
+  inp.dataset.ov = '0'; inp.className = 'mg-cost mg-in auto'; btn.style.display = 'none';
+  mgRecalc(); mgSave(false);
+}
+
+// 방문 1회 이동비
+function mgVisitCost(){
+  const rates = mgRates();
+  const km = mgNum((document.getElementById('mgKm')||{}).value);
+  const toll = mgNum((document.getElementById('mgToll')||{}).value);
+  if(!km) return null;
+  return km * mgNum(rates.fuel) + toll;
 }
 
 function mgRecalc(){
-  let supply = 0, cost = 0, costedSupply = 0, missing = 0;
+  const rates = mgRates();
+  const visit = mgVisitCost();
+  const vc = document.getElementById('mgVisitCost');
+  if(vc){
+    const km = mgNum(document.getElementById('mgKm').value), toll = mgNum(document.getElementById('mgToll').value);
+    vc.innerHTML = visit == null ? '<span style="color:#9ca3af;font-weight:600;">주행거리를 입력하거나 [거리 계산]을 눌러 주세요.</span>'
+      : '방문 1회 = '+km+'km × '+mgFmt(rates.fuel)+'원 + 톨비 '+mgFmt(toll)+'원 = <span style="color:#1d4ed8;">₩'+mgFmt(visit)+'</span>';
+  }
+  let supply = 0, cost = 0, missing = 0;
   document.querySelectorAll('#mgItems .mg-row').forEach(row => {
     const qty = mgNum(row.dataset.qty), amt = mgNum(row.dataset.amt);
+    const kind = row.dataset.kind, price = mgNum(row.dataset.price);
     const inp = row.querySelector('.mg-cost');
-    const has = inp && inp.value.trim() !== '';
-    const c = has ? mgNum(inp.value) * qty : 0;
+    const how = row.querySelector('.mg-how');
+    // 자동 원가 단가
+    let auto = null, howTxt = '';
+    if(kind === 'fix'){ auto = price; howTxt = '단가표 ₩'+mgFmt(price); }
+    else if(kind === 'm'){
+      const d = mgNum((row.querySelector('.mg-depth')||{}).value);
+      if(d){ auto = price * d; howTxt = 'm당 ₩'+mgFmt(price)+' × '+d+'m'; } else howTxt = '심도(m)를 입력하면 자동 계산 (m당 ₩'+mgFmt(price)+')';
+    } else if(kind === 'svc'){
+      const v = mgNum(row.dataset.visits);
+      if(visit != null){
+        if(row.dataset.pervisit === '1'){ auto = visit; howTxt = '방문 1회 이동비'; }
+        else { auto = visit * v; howTxt = '방문 1회 ₩'+mgFmt(visit)+' × 월 '+v+'회'; }
+      } else howTxt = '위 이동비에 주행거리를 넣으면 자동 계산 (월 '+v+'회)';
+    }
+    const manual = inp.dataset.ov === '1';
+    if(!manual){ inp.value = auto != null ? mgFmt(auto) : ''; }
+    how.textContent = manual ? '직접 입력' + (auto != null ? ' (자동 계산 ₩'+mgFmt(auto)+')' : '') : howTxt;
+    const unitCost = manual ? mgNum(inp.value) : auto;
     supply += amt;
     const line = row.querySelector('.mg-line');
-    if(has){
-      cost += c; costedSupply += amt;
+    if(unitCost != null && (manual || auto != null)){
+      const c = unitCost * qty;
+      cost += c;
       const m = amt - c, r = mgRate(m, amt);
       line.innerHTML = '<span style="color:#6b7280;">원가 ₩'+mgFmt(c)+'</span> · <b style="color:'+mgRateColor(r)+';">마진 ₩'+mgFmt(m)+' ('+r.toFixed(1)+'%)</b>';
     } else { missing++; line.innerHTML = '<span style="color:#9ca3af;">원가 미입력</span>'; }
@@ -10312,59 +10473,129 @@ function mgSummary(s){
     + (s.extra ? '<div style="font-size:11px;color:#6b7280;margin:-4px 0 10px;">품목 원가 ₩'+mgFmt(s.cost)+' + 추가 원가 ₩'+mgFmt(s.extra)+'</div>' : '');
 }
 
-function mgCollect(){
-  const costs = {}, extras = [];
+function mgSaveSoon(){ if(_mgSaveTimer) clearTimeout(_mgSaveTimer); _mgSaveTimer = setTimeout(()=>mgSave(false), 600); mgUpdateKakao(); }
+function mgSave(showMsg){
+  if(_mgSaveTimer){ clearTimeout(_mgSaveTimer); _mgSaveTimer = null; }
+  const key = _mgKey;
+  if(!key) return;
+  if(key === '|'){ if(showMsg) alert('견적서에 거래처명이나 견적명을 먼저 입력해 주세요.\n(마진 정보는 거래처+견적명 기준으로 저장돼요)'); return; }
+  const all = mgAll();
+  const prev = all[key] || {};
+  const rec = { costs: Object.assign({}, prev.costs||{}), depth: Object.assign({}, prev.depth||{}), extras: [] };
   document.querySelectorAll('#mgItems .mg-row').forEach(row => {
-    const v = row.querySelector('.mg-cost').value.trim();
-    if(v !== '') costs[row.dataset.key] = mgNum(v);
+    const k = row.dataset.key, inp = row.querySelector('.mg-cost');
+    if(inp.dataset.ov === '1' && inp.value.trim() !== '') rec.costs[k] = mgNum(inp.value); else delete rec.costs[k];
+    const d = row.querySelector('.mg-depth');
+    if(d){ if(d.value.trim() !== '') rec.depth[k] = mgNum(d.value); else delete rec.depth[k]; }
   });
   document.querySelectorAll('#mgExtras .mg-ex').forEach(r => {
     const name = r.querySelector('.mg-ex-name').value.trim();
     const amt = mgNum(r.querySelector('.mg-ex-amt').value);
-    if(name || amt) extras.push({ name, amt });
+    if(name || amt) rec.extras.push({ name, amt });
   });
-  return { costs, extras };
-}
-function mgSaveSoon(){ if(_mgSaveTimer) clearTimeout(_mgSaveTimer); _mgSaveTimer = setTimeout(()=>mgSave(false), 600); }
-function mgSave(showMsg){
-  if(_mgSaveTimer){ clearTimeout(_mgSaveTimer); _mgSaveTimer = null; }
-  const src = mgGetSource(); if(!src) return;
-  const key = mgQuoteKey(src);
-  if(key === '|'){ if(showMsg) alert('견적서에 거래처명이나 견적명을 먼저 입력해 주세요.\n(마진 정보는 거래처+견적명 기준으로 저장돼요)'); return; }
-  const all = mgAll();
-  const rec = mgCollect();
-  // 이전에 있던 원가 중 지금 화면에 없는 품목(숨김 등)도 보존
-  const prev = all[key] || {};
-  rec.costs = Object.assign({}, prev.costs||{}, rec.costs);
-  document.querySelectorAll('#mgItems .mg-row').forEach(row => {
-    if(row.querySelector('.mg-cost').value.trim() === '') delete rec.costs[row.dataset.key];
-  });
+  rec.addr = document.getElementById('mgAddr').value;
+  rec.km = mgNum(document.getElementById('mgKm').value) || '';
+  rec.toll = mgNum(document.getElementById('mgToll').value) || 0;
+  rec.kmNote = document.getElementById('mgDistMsg').textContent || '';
   rec.updatedAt = new Date().toISOString();
   all[key] = rec;
   localStorage.setItem(MG_KEY, JSON.stringify(all));
   if(showMsg) mgToast('마진 정보가 저장됐어요.');
 }
-function mgAddExtra(){
-  const src = mgGetSource(); if(!src) return;
-  if(mgQuoteKey(src) === '|'){ alert('견적서에 거래처명이나 견적명을 먼저 입력해 주세요.'); return; }
-  const box = document.getElementById('mgExtras');
-  if(!box.querySelector('.mg-ex')) box.innerHTML = '';
-  const div = document.createElement('div');
-  div.className = 'mg-ex'; div.style.cssText = 'display:flex;gap:6px;margin-bottom:6px;';
-  div.innerHTML = '<input class="mg-ex-name" placeholder="항목명" oninput="mgSaveSoon()" style="flex:1;min-width:0;padding:8px;border:1px solid #d1d5db;border-radius:7px;font-size:13px;"/>'
-    + '<input class="mg-ex-amt" inputmode="numeric" placeholder="금액" oninput="mgOnCost(this)" style="width:120px;padding:8px;border:1px solid #d1d5db;border-radius:7px;font-size:14px;text-align:right;background:#fffbeb;"/>'
-    + '<button onclick="this.parentNode.remove();mgRecalc();mgSave(false);" style="padding:0 10px;background:#fee2e2;color:#dc2626;border:none;border-radius:7px;font-size:14px;cursor:pointer;">✕</button>';
-  box.appendChild(div);
-  div.querySelector('.mg-ex-name').focus();
+
+function mgUpdateKakao(){
+  const a = document.getElementById('mgKakaoLink'); if(!a) return;
+  const addr = (document.getElementById('mgAddr').value||'').trim();
+  a.href = 'https://map.kakao.com/?sName=' + encodeURIComponent(MG_ORIGIN.name) + '&eName=' + encodeURIComponent(addr || '');
 }
-function mgToast(msg){
-  let t = document.getElementById('mgToast');
-  if(!t){ t = document.createElement('div'); t.id = 'mgToast';
-    t.style.cssText = 'position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:1000001;background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,0.25);transition:opacity .3s;pointer-events:none;';
-    document.body.appendChild(t); }
-  t.textContent = msg; t.style.opacity = '1';
-  clearTimeout(t._h); t._h = setTimeout(()=>{ t.style.opacity = '0'; }, 2000);
+
+// 주소 → 좌표 (OpenStreetMap 검색, 안 되면 주소 뒤쪽을 줄여가며 재시도)
+const MG_SIDO = { '서울':'서울특별시','부산':'부산광역시','대구':'대구광역시','인천':'인천광역시','광주':'광주광역시','대전':'대전광역시','울산':'울산광역시','세종':'세종특별자치시','경기':'경기도','강원':'강원특별자치도','충북':'충청북도','충남':'충청남도','전북':'전북특별자치도','전남':'전라남도','경북':'경상북도','경남':'경상남도','제주':'제주특별자치도' };
+async function mgGeocode(addr){
+  let toks = addr.replace(/[(),]/g,' ').split(/\s+/).filter(Boolean);
+  if(toks.length && MG_SIDO[toks[0]]) toks[0] = MG_SIDO[toks[0]];
+  for(let n = toks.length; n >= 2; n--){
+    const q = toks.slice(0, n).join(' ');
+    try{
+      const res = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=kr&accept-language=ko&q=' + encodeURIComponent(q));
+      const js = await res.json();
+      if(js && js[0]) return { lat: parseFloat(js[0].lat), lng: parseFloat(js[0].lon), used: q, exact: n === toks.length };
+    }catch(e){}
+    await new Promise(r => setTimeout(r, 1100)); // 검색 서버 이용규칙(초당 1회)
+  }
+  return null;
 }
+async function mgCalcDistance(){
+  const addr = (document.getElementById('mgAddr').value||'').trim();
+  const msg = document.getElementById('mgDistMsg');
+  if(!addr){ alert('현장 주소를 입력해 주세요.'); return; }
+  msg.style.color = '#6b7280'; msg.textContent = '📍 주소 찾는 중...';
+  const pos = await mgGeocode(addr);
+  if(!pos){ msg.style.color = '#dc2626'; msg.textContent = '주소를 찾지 못했어요. 주소를 바꿔 보거나 카카오맵에서 확인 후 km를 직접 입력해 주세요.'; return; }
+  msg.textContent = '🚗 주행거리 계산 중...';
+  try{
+    const url = 'https://router.project-osrm.org/route/v1/driving/' + MG_ORIGIN.lng + ',' + MG_ORIGIN.lat + ';' + pos.lng + ',' + pos.lat + '?overview=false';
+    const js = await (await fetch(url)).json();
+    if(!js.routes || !js.routes[0]) throw new Error('no route');
+    const one = js.routes[0].distance / 1000;
+    const rates = mgRates();
+    const km = Math.round(one * (rates.round ? 2 : 1) * 10) / 10;
+    document.getElementById('mgKm').value = km;
+    msg.style.color = pos.exact ? '#059669' : '#d97706';
+    msg.textContent = (pos.exact ? '✓ ' : '⚠ 상세주소를 못 찾아 「'+pos.used+'」 기준 · ') + '편도 ' + (Math.round(one*10)/10) + 'km' + (rates.round ? ' → 왕복 ' + km + 'km' : '') + ' (톨비는 카카오맵에서 확인)';
+    mgRecalc(); mgSave(false);
+  }catch(e){
+    msg.style.color = '#dc2626'; msg.textContent = '주행거리 계산에 실패했어요. 카카오맵에서 확인 후 km를 직접 입력해 주세요.';
+  }
+}
+
+// ── 원가 단가표 (공통) ──
+function mgToggleRates(){
+  const box = document.getElementById('mgRates');
+  const open = box.style.display === 'none';
+  box.style.display = open ? 'block' : 'none';
+  document.getElementById('mgRatesArrow').textContent = open ? '▲' : '▼';
+  if(open) mgRenderRates();
+}
+function mgRenderRates(){
+  const r = mgRates();
+  const box = document.getElementById('mgRates');
+  box.innerHTML = '<div style="font-size:11px;color:#6b7280;margin-bottom:6px;line-height:1.5;">품목명이 포함된 견적 항목에 자동 적용돼요. (예: ‘지중경사계’ → 지중경사계 항목, ‘설치’ 항목은 제외)<br>‘m당’ 체크 시 개소당 심도(m)를 곱해요. 천공·그라우팅 등은 품목 칸에 직접 입력하세요.</div>'
+    + '<div id="mgRateRows">' + (r.list||[]).map(x => mgRateRowHTML(x)).join('') + '</div>'
+    + '<button onclick="document.getElementById(\'mgRateRows\').insertAdjacentHTML(\'beforeend\', mgRateRowHTML({name:\'\',price:0,perM:false}))" class="mg-btn" style="background:#374151;margin:4px 0 12px;">+ 품목 추가</button>'
+    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">'
+    +   '<div><div class="mg-lbl">기름값 (km당)</div><input id="mgRateFuel" class="mg-in" inputmode="numeric" value="'+mgFmt(r.fuel)+'" oninput="mgFmtInput(this);mgSaveRates()"/></div>'
+    +   '<div><div class="mg-lbl">한 달 주 수</div><input id="mgRateWeeks" class="mg-in" inputmode="decimal" value="'+r.weeks+'" oninput="mgSaveRates()"/></div>'
+    + '</div>'
+    + '<label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:13px;font-weight:700;color:#374151;"><input id="mgRateRound" type="checkbox" '+(r.round?'checked':'')+' onchange="mgSaveRates()"/> 주행거리 왕복으로 계산</label>'
+    + '<button onclick="if(confirm(\'단가표를 처음 값으로 되돌릴까요?\')){var a=mgAll();delete a._rates;localStorage.setItem(MG_KEY,JSON.stringify(a));mgRenderRates();mgSave(false);mgRender();}" style="margin-top:10px;background:none;border:none;color:#9ca3af;font-size:12px;text-decoration:underline;cursor:pointer;">처음 값으로 되돌리기</button>';
+}
+function mgRateRowHTML(x){
+  return '<div class="mg-rate" style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">'
+    + '<input class="mg-rate-name mg-in" value="'+mgEsc(x.name)+'" placeholder="품목명" oninput="mgSaveRates()" style="flex:1;min-width:0;text-align:left;"/>'
+    + '<input class="mg-rate-price mg-in" inputmode="numeric" value="'+(x.price?mgFmt(x.price):'')+'" placeholder="단가" oninput="mgFmtInput(this);mgSaveRates()" style="width:100px;"/>'
+    + '<label style="display:flex;align-items:center;gap:3px;font-size:12px;white-space:nowrap;color:#374151;"><input class="mg-rate-perm" type="checkbox" '+(x.perM?'checked':'')+' onchange="mgSaveRates()"/>m당</label>'
+    + '<button onclick="this.parentNode.remove();mgSaveRates()" style="padding:6px 9px;background:#fee2e2;color:#dc2626;border:none;border-radius:7px;font-size:13px;cursor:pointer;">✕</button>'
+    + '</div>';
+}
+let _mgRateTimer = null;
+function mgSaveRates(){
+  clearTimeout(_mgRateTimer);
+  _mgRateTimer = setTimeout(function(){
+    mgSave(false);  // 현재 견적의 입력값 먼저 보존
+    const list = [];
+    document.querySelectorAll('#mgRateRows .mg-rate').forEach(row => {
+      const name = row.querySelector('.mg-rate-name').value.trim();
+      if(!name) return;
+      list.push({ name, price: mgNum(row.querySelector('.mg-rate-price').value), perM: row.querySelector('.mg-rate-perm').checked });
+    });
+    const all = mgAll();
+    all._rates = { list, fuel: mgNum(document.getElementById('mgRateFuel').value), weeks: mgNum(document.getElementById('mgRateWeeks').value) || 4, round: document.getElementById('mgRateRound').checked };
+    localStorage.setItem(MG_KEY, JSON.stringify(all));
+    mgRender();  // 품목 원가 다시 계산 (단가표 칸은 그대로라 입력 중 끊기지 않음)
+  }, 400);
+}
+
 // 목표 마진율 → 견적단가 계산 후 작성 중인 견적서에 반영
 function mgApplyTarget(){
   const src = mgGetSource();
@@ -10372,15 +10603,18 @@ function mgApplyTarget(){
   const rate = mgNum(document.getElementById('mgTargetRate').value);
   if(!(rate > 0 && rate < 100)){ alert('목표 마진율을 0~100 사이로 입력해 주세요. (예: 20)'); return; }
   mgSave(false);
-  const rec = mgRecord(src);
-  const rows = mgRows(src).filter(r => rec.costs[r.key] != null);
-  if(!rows.length){ alert('원가를 입력한 품목이 없어요.'); return; }
-  const preview = rows.slice(0,8).map(r => {
-    const np = Math.ceil(rec.costs[r.key] / (1 - rate/100) / 100) * 100;
-    return '• '+r.name+': ₩'+mgFmt(r.price)+' → ₩'+mgFmt(np);
-  }).join('\n') + (rows.length > 8 ? '\n... 외 '+(rows.length-8)+'개' : '');
+  const rows = mgRows(src);
+  const targets = [];
+  document.querySelectorAll('#mgItems .mg-row').forEach(row => {
+    const r = rows.find(x => x.key === row.dataset.key);
+    const v = row.querySelector('.mg-cost').value.trim();
+    if(r && v !== '') targets.push({ r, cost: mgNum(v) });
+  });
+  if(!targets.length){ alert('원가가 있는 품목이 없어요.'); return; }
+  const np = c => Math.ceil(c / (1 - rate/100) / 100) * 100;
+  const preview = targets.slice(0,8).map(t => '• '+t.r.name+': ₩'+mgFmt(t.r.price)+' → ₩'+mgFmt(np(t.cost))).join('\n') + (targets.length > 8 ? '\n... 외 '+(targets.length-8)+'개' : '');
   if(!confirm('마진율 '+rate+'% 로 견적단가를 바꿀까요?\n\n'+preview)) return;
-  rows.forEach(r => { r.ref.price = String(Math.ceil(rec.costs[r.key] / (1 - rate/100) / 100) * 100); });
+  targets.forEach(t => { t.r.ref.price = String(np(t.cost)); });
   try{ if(typeof renderItems==='function') renderItems(); }catch(e){}
   try{ if(typeof calcAll==='function') calcAll(); }catch(e){}
   mgRender();
@@ -10390,6 +10624,7 @@ function mgApplyTarget(){
 function mgOpen(){
   mgFillSources();
   mgRender();
+  if(document.getElementById('mgRates').style.display !== 'none') mgRenderRates();
 }
 </script>
 
