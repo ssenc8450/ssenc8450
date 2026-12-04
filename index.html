@@ -10258,6 +10258,7 @@ document.addEventListener('DOMContentLoaded', function() {
 #marginApp .mg-cost.manual{background:#fffbeb;color:#111827;}
 #marginApp #mgMonths{flex:0 0 70px !important;width:70px !important;}
 #marginApp .mg-del{flex:0 0 auto !important;width:auto !important;}
+#marginApp .mg-rate-sub > .mg-rate-len{flex:0 0 50px !important;width:50px !important;}
 #marginApp .mg-rate-sub > .mg-rate-base{flex:0 0 100px !important;width:100px !important;}
 /* 다른 화면용 전역 스타일이 버튼/입력칸을 늘리지 않도록 고정 */
 #marginApp .mg-rate > .mg-rate-name, #marginApp .mg-ex > .mg-ex-name, #marginApp #mgAddr { flex:1 1 0 !important; min-width:0 !important; width:auto !important; }
@@ -10279,8 +10280,8 @@ const MG_KEY = 'ssenc_margins';
 const MG_ORIGIN = { name:'미사역', lat:37.5631, lng:127.1929 };
 const MG_DEFAULT_RATES = {
   list: [
-    { name:'지중경사계', price:11000, perM:true, base:20000 },
-    { name:'지하수위계', price:3800,  perM:true, base:20000 },
+    { name:'지중경사계', price:11000, perM:true, len:3, base:20000 },  // 3m당 11,000원
+    { name:'지하수위계', price:3800,  perM:true, len:3, base:20000 },  // 3m당 3,800원
     { name:'지표침하계', price:2800,  perM:false },
     { name:'변형률계',   price:19000, perM:false },
     { name:'건물경사계', price:600,   perM:false },
@@ -10298,7 +10299,9 @@ function mgRates(){
   const out = r ? Object.assign({}, JSON.parse(JSON.stringify(MG_DEFAULT_RATES)), r) : JSON.parse(JSON.stringify(MG_DEFAULT_RATES));
   // 예전에 저장된 단가표에 '개소당 추가' 값이 없으면 기본값 채움
   (out.list||[]).forEach(x => {
-    if(x.base === undefined){ const d = MG_DEFAULT_RATES.list.find(y => mgNorm(y.name) === mgNorm(x.name)); x.base = d && d.base ? d.base : 0; }
+    const d = MG_DEFAULT_RATES.list.find(y => mgNorm(y.name) === mgNorm(x.name));
+    if(x.base === undefined){ x.base = d && d.base ? d.base : 0; }
+    if(x.len === undefined){ x.len = d && d.len ? d.len : 1; }   // 단가 기준 길이(m) — 예전 단가표엔 없어서 기본값 채움
   });
   return out;
 }
@@ -10359,7 +10362,9 @@ function mgRule(partKey, name, unit, rates){
   if(!r) return { kind:'none' };
   if(r.perM){
     const isM = /^(m|M|미터|ｍ)$/.test(String(unit||'').trim());
-    return { kind: isM ? 'fix' : 'm', price: mgNum(r.price), base: mgNum(r.base) };
+    const len = mgNum(r.len) || 1;
+    // 단위가 m이면 수량이 미터 → 1m당 원가 = 단가 ÷ 기준길이
+    return isM ? { kind:'fix', price: mgNum(r.price) / len } : { kind:'m', price: mgNum(r.price), len, base: mgNum(r.base) };
   }
   return { kind:'fix', price: mgNum(r.price) };
 }
@@ -10436,7 +10441,7 @@ function mgRender(){
       if(r.part !== lastPart){ html += '<div style="font-size:11px;font-weight:800;color:#1a56db;margin:10px 0 4px;">'+mgEsc(r.part)+'</div>'; lastPart = r.part; }
       const ov = rec.costs[r.key];
       const hasOv = ov != null && ov !== '';
-      html += '<div class="mg-row" data-key="'+mgEsc(r.key)+'" data-qty="'+r.qty+'" data-amt="'+r.amount+'" data-kind="'+rule.kind+'" data-price="'+(rule.price||0)+'" data-base="'+(rule.base||0)+'" data-visits="'+(rule.visits||0)+'" data-pervisit="'+(rule.perVisit?1:0)+'" style="border:1px solid #eef1f6;border-radius:10px;padding:9px 10px;margin-bottom:6px;">'
+      html += '<div class="mg-row" data-key="'+mgEsc(r.key)+'" data-qty="'+r.qty+'" data-amt="'+r.amount+'" data-kind="'+rule.kind+'" data-price="'+(rule.price||0)+'" data-base="'+(rule.base||0)+'" data-len="'+(rule.len||1)+'" data-visits="'+(rule.visits||0)+'" data-pervisit="'+(rule.perVisit?1:0)+'" style="border:1px solid #eef1f6;border-radius:10px;padding:9px 10px;margin-bottom:6px;">'
         + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#111827;"><span style="word-break:break-all;flex:1;">'+mgEsc(r.name)+'</span><span style="white-space:nowrap;color:#6b7280;font-weight:600;">'+mgFmt(r.qty)+' '+mgEsc(r.unit)+'</span>'
         +   '<button class="mg-del" onclick="mgDelItem(\''+r.partKey+'\','+r.idx+')" title="이 견적서에서만 삭제" style="padding:4px 8px;background:#fee2e2;color:#dc2626;border:none;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">🗑</button></div>'
         + '<div style="font-size:12px;color:#6b7280;margin-top:3px;">견적 ₩'+mgFmt(r.price)+' × '+mgFmt(r.qty)+' = <b style="color:#111827;">₩'+mgFmt(r.amount)+'</b></div>'
@@ -10529,7 +10534,13 @@ function mgRecalc(){
     else if(kind === 'm'){
       const d = mgNum((row.querySelector('.mg-depth')||{}).value), base = mgNum(row.dataset.base);
       const baseTxt = base ? ' + 개소당 ₩'+mgFmt(base) : '';
-      if(d){ auto = price * d + base; howTxt = 'm당 ₩'+mgFmt(price)+' × '+d+'m'+baseTxt; } else howTxt = '심도(m)를 입력하면 자동 계산 (m당 ₩'+mgFmt(price)+baseTxt+')';
+      const len = mgNum(row.dataset.len) || 1;
+      const per = (len === 1 ? 'm' : len + 'm') + '당 ₩' + mgFmt(price);
+      if(d){
+        const pcs = Math.ceil(d / len - 1e-9);   // 기준길이 단위로 올림 (예: 20m ÷ 3m = 7개)
+        auto = price * pcs + base;
+        howTxt = per + ' × ' + (len === 1 ? d + 'm' : pcs + '개(' + d + 'm÷' + len + 'm 올림)') + baseTxt;
+      } else howTxt = '심도(m)를 입력하면 자동 계산 (' + per + baseTxt + ')';
     } else if(kind === 'svc'){
       const v = mgNum(row.dataset.visits);
       if(visit != null){
@@ -10722,7 +10733,7 @@ function mgToggleRates(){
 function mgRenderRates(){
   const r = mgRates();
   const box = document.getElementById('mgRates');
-  box.innerHTML = '<div style="font-size:11px;color:#6b7280;margin-bottom:6px;line-height:1.5;">품목명이 포함된 견적 항목에 자동 적용돼요. (예: ‘지중경사계’ → 지중경사계 항목, ‘설치’ 항목은 제외)<br>‘m당’ 체크 시 개소당 심도(m)를 곱하고, ‘개소당 추가’ 금액을 더해요. 천공·그라우팅 등은 품목 칸에 직접 입력하세요.</div>'
+  box.innerHTML = '<div style="font-size:11px;color:#6b7280;margin-bottom:6px;line-height:1.5;">품목명이 포함된 견적 항목에 자동 적용돼요. (예: ‘지중경사계’ → 지중경사계 항목, ‘설치’ 항목은 제외)<br>‘m당’ 체크 시 심도(m)를 단가 기준 길이로 나눠 올림한 개수만큼 곱하고(예: 20m ÷ 3m = 7개), ‘개소당’ 금액을 더해요. 천공·그라우팅 등은 품목 칸에 직접 입력하세요.</div>'
     + '<div id="mgRateRows">' + (r.list||[]).map(x => mgRateRowHTML(x)).join('') + '</div>'
     + '<button onclick="document.getElementById(\'mgRateRows\').insertAdjacentHTML(\'beforeend\', mgRateRowHTML({name:\'\',price:0,perM:false}))" class="mg-btn" style="background:#374151;margin:4px 0 12px;">+ 품목 추가</button>'
     + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">'
@@ -10740,7 +10751,9 @@ function mgRateRowHTML(x){
     + '<label style="display:flex;align-items:center;gap:3px;font-size:12px;white-space:nowrap;color:#374151;"><input class="mg-rate-perm" type="checkbox" '+(x.perM?'checked':'')+' onchange="this.closest(\'.mg-rate\').querySelector(\'.mg-rate-sub\').style.display=this.checked?\'flex\':\'none\';mgSaveRates()"/>m당</label>'
     + '<button onclick="this.parentNode.remove();mgSaveRates()" style="padding:6px 9px;background:#fee2e2;color:#dc2626;border:none;border-radius:7px;font-size:13px;cursor:pointer;">✕</button>'
     + '<div class="mg-rate-sub" style="flex:1 0 100%;display:'+(x.perM?'flex':'none')+';align-items:center;gap:6px;justify-content:flex-end;font-size:12px;color:#374151;margin-top:-2px;">'
-    +   '<span style="white-space:nowrap;">↳ 개소당 추가</span>'
+    +   '<span style="white-space:nowrap;">↳ 단가 기준</span>'
+    +   '<input class="mg-rate-len mg-in" inputmode="decimal" value="'+(x.len||1)+'" oninput="mgSaveRates()" style="width:50px;padding:6px 6px;"/>'
+    +   '<span style="white-space:nowrap;">m당 · 개소당</span>'
     +   '<input class="mg-rate-base mg-in" inputmode="numeric" value="'+(x.base?mgFmt(x.base):'')+'" placeholder="0" oninput="mgFmtInput(this);mgSaveRates()" style="width:100px;padding:6px 8px;"/>'
     +   '<span>원</span>'
     + '</div>'
@@ -10755,7 +10768,7 @@ function mgSaveRates(){
     document.querySelectorAll('#mgRateRows .mg-rate').forEach(row => {
       const name = row.querySelector('.mg-rate-name').value.trim();
       if(!name) return;
-      list.push({ name, price: mgNum(row.querySelector('.mg-rate-price').value), perM: row.querySelector('.mg-rate-perm').checked, base: mgNum((row.querySelector('.mg-rate-base')||{}).value) });
+      list.push({ name, price: mgNum(row.querySelector('.mg-rate-price').value), perM: row.querySelector('.mg-rate-perm').checked, len: mgNum((row.querySelector('.mg-rate-len')||{}).value) || 1, base: mgNum((row.querySelector('.mg-rate-base')||{}).value) });
     });
     const all = mgAll();
     all._rates = { list, fuel: mgNum(document.getElementById('mgRateFuel').value), weeks: mgNum(document.getElementById('mgRateWeeks').value) || 4, round: document.getElementById('mgRateRound').checked, kakaoKey: (document.getElementById('mgRateKakao').value||'').trim() };
