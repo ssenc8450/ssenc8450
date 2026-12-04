@@ -10257,6 +10257,7 @@ document.addEventListener('DOMContentLoaded', function() {
 #marginApp .mg-cost.auto{background:#eff6ff;color:#1e40af;}
 #marginApp .mg-cost.manual{background:#fffbeb;color:#111827;}
 #marginApp #mgMonths{flex:0 0 70px !important;width:70px !important;}
+#marginApp .mg-del{flex:0 0 auto !important;width:auto !important;}
 #marginApp .mg-rate-sub > .mg-rate-base{flex:0 0 100px !important;width:100px !important;}
 /* 다른 화면용 전역 스타일이 버튼/입력칸을 늘리지 않도록 고정 */
 #marginApp .mg-rate > .mg-rate-name, #marginApp .mg-ex > .mg-ex-name, #marginApp #mgAddr { flex:1 1 0 !important; min-width:0 !important; width:auto !important; }
@@ -10370,14 +10371,14 @@ function mgRows(src){
   parts.forEach(part => {
     if(src.partHidden && src.partHidden[part.key]) return;
     const label = part.label || ((src.partCustomLabel||{})[part.key]||'').trim() || '기타';
-    ((src.partItems||{})[part.key]||[]).forEach(it => {
+    ((src.partItems||{})[part.key]||[]).forEach((it, idx) => {
       if(it._hidden) return;
       const qty = mgNum(it.qty), price = mgNum(it.price);
       if(!(it.name||'').trim() && !qty && !price) return;
       let k = part.key + '|' + (it.name||'').trim() + '|' + (it.unit||'').trim();
       seen[k] = (seen[k]||0) + 1;
       if(seen[k] > 1) k += '#' + seen[k];
-      rows.push({ key:k, partKey:part.key, part:label, name:it.name||'(품목명 없음)', unit:it.unit||'', qty, price, amount: qty*price, ref: it });
+      rows.push({ key:k, partKey:part.key, idx, part:label, name:it.name||'(품목명 없음)', unit:it.unit||'', qty, price, amount: qty*price, ref: it });
     });
   });
   return rows;
@@ -10436,7 +10437,8 @@ function mgRender(){
       const ov = rec.costs[r.key];
       const hasOv = ov != null && ov !== '';
       html += '<div class="mg-row" data-key="'+mgEsc(r.key)+'" data-qty="'+r.qty+'" data-amt="'+r.amount+'" data-kind="'+rule.kind+'" data-price="'+(rule.price||0)+'" data-base="'+(rule.base||0)+'" data-visits="'+(rule.visits||0)+'" data-pervisit="'+(rule.perVisit?1:0)+'" style="border:1px solid #eef1f6;border-radius:10px;padding:9px 10px;margin-bottom:6px;">'
-        + '<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:700;color:#111827;"><span style="word-break:break-all;">'+mgEsc(r.name)+'</span><span style="white-space:nowrap;color:#6b7280;font-weight:600;">'+mgFmt(r.qty)+' '+mgEsc(r.unit)+'</span></div>'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#111827;"><span style="word-break:break-all;flex:1;">'+mgEsc(r.name)+'</span><span style="white-space:nowrap;color:#6b7280;font-weight:600;">'+mgFmt(r.qty)+' '+mgEsc(r.unit)+'</span>'
+        +   '<button class="mg-del" onclick="mgDelItem(\''+r.partKey+'\','+r.idx+')" title="이 견적서에서만 삭제" style="padding:4px 8px;background:#fee2e2;color:#dc2626;border:none;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">🗑</button></div>'
         + '<div style="font-size:12px;color:#6b7280;margin-top:3px;">견적 ₩'+mgFmt(r.price)+' × '+mgFmt(r.qty)+' = <b style="color:#111827;">₩'+mgFmt(r.amount)+'</b></div>'
         + (rule.kind === 'm' ? '<div style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;color:#374151;"><span style="white-space:nowrap;">'+mgEsc(r.unit||'개소')+'당 심도</span><input class="mg-depth mg-in" inputmode="decimal" placeholder="m" value="'+(rec.depth && rec.depth[r.key] ? rec.depth[r.key] : '')+'" oninput="mgRecalc();mgSaveSoon()" style="width:80px;padding:6px 8px;"/><span>m</span></div>' : '')
         + '<div style="display:flex;align-items:center;gap:6px;margin-top:6px;">'
@@ -10760,6 +10762,44 @@ function mgSaveRates(){
     localStorage.setItem(MG_KEY, JSON.stringify(all));
     mgRender();  // 품목 원가 다시 계산 (단가표 칸은 그대로라 입력 중 끊기지 않음)
   }, 400);
+}
+
+// 품목 삭제: 선택한 견적서 한 건에서만 삭제 (다른 견적서는 건드리지 않음)
+function mgDelItem(partKey, idx){
+  const src = mgGetSource(); if(!src) return;
+  const arr = (src.partItems||{})[partKey] || [];
+  const it = arr[idx]; if(!it) return;
+  const label = (src.clientName||'(거래처 없음)') + ' · ' + (src.projectName||'(견적명 없음)');
+  if(!confirm('「'+(it.name||'품목')+'」을(를) 이 견적서에서 삭제할까요?\n\n'+label+'\n(다른 견적서에는 영향 없어요)')) return;
+  mgSave(false);
+  if(src.isCurrent){
+    // 작성 중인 견적서: 화면의 견적서에서 삭제 (저장은 견적서 화면에서)
+    partItems[partKey].splice(idx, 1);
+    try{ if(typeof renderItems==='function') renderItems(); }catch(e){}
+    try{ if(typeof calcAll==='function') calcAll(); }catch(e){}
+    mgRender();
+    mgToast('삭제했어요. 견적서 화면에서 💾 저장해야 반영돼요.');
+    return;
+  }
+  // 저장된 견적서: 해당 견적 한 건만 수정해서 저장
+  const list = getQuoteList();
+  const q = list.find(x => String(x._editId) === String(src._editId));
+  if(!q || !q.partItems || !q.partItems[partKey] || !q.partItems[partKey][idx]){ alert('견적서를 찾을 수 없어요.'); return; }
+  const removed = q.partItems[partKey].splice(idx, 1)[0];
+  q.savedAt = new Date().toLocaleString('ko-KR');
+  saveQuoteList(list);
+  try{ if(typeof renderQuoteList==='function') renderQuoteList(); }catch(e){}
+  // 견적서 화면에 같은 견적이 열려 있으면 거기서도 삭제
+  try{
+    if(typeof currentEditId !== 'undefined' && String(currentEditId) === String(src._editId) && partItems[partKey]){
+      const j = partItems[partKey].findIndex(x => (removed.id != null && x.id === removed.id) || (x.name === removed.name && x.qty === removed.qty && x.price === removed.price));
+      if(j >= 0){ partItems[partKey].splice(j, 1); renderItems(); calcAll(); }
+    }
+  }catch(e){}
+  try{ if(typeof logAction === 'function') logAction('수정', '견적서', label + ' · 품목 삭제: ' + (removed.name||'')); }catch(e){}
+  mgFillSources();
+  mgRender();
+  mgToast('「'+(removed.name||'품목')+'」을(를) 이 견적서에서 삭제했어요.');
 }
 
 // 목표 마진율 → 견적단가 계산 후 작성 중인 견적서에 반영
