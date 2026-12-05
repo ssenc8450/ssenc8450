@@ -10068,9 +10068,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
   </div>
 
-  <!-- 전체 데이터 백업/복원 버튼 (하단 고정) -->
-  <div style="position:sticky;bottom:0;left:0;right:0;z-index:200;background:rgba(255,255,255,0.96);backdrop-filter:blur(8px);border-top:1px solid #e5e7eb;padding:10px 16px;display:flex;gap:8px;" id="gs-backup-bar">
-    <button onclick="gsOpenBackup()" style="flex:1;padding:11px;background:#0d1b2a;color:#fff;border:none;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;display:flex;align-items:center;justify-content:center;gap:6px;">💾 전체 데이터 백업 · 복원</button>
+  <!-- 전체 데이터 백업/복원: 고정 막대 대신 맨 아래 작은 링크 (전체메뉴에도 있음) -->
+  <div id="gs-backup-bar" style="text-align:center;padding:14px 16px 4px;">
+    <button onclick="gsOpenBackup()" style="display:inline-block !important;width:auto !important;padding:7px 14px;background:transparent !important;color:#94a3b8 !important;border:1px solid #e2e8f0 !important;border-radius:8px;font-size:11.5px;font-weight:600;cursor:pointer;font-family:'Noto Sans KR',sans-serif;box-shadow:none !important;">💾 전체 데이터 백업 · 복원</button>
   </div>
 </div>
 
@@ -21599,6 +21599,7 @@ document.addEventListener('DOMContentLoaded', function(){
         <button onclick="amRun('toggleAutoSync',true)">🔄 자동 동기화 켜기/끄기</button>
         <button onclick="amRun('cloudUploadAll',true)">☁️ 클라우드에 올리기</button>
         <button onclick="amRun('cloudDownloadAll',true)">☁️ 클라우드에서 받기</button>
+        <button onclick="amRun('gsOpenBackup')">💾 전체 데이터 백업 · 복원</button>
         <button onclick="amRun('ssEncBackupAll',true)">💾 백업 파일 만들기</button>
         <button onclick="amRun('ssEncRestoreAll',true)">📂 백업 파일로 복원</button>
         <button onclick="amRun('showBackupList')">🗄️ 백업 목록에서 복원</button>
