@@ -19909,6 +19909,13 @@ function dashFullRender(targetId){
        +  shortcut('📊','기성','giseong')
        +  shortcut('💰','매출','maechul')
        +  shortcut('💼','매입','maeip')
+       +  '</div>'
+       +  '<div style="display:flex;gap:8px;justify-content:space-between;padding:2px 0 4px;">'
+       +  shortcut('📒','장부','ledger')
+       +  shortcut('📇','거래처','clientAnalysis')
+       +  shortcut('💹','마진','margin')
+       +  shortcut('🧾','하도정산','hado')
+       +  shortcut('📅','일정','calendar')
        +  '</div>';
 
   const compName = (document.getElementById('menuCompanyName')||{}).textContent || '';
@@ -21545,12 +21552,25 @@ document.addEventListener('DOMContentLoaded', function(){
     <div id="amSync" onclick="if(typeof syncStatusHelp==='function')syncStatusHelp()" style="margin-top:6px;font-size:11px;cursor:pointer;"></div>
   </div>
   <div style="overflow-y:auto;padding:4px 14px calc(20px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch;">
+    <input id="amSearch" type="search" placeholder="🔍 기능 찾기 (예: 선급금, 백업, 종료)" oninput="amFilter(this.value)" style="width:100%;box-sizing:border-box;margin:6px 0 2px;padding:11px 14px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:14px;font-family:'Noto Sans KR',sans-serif;background:#fff;outline:none;"/>
+    <div id="amNoHit" style="display:none;text-align:center;color:#94a3b8;font-size:13px;padding:20px 0;">찾는 기능이 없어요</div>
     <div class="am-sec">자주 쓰는 메뉴</div>
     <div class="am-grid">
       <button class="am-tile" onclick="amGo('menu')"><span>🏠</span>홈</button>
       <button class="am-tile" onclick="amGo('site')"><span>🏗️</span>현장 관리</button>
       <button class="am-tile" onclick="amGo('quote')"><span>📋</span>견적서</button>
       <button class="am-tile" onclick="amGo('giseong')"><span>📊</span>기성</button>
+      <button class="am-tile" onclick="amGo('calendar')"><span>📅</span>일정·달력</button>
+    </div>
+    <div class="am-sec">바로 가기 <span style="font-weight:500;color:#94a3b8;">(화면 안쪽 기능)</span></div>
+    <div class="am-list am-card">
+      <button onclick="amDeep('quote')">📝 새 견적서 쓰기</button>
+      <button onclick="amDeep('giseong',function(){gsTab('claim');})">📄 새 기성청구 등록</button>
+      <button onclick="amDeep('giseong',function(){gsTab('claim');var d=document.getElementById('gc-adv-reg');if(d){d.open=true;d.scrollIntoView({block:'center'});}})">💳 선급금(계약금) 등록</button>
+      <button onclick="amDeep('giseong',function(){gsTab('progress');if(gsShowEnded)gsToggleEndedSites();})">📈 기성 진행률 (현장별 청구·입금)</button>
+      <button onclick="amRun('gsOpenEndedSites')">🏁 종료 현장 보기 · 되돌리기</button>
+      <button onclick="amDeep('giseong',function(){gsTab('sitemgr');})">🏗 기성 현장 정리 (보관·이름변경)</button>
+      <button onclick="amDeep('margin')">💹 견적 원가·마진 계산</button>
     </div>
     <div class="am-sec">돈 관리</div>
     <div class="am-grid">
@@ -21570,7 +21590,7 @@ document.addEventListener('DOMContentLoaded', function(){
       <button class="am-tile" onclick="amRun('openROIAnalysis')"><span>📊</span>ROI 분석</button>
       <button class="am-tile" onclick="amRun('openTrash')"><span>🗑️</span>휴지통</button>
     </div>
-    <details class="am-more">
+    <details class="am-more" open>
       <summary>⚙️ 설정 · 백업 <span style="font-weight:500;color:#94a3b8;">(가끔 쓰는 기능)</span></summary>
       <div class="am-list">
         <button onclick="amRun('openNotiSettings')">🔔 알림 설정</button>
@@ -21605,6 +21625,8 @@ document.addEventListener('DOMContentLoaded', function(){
 #amPanel .am-more summary::after{content:'▾';float:right;color:#94a3b8;}
 #amPanel .am-more[open] summary::after{content:'▴';}
 #amPanel .am-list{display:flex;flex-direction:column;padding-bottom:8px;}
+#amPanel .am-card{background:#fff;border:1px solid #e8edf3;border-radius:14px;padding:0 12px;}
+#amPanel .am-card button:first-child{border-top:none !important;}
 #amPanel .am-list button{width:100% !important;display:block !important;text-align:left !important;justify-content:flex-start !important;background:none !important;box-shadow:none !important;border-radius:0 !important;border:none !important;border-top:1px solid #f1f5f9 !important;padding:11px 4px;font-size:13px;font-weight:600;color:#334155;cursor:pointer;font-family:'Noto Sans KR',sans-serif;}
 </style>
 <script>
@@ -21621,6 +21643,7 @@ function openAllMenu(){
     var m = (b.getAttribute('onclick')||'').match(/amGo\('([^']+)'\)/);
     b.classList.toggle('on', !!(m && m[1] === cur));
   });
+  try{ var si=document.getElementById('amSearch'); if(si && si.value){ si.value=''; amFilter(''); } }catch(e){}
   ov.style.display = 'block';
   requestAnimationFrame(function(){ ov.style.opacity = '1'; pn.style.transform = 'translateY(0)'; });
   try{ var bn=document.getElementById('bottomNav'); if(bn) bn.style.visibility='hidden'; }catch(e){}
@@ -21643,6 +21666,29 @@ function amGo(target){
     try{ sessionStorage.setItem('ssenc_page','menu'); }catch(e){}   // 이전 화면이 이동 기록에 남지 않도록
     if(typeof openApp === 'function') openApp(target);
   }
+}
+function amDeep(app, fn){
+  amGo(app);
+  if(fn) setTimeout(function(){ try{ fn(); }catch(e){ console.error(e); } }, 200);
+}
+function amFilter(q){
+  q = (q||'').trim().toLowerCase();
+  var pn = document.getElementById('amPanel'); if(!pn) return;
+  var hits = 0;
+  pn.querySelectorAll('.am-tile, .am-list button').forEach(function(b){
+    var ok = !q || b.textContent.toLowerCase().indexOf(q) !== -1;
+    if(ok) b.style.removeProperty('display'); else b.style.setProperty('display','none','important');
+    if(ok) hits++;
+  });
+  pn.querySelectorAll('.am-sec').forEach(function(h){ h.style.display = q ? 'none' : ''; });
+  pn.querySelectorAll('.am-grid, .am-card').forEach(function(g){
+    var any = Array.prototype.some.call(g.children, function(c){ return c.style.display !== 'none'; });
+    g.style.display = any ? '' : 'none';
+    if(q && any) g.style.marginTop = '10px'; else g.style.marginTop = '';
+  });
+  var more = pn.querySelector('.am-more');
+  if(more){ var anyM = Array.prototype.some.call(more.querySelectorAll('.am-list button'), function(c){ return c.style.display !== 'none'; }); more.style.display = anyM ? '' : 'none'; if(q && anyM) more.open = true; }
+  var nh = document.getElementById('amNoHit'); if(nh) nh.style.display = hits ? 'none' : 'block';
 }
 function amRun(fn, keepOpen){
   if(!keepOpen) closeAllMenu();
