@@ -1594,6 +1594,8 @@ window.addEventListener('popstate', function(e){
   // 🏧 현금인출 창이 열려 있으면 그 창만 닫기
   const _cm = document.getElementById('cashModal');
   if(_cm && _cm.style.display !== 'none'){ _cm.style.display = 'none'; try{ csOnHidden(); }catch(_){ } return; }
+  const _al = document.getElementById('actLogModal');
+  if(_al && _al.style.display !== 'none'){ try{ closeActLog(true); }catch(_){ _al.style.display='none'; } return; }
   const _dm = document.getElementById('docModal');
   if(_dm && _dm.style.display !== 'none'){ try{ closeDocBox(true); }catch(_){ _dm.style.display='none'; } return; }
   // 현장관리 앱 내부에서는 자체 popstate가 처리
@@ -2938,7 +2940,7 @@ function logAction(type, target, detail){
       ts: now.getTime(),
       date: ymd,
       time: hms,
-      user: sessionStorage.getItem('ssenc_login') === '1' ? 'ssenc8450' : 'guest',
+      user: (typeof actUser === 'function') ? actUser() : (sessionStorage.getItem('ssenc_login') === '1' ? 'ssenc8450' : 'guest'),
       company: getCurrentCompany().nameShort,
       type: type,    // 등록/수정/삭제/로그인/전환/백업 등
       target: target, // 기성청구/매입/견적 등
@@ -2947,6 +2949,7 @@ function logAction(type, target, detail){
     // 최근 N건만 유지
     if(logs.length > AUDIT_MAX) logs.length = AUDIT_MAX;
     localStorage.setItem(AUDIT_KEY, JSON.stringify(logs));
+    try{ if(typeof actLog === 'function') actLog('작업', '['+type+'] '+target+(detail?' · '+detail:'')); }catch(e){}
   } catch(e){ console.error('logAction error:', e); }
 }
 
@@ -22476,6 +22479,244 @@ window.yearEndExport = function(){
   __xsToast('📦 '+y+'년 엑셀을 만들었어요.');
 };
 </script>
+<!-- 📜 활동 로그: 모든 행동을 아이디·년월일시분초와 함께 기록 -->
+<script>
+(function(){
+  var DBN = 'ssenc_actlog', KEEP_DAYS = 120, queue = [], devId;
+  try{ devId = localStorage.getItem('ssenc_device_id'); if(!devId){ devId = 'D'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); localStorage.setItem('ssenc_device_id', devId); } }catch(e){ devId = 'D?'; }
+  function pad(n){ return String(n).padStart(2,'0'); }
+  function stamp(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()); }
+  window.actUser = function(){
+    try{ var u = (window.fbAuth && window.fbAuth.currentUser) || window._fbCurrentUser; if(u && u.email) return u.email; }catch(e){}
+    try{ return sessionStorage.getItem('ssenc_login') === '1' ? 'ssenc8450' : '(로그인 전)'; }catch(e){ return '?'; }
+  };
+  var PAGE = { menu:'홈', site:'현장관리', quote:'견적서', giseong:'기성', maeip:'매입', maechul:'매출', ledger:'장부', clientAnalysis:'거래처', calendar:'달력', hado:'하도정산', dashboard:'대시보드', margin:'마진' };
+  function screen(){
+    var ov = [['actLogModal','활동로그'],['__printOverlay','인쇄미리보기'],['cashModal','현금인출'],['docModal','서류함'],['auditOverlay','작업이력']];
+    for(var i=0;i<ov.length;i++){ var e=document.getElementById(ov[i][0]); if(e && e.style.display!=='none') return ov[i][1]; }
+    var pn = document.getElementById('amPanel'); if(pn && pn.style.transform==='translateY(0px)') return '전체메뉴';
+    var p = ''; try{ p = sessionStorage.getItem('ssenc_page') || 'menu'; }catch(e){}
+    return PAGE[p] || p || '홈';
+  }
+  var _db = null;
+  function db(){
+    if(_db) return _db;
+    _db = new Promise(function(res, rej){
+      try{ var r = indexedDB.open(DBN, 1);
+        r.onupgradeneeded = function(){ var st = r.result.createObjectStore('l', { keyPath:'id', autoIncrement:true }); st.createIndex('day','day'); };
+        r.onsuccess = function(){ res(r.result); }; r.onerror = function(){ rej(r.error); };
+      }catch(e){ rej(e); }
+    });
+    return _db;
+  }
+  window.actLog = function(kind, text){
+    try{
+      var d = new Date();
+      var e = { ts:d.getTime(), day:stamp(d).slice(0,10), t:stamp(d), user:actUser(), co:'', scr:screen(), kind:kind, text:String(text||'').replace(/\s+/g,' ').trim().slice(0,160), dev:devId };
+      try{ e.co = getCurrentCompany().nameShort; }catch(_){}
+      queue.push(e);
+    }catch(err){}
+  };
+  function flush(){
+    if(!queue.length) return;
+    var batch = queue.splice(0, queue.length);
+    db().then(function(d){ var st = d.transaction('l','readwrite').objectStore('l'); batch.forEach(function(e){ st.add(e); }); }).catch(function(){});
+    cloudQueue = cloudQueue.concat(batch);
+  }
+  setInterval(flush, 2000);
+  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='hidden'){ flush(); cloudFlush(); } });
+
+  // ☁️ 클라우드 백업 (하루 한 문서, 기기별 칸) — 실패해도 앱 동작엔 영향 없음
+  var cloudQueue = [], cloudBusy = false, cloudOk = null;
+  function cloudFlush(){
+    if(cloudBusy || !cloudQueue.length) return;
+    if(!(window.fbReady && window.fbDb && window.fbSetDoc && window.fbAuth && window.fbAuth.currentUser)) return;
+    cloudBusy = true;
+    var byDay = {}; cloudQueue.forEach(function(e){ (byDay[e.day]=byDay[e.day]||[]).push(e); });
+    var days = Object.keys(byDay), sent = cloudQueue.length;
+    Promise.all(days.map(function(day){
+      return dayLocal(day).then(function(all){
+        var mine = all.filter(function(e){ return e.dev === devId; }).map(function(e){ return [e.t, e.user, e.co, e.scr, e.kind, e.text]; });
+        if(mine.length > 4000) mine = mine.slice(-4000);
+        var ref = window.fbDoc(window.fbDb, 'userdata', (typeof CLOUD_USER_ID!=='undefined'?CLOUD_USER_ID:'ssenc8450') + '_actlog_' + day.replace(/-/g,''));
+        var data = {}; data[devId] = JSON.stringify(mine); data._updated = Date.now();
+        return window.fbSetDoc(ref, data, { merge:true });
+      });
+    })).then(function(){ cloudQueue.splice(0, sent); cloudOk = true; })
+      .catch(function(err){ cloudOk = false; console.warn('actlog cloud', err && (err.code||err.message)); if(cloudQueue.length > 20000) cloudQueue.splice(0, cloudQueue.length-20000); })
+      .then(function(){ cloudBusy = false; });
+  }
+  setInterval(cloudFlush, 60000);
+
+  function dayLocal(day){
+    return db().then(function(d){ return new Promise(function(res){ var r = d.transaction('l','readonly').objectStore('l').index('day').getAll(day); r.onsuccess=function(){ res(r.result||[]); }; r.onerror=function(){ res([]); }; }); }).catch(function(){ return []; });
+  }
+  // 오래된 기록 정리
+  setTimeout(function(){
+    var cut = new Date(Date.now() - KEEP_DAYS*86400000); var cutDay = stamp(cut).slice(0,10);
+    db().then(function(d){ var st = d.transaction('l','readwrite').objectStore('l'); var r = st.index('day').openCursor(IDBKeyRange.upperBound(cutDay, true)); r.onsuccess = function(){ var c = r.result; if(c){ c.delete(); c.continue(); } }; }).catch(function(){});
+  }, 15000);
+
+  // ── 자동 기록 ──
+  function labelOf(el){
+    var t = (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title'))) || '';
+    if(!t) t = (el.innerText || el.textContent || '').trim();
+    if(!t && el.value && el.tagName==='INPUT' && /button|submit/.test(el.type)) t = el.value;
+    if(!t) t = el.id ? '#'+el.id : el.tagName.toLowerCase();
+    return t.replace(/\s+/g,' ').slice(0,60);
+  }
+  document.addEventListener('click', function(ev){
+    try{
+      var el = ev.target && ev.target.closest && ev.target.closest('button, a, summary, label, [onclick], .am-tile, [data-a], [data-snap], [data-res], [data-k], [data-d], input[type=checkbox], input[type=radio]');
+      if(!el) return;
+      if(el.tagName==='LABEL' && el.querySelector('input[type=file]')) { actLog('클릭', labelOf(el)); return; }
+      if(el.tagName==='INPUT') return; // 체크박스 등은 change에서 기록
+      actLog('클릭', labelOf(el));
+    }catch(e){}
+  }, true);
+  function fieldName(el){
+    var n = el.getAttribute('aria-label') || '';
+    if(!n && el.id){ var lb = document.querySelector('label[for="'+el.id+'"]'); if(lb) n = lb.textContent; }
+    if(!n){ var p = el.closest('.gf, div'); var lb2 = p && p.querySelector('label'); if(lb2 && lb2 !== el) n = lb2.textContent; }
+    if(!n) n = el.placeholder || el.name || (el.id ? '#'+el.id : el.tagName.toLowerCase());
+    return String(n).replace(/\s+/g,' ').trim().slice(0,40);
+  }
+  document.addEventListener('change', function(ev){
+    try{
+      var el = ev.target; if(!el || !el.tagName) return;
+      if(!/INPUT|SELECT|TEXTAREA/.test(el.tagName)) return;
+      if(el.type === 'password') { actLog('입력', fieldName(el)+' = (비밀번호)'); return; }
+      var v;
+      if(el.type === 'file') v = Array.prototype.map.call(el.files||[], function(f){ return f.name; }).join(', ') || '(취소)';
+      else if(el.type === 'checkbox' || el.type === 'radio') v = el.checked ? '선택' : '해제';
+      else if(el.tagName === 'SELECT') v = (el.options[el.selectedIndex]||{}).text || el.value;
+      else v = el.value;
+      actLog('입력', fieldName(el)+' = '+String(v).slice(0,80));
+    }catch(e){}
+  }, true);
+  // 화면 이동
+  function wrap(name, fmt){
+    var f = window[name]; if(typeof f !== 'function' || f.__act) return;
+    var w = function(){ try{ actLog('화면', fmt.apply(null, arguments)); }catch(e){} return f.apply(this, arguments); };
+    w.__act = true; window[name] = w;
+  }
+  function wrapAll(){
+    wrap('openApp', function(t){ return '열기: '+(PAGE[t]||t); });
+    wrap('closeApp', function(t){ return '닫기: '+(PAGE[t]||t); });
+    wrap('showMenuScreen', function(){ return '홈 화면'; });
+    wrap('openAllMenu', function(){ return '전체메뉴 열기'; });
+  }
+  wrapAll(); setTimeout(wrapAll, 3000);
+  // 데이터 저장 (어떤 데이터가 몇 건 → 몇 건)
+  var NAMES = { ssenc_giseong:'기성청구', ssenc_payments:'입금', ssenc_quotes:'견적서', ssenc_maeip:'매입', ssenc_maechul:'매출', ssenc_cash:'현금인출', ssenc_clients:'거래처', ssenc_docs:'서류함', ssenc_todos:'할 일·알림', ssenc_calendar:'달력', ssenc_margins:'마진', hyunjang_v4:'현장관리', ssenc_site_costs:'현장비용', ssenc_hado_ssenc:'하도(신성)', ssenc_hado_salt:'하도(쏠트)', ssenc_giseong_ended_sites:'종료현장', ssenc_giseong_archived_sites:'보관현장', ssenc_theme:'화면모드' };
+  var lastSave = {};
+  try{
+    var prev = localStorage.setItem.bind(localStorage);
+    localStorage.setItem = function(k, v){
+      if(NAMES[k]){
+        try{
+          var now = Date.now();
+          if(!lastSave[k] || now - lastSave[k] > 3000){
+            var old = localStorage.getItem(k), info = '';
+            try{ var a = JSON.parse(old||'null'), b = JSON.parse(v); if(Array.isArray(a) && Array.isArray(b)) info = ' ('+a.length+'건 → '+b.length+'건)'; else if(Array.isArray(b)) info = ' ('+b.length+'건)'; }catch(_){}
+            if(old !== v) actLog('저장', NAMES[k]+info);
+            lastSave[k] = now;
+          }
+        }catch(e){}
+      }
+      return prev(k, v);
+    };
+  }catch(e){}
+  // 앱 시작·로그인
+  actLog('시작', '앱 열림 · '+(navigator.userAgent.match(/(SamsungBrowser|Chrome|Safari|Firefox)\/[\d.]+/)||[''])[0]+' · 기기 '+devId);
+  var _lastUser = null;
+  setInterval(function(){ var u = actUser(); if(u !== _lastUser){ if(_lastUser !== null) actLog('로그인', '사용자 변경: '+u); _lastUser = u; } }, 5000);
+  window.addEventListener('error', function(e){ actLog('오류', (e.message||'')+' @'+(e.lineno||'')); });
+
+  // ── 보기 화면 ──
+  window.openActLog = function(){
+    flush();
+    var m = document.getElementById('actLogModal');
+    if(!m){
+      m = document.createElement('div'); m.id = 'actLogModal';
+      m.style.cssText = 'display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:1000001;background:#f1f5f9;flex-direction:column;font-family:\'Noto Sans KR\',sans-serif;';
+      m.innerHTML = '<div class="sp-head pv-bar" style="flex:0 0 auto;background:#0d1b2a;color:#fff;padding:max(12px, env(safe-area-inset-top)) 12px 12px;display:flex;align-items:center;gap:8px;">'
+        + '<button onclick="closeActLog()" style="padding:6px 12px;border:none;border-radius:8px;background:rgba(255,255,255,0.12);color:#fff;font-size:15px;cursor:pointer;">←</button>'
+        + '<div style="font-size:16px;font-weight:800;flex:1 1 auto;min-width:0;">📜 활동 로그</div>'
+        + '<button onclick="actExport()" style="padding:7px 12px;border:none;border-radius:8px;background:#16a34a;color:#fff;font-size:13px;font-weight:800;cursor:pointer;">📊 엑셀</button></div>'
+        + '<div style="flex:0 0 auto;padding:10px 12px 6px;display:flex;gap:6px;flex-wrap:wrap;background:#fff;border-bottom:1px solid #e2e8f0;">'
+        +   '<input id="al-day" type="date" style="flex:1 1 140px;min-width:0;padding:9px 10px;border:1.5px solid #e2e8f0;border-radius:9px;font-size:14px;" onchange="actRender()"/>'
+        +   '<select id="al-kind" onchange="actRender()" style="flex:1 1 100px;min-width:0;padding:9px 10px;border:1.5px solid #e2e8f0;border-radius:9px;font-size:14px;"><option value="">전체</option><option>클릭</option><option>입력</option><option>화면</option><option>저장</option><option>작업</option><option>시작</option><option>로그인</option><option>오류</option></select>'
+        +   '<input id="al-q" placeholder="🔍 검색 (아이디·내용)" oninput="actRender()" style="flex:1 1 100%;min-width:0;padding:9px 10px;border:1.5px solid #e2e8f0;border-radius:9px;font-size:14px;"/>'
+        +   '<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#334155;"><input id="al-cloud" type="checkbox" onchange="actRender()" style="width:16px;height:16px;"/> 다른 기기 기록도 같이 보기 (클라우드)</label>'
+        +   '<div id="al-sum" style="flex:1 1 100%;font-size:11.5px;color:#64748b;"></div>'
+        + '</div>'
+        + '<div id="al-list" style="flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:6px 10px 30px;"></div>';
+      document.body.appendChild(m);
+      var st = document.createElement('style');
+      st.textContent = '@media (display-mode: fullscreen), (display-mode: standalone){ #actLogModal .sp-head{ padding-top:max(40px, env(safe-area-inset-top)) !important; } }'
+        + '#actLogModal .ar{background:#fff;border:1px solid #e8edf3;border-radius:10px;padding:8px 10px;margin-top:6px;font-size:12.5px;line-height:1.45;}'
+        + '#actLogModal .ar .m{font-size:11px;color:#64748b;display:flex;flex-wrap:wrap;gap:4px 8px;}'
+        + '#actLogModal .k{display:inline-block;padding:1px 6px;border-radius:5px;font-size:10.5px;font-weight:800;}';
+      document.head.appendChild(st);
+      m.querySelector('#al-day').value = stamp(new Date()).slice(0,10);
+    }
+    m.style.display = 'flex';
+    try{ history.pushState({actlog:1}, ''); }catch(e){}
+    try{ var bn=document.getElementById('bottomNav'); if(bn) bn.style.visibility='hidden'; }catch(e){}
+    actRender();
+  };
+  window.closeActLog = function(fromPop){
+    var m = document.getElementById('actLogModal'); if(!m || m.style.display==='none') return;
+    if(!fromPop){ try{ if(history.state && history.state.actlog){ history.back(); return; } }catch(e){} }
+    m.style.display = 'none';
+    try{ var bn=document.getElementById('bottomNav'); if(bn) bn.style.visibility='visible'; }catch(e){}
+  };
+  function cloudDay(day){
+    if(!(window.fbReady && window.fbDb && window.fbGetDoc)) return Promise.resolve([]);
+    var ref = window.fbDoc(window.fbDb, 'userdata', (typeof CLOUD_USER_ID!=='undefined'?CLOUD_USER_ID:'ssenc8450') + '_actlog_' + day.replace(/-/g,''));
+    return window.fbGetDoc(ref).then(function(snap){
+      if(!snap.exists()) return [];
+      var d = snap.data(), out = [];
+      Object.keys(d).forEach(function(dev){ if(dev === devId || dev.charAt(0) === '_') return; try{ JSON.parse(d[dev]).forEach(function(r){ out.push({ t:r[0], ts:Date.parse(r[0].replace(' ','T')), user:r[1], co:r[2], scr:r[3], kind:r[4], text:r[5], dev:dev }); }); }catch(e){} });
+      return out;
+    }).catch(function(){ return []; });
+  }
+  var _rows = [];
+  var KC = { '클릭':'#e0f2fe;color:#0369a1', '입력':'#f3e8ff;color:#7e22ce', '화면':'#ecfdf5;color:#047857', '저장':'#fef3c7;color:#b45309', '작업':'#fee2e2;color:#b91c1c', '시작':'#f1f5f9;color:#334155', '로그인':'#e0e7ff;color:#3730a3', '오류':'#fecaca;color:#991b1b' };
+  window.actRender = function(){
+    flush();
+    var day = document.getElementById('al-day').value, kind = document.getElementById('al-kind').value, q = (document.getElementById('al-q').value||'').trim().toLowerCase();
+    var withCloud = document.getElementById('al-cloud').checked;
+    var box = document.getElementById('al-list'); box.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:20px;">불러오는 중...</div>';
+    setTimeout(function(){
+      Promise.all([dayLocal(day), withCloud ? cloudDay(day) : Promise.resolve([])]).then(function(r){
+        var rows = r[0].concat(r[1]).sort(function(a,b){ return b.ts - a.ts; });
+        var all = rows.length;
+        rows = rows.filter(function(e){ return (!kind || e.kind===kind) && (!q || ((e.user||'')+' '+(e.text||'')+' '+(e.scr||'')).toLowerCase().indexOf(q)!==-1); });
+        _rows = rows;
+        document.getElementById('al-sum').textContent = day+' · '+rows.length+'건'+(rows.length!==all?' (전체 '+all+'건)':'')+(withCloud?'':' · 이 기기 기록')+(cloudOk===false?' · ⚠ 클라우드 백업 실패(이 기기에는 저장됨)':'');
+        var show = rows.slice(0, 800);
+        box.innerHTML = show.length ? show.map(function(e){
+          return '<div class="ar"><div class="m"><b style="color:#0f172a;">'+__xsEsc(e.t)+'</b><span>👤 '+__xsEsc(e.user)+'</span><span>📍 '+__xsEsc(e.scr||'')+'</span>'+(e.dev!==devId?'<span>📱 다른 기기</span>':'')+'</div>'
+            + '<div><span class="k" style="background:'+(KC[e.kind]||'#f1f5f9;color:#334155')+'">'+__xsEsc(e.kind)+'</span> '+__xsEsc(e.text)+'</div></div>';
+        }).join('') + (rows.length>800?'<div style="text-align:center;color:#94a3b8;font-size:12px;padding:10px;">화면에는 최근 800건만 보여요. 전체는 📊 엑셀로 받으세요.</div>':'')
+        : '<div style="text-align:center;color:#94a3b8;padding:30px;">이 날 기록이 없어요</div>';
+      });
+    }, 30);
+  };
+  window.actExport = function(){
+    if(typeof XLSX === 'undefined'){ alert('엑셀 모듈을 불러오지 못했어요.'); return; }
+    var day = document.getElementById('al-day').value;
+    var aoa = [['일시','아이디','회사','화면','구분','내용','기기']];
+    _rows.slice().reverse().forEach(function(e){ aoa.push([e.t, e.user, e.co||'', e.scr||'', e.kind, e.text, e.dev===devId?'이 기기':e.dev]); });
+    var ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{wch:20},{wch:26},{wch:10},{wch:12},{wch:8},{wch:60},{wch:12}];
+    var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '활동로그');
+    XLSX.writeFile(wb, '활동로그_'+day+'.xlsx');
+  };
+})();
+</script>
 <!-- ☰ 전체 메뉴 (하나로 통합: 홈 ☰ · 하단 더보기 · 각 화면 ☰ 모두 이 메뉴를 엶) -->
 <div id="amOverlay" onclick="closeAllMenu()" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:1000002;opacity:0;transition:opacity .2s;"></div>
 <div id="amPanel" style="position:fixed;left:0;right:0;bottom:0;max-height:88vh;background:#f8fafc;z-index:1000003;border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,0.25);transform:translateY(105%);transition:transform .25s ease;display:flex;flex-direction:column;font-family:'Noto Sans KR',sans-serif;max-width:640px;margin:0 auto;">
@@ -22547,7 +22788,8 @@ window.yearEndExport = function(){
       <summary>⚙️ 설정 · 백업 <span style="font-weight:500;color:#94a3b8;">(가끔 쓰는 기능)</span></summary>
       <div class="am-list">
         <button onclick="amRun('openNotiSettings')">🔔 알림 설정</button>
-        <button onclick="amRun('openAuditPage')">📋 작업 이력</button>
+        <button onclick="amRun('openActLog')">📜 활동 로그 (모든 행동 · 아이디·시간 기록)</button>
+        <button onclick="amRun('openAuditPage')">📋 작업 이력 (등록·수정·삭제 요약)</button>
         <button onclick="amRun('openLockSettings')">🔒 잠금 설정</button>
         <button onclick="amRun('toggleAutoSync',true)">🔄 자동 동기화 켜기/끄기</button>
         <button onclick="amRun('cloudUploadAll',true)">☁️ 클라우드에 올리기</button>
