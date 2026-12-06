@@ -748,8 +748,10 @@ th{white-space:nowrap;}
 
 <!-- 🌙 다크 / ☀️ 라이트 모드 -->
 <style id="themeCss">
-/* 눈 편한 다크: 완전 검정·완전 흰색을 피하고 색을 살짝 죽임 */
-html.theme-dark{ filter: invert(0.86) hue-rotate(180deg) contrast(0.88) saturate(0.75) brightness(1.02); background:#fff; }
+/* 다크: 또렷하게(흐릿한 회색 X), 색만 살짝 낮춤 */
+html.theme-dark{ filter: invert(0.93) hue-rotate(180deg) saturate(0.85); background:#fff; }
+/* 반투명 유리(블러) 효과 끄기: 다크에서 뿌옇게 보이는 원인 */
+html.theme-dark *, html.theme-dark *::before, html.theme-dark *::after{ -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
 /* 사진·지도·영상은 원래 색 그대로 (두 번 뒤집기) */
 html.theme-dark img, html.theme-dark video, html.theme-dark iframe, html.theme-dark picture,
 html.theme-dark [style*="background-image"]{ filter: invert(1) hue-rotate(180deg); }
