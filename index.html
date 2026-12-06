@@ -1593,7 +1593,7 @@ var pendingApp = null;
 window.addEventListener('popstate', function(e){
   // 🏧 현금인출 창이 열려 있으면 그 창만 닫기
   const _cm = document.getElementById('cashModal');
-  if(_cm && _cm.style.display !== 'none'){ _cm.style.display = 'none'; return; }
+  if(_cm && _cm.style.display !== 'none'){ _cm.style.display = 'none'; try{ csOnHidden(); }catch(_){ } return; }
   // 현장관리 앱 내부에서는 자체 popstate가 처리
   const siteDetail = document.getElementById('detailSection');
   if(siteDetail && siteDetail.style.display !== 'none' &&
@@ -21579,12 +21579,13 @@ document.addEventListener('DOMContentLoaded', function(){
 
 </script>
 <!-- 🏧 현금인출 기록 -->
-<div id="cashModal" style="display:none;position:fixed;inset:0;z-index:999990;background:#f1f5f9;overflow-y:auto;overflow-x:hidden;font-family:'Noto Sans KR',sans-serif;">
-  <div style="position:sticky;top:0;z-index:2;background:#0d1b2a;color:#fff;padding:max(10px, env(safe-area-inset-top)) 12px 10px;display:flex;align-items:center;gap:10px;">
+<div id="cashModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;height:100%;z-index:1000001;background:#f1f5f9;flex-direction:column;overflow:hidden;font-family:'Noto Sans KR',sans-serif;">
+  <div style="flex:0 0 auto;z-index:2;background:#0d1b2a;color:#fff;padding:max(12px, env(safe-area-inset-top)) 12px 12px;display:flex;align-items:center;gap:10px;">
     <button onclick="closeCashLog()" style="flex:0 0 auto !important;width:auto !important;padding:6px 12px;border:none;border-radius:8px;background:rgba(255,255,255,0.12);color:#fff;font-size:15px;cursor:pointer;">←</button>
     <div style="font-size:16px;font-weight:800;flex:1;">🏧 현금인출</div>
   </div>
-  <div style="max-width:700px;margin:0 auto;padding:12px 12px calc(150px + env(safe-area-inset-bottom));">
+  <div id="cashBody" style="flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;">
+  <div style="max-width:700px;margin:0 auto;padding:12px 12px calc(40px + env(safe-area-inset-bottom));">
     <!-- 입력 -->
     <div class="cs-card">
       <div id="cs-form-title" style="font-size:14px;font-weight:800;color:#0d1b2a;margin-bottom:10px;">➕ 인출 등록</div>
@@ -21624,6 +21625,7 @@ document.addEventListener('DOMContentLoaded', function(){
     <!-- 목록 -->
     <div class="cs-card" style="padding:6px 14px;"><div id="cs-list"></div></div>
   </div>
+  </div>
 </div>
 <style>
 #cashModal .cs-card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px;margin-bottom:12px;}
@@ -21647,7 +21649,10 @@ document.addEventListener('DOMContentLoaded', function(){
 
   window.csFmtInput = function(el){ var n=num(el.value); el.value = n ? won(n) : ''; };
   window.openCashLog = function(){
-    $('cashModal').style.display = 'block';
+    $('cashModal').style.display = 'flex';
+    $('cashBody').scrollTop = 0;
+    document.body.style.overflow = 'hidden';
+    try{ var bn=document.getElementById('bottomNav'); if(bn) bn.style.visibility='hidden'; }catch(e){}
     try{ history.pushState({cash:1}, ''); }catch(e){}
     csResetForm(); fillPeriod(); csRender();
   };
@@ -21655,7 +21660,11 @@ document.addEventListener('DOMContentLoaded', function(){
     var m=$('cashModal'); if(!m || m.style.display==='none') return;
     // 뒤로가기 기록이 있으면 history.back → popstate(전역 핸들러)가 창만 닫음
     if(!fromPop){ try{ if(history.state && history.state.cash){ history.back(); return; } }catch(e){} }
-    m.style.display='none';
+    m.style.display='none'; csOnHidden();
+  };
+  window.csOnHidden = function(){
+    document.body.style.overflow = '';
+    try{ var bn=document.getElementById('bottomNav'); if(bn) bn.style.visibility='visible'; }catch(e){}
   };
 
   function fillPeriod(){
@@ -21728,7 +21737,7 @@ document.addEventListener('DOMContentLoaded', function(){
     var r=load().find(function(x){return x.id===id;}); if(!r) return;
     editId=id; $('cs-date').value=r.date||''; $('cs-amt').value=won(num(r.amount)); $('cs-loc').value=r.loc||''; $('cs-memo').value=r.memo||'';
     $('cs-form-title').textContent='✏️ 인출 수정'; $('cs-save-btn').textContent='수정 저장'; $('cs-cancel-btn').style.display='';
-    $('cashModal').scrollTo({top:0,behavior:'smooth'});
+    $('cashBody').scrollTo({top:0,behavior:'smooth'});
   };
   window.csDel = function(id){
     var list=load(), r=list.find(function(x){return x.id===id;}); if(!r) return;
