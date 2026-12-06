@@ -21650,7 +21650,7 @@ document.addEventListener('DOMContentLoaded', function(){
   window.csFmtInput = function(el){ var n=num(el.value); el.value = n ? won(n) : ''; };
   window.openCashLog = function(){
     $('cashModal').style.display = 'flex';
-    $('cashBody').scrollTop = 0;
+    $('cashBody').scrollTop = 0; fitVV();
     document.body.style.overflow = 'hidden';
     try{ var bn=document.getElementById('bottomNav'); if(bn) bn.style.visibility='hidden'; }catch(e){}
     try{ history.pushState({cash:1}, ''); }catch(e){}
@@ -21662,6 +21662,14 @@ document.addEventListener('DOMContentLoaded', function(){
     if(!fromPop){ try{ if(history.state && history.state.cash){ history.back(); return; } }catch(e){} }
     m.style.display='none'; csOnHidden();
   };
+  // 폰에서 키보드가 올라왔다 내려가면 화면(보이는 영역)이 위로 밀려 제목줄이 잘리는 문제 → 보이는 영역에 창을 맞춤
+  function fitVV(){
+    var m=$('cashModal'); if(!m || m.style.display==='none') return;
+    var vv=window.visualViewport;
+    if(vv){ m.style.top = vv.offsetTop + 'px'; m.style.height = vv.height + 'px'; m.style.bottom = 'auto'; }
+  }
+  if(window.visualViewport){ visualViewport.addEventListener('resize', fitVV); visualViewport.addEventListener('scroll', fitVV); }
+  document.addEventListener('focusout', function(){ setTimeout(function(){ var m=$('cashModal'); if(m && m.style.display!=='none'){ try{ window.scrollTo(0, window.scrollY); }catch(e){} fitVV(); } }, 250); });
   window.csOnHidden = function(){
     document.body.style.overflow = '';
     try{ var bn=document.getElementById('bottomNav'); if(bn) bn.style.visibility='visible'; }catch(e){}
