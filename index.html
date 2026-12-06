@@ -746,6 +746,35 @@ th{white-space:nowrap;}
   console.log('🔥 Firebase 연결 완료 (Auth 포함)');
 </script>
 
+<!-- 🌙 다크 / ☀️ 라이트 모드 -->
+<style id="themeCss">
+html.theme-dark{ filter: invert(0.9) hue-rotate(180deg); background:#fff; }
+/* 사진·지도·영상은 원래 색 그대로 (두 번 뒤집기) */
+html.theme-dark img, html.theme-dark video, html.theme-dark iframe, html.theme-dark picture,
+html.theme-dark [style*="background-image"]{ filter: invert(1) hue-rotate(180deg); }
+/* 원래 남색인 머리 막대·진한 버튼은 그대로 남색 유지 */
+html.theme-dark .app-back-bar, html.theme-dark [style*="background:#0d1b2a"], html.theme-dark [style*="background: #0d1b2a"]{ filter: invert(0.9) hue-rotate(180deg); }
+html.theme-dark .app-back-bar [style*="background:#0d1b2a"], html.theme-dark [style*="background:#0d1b2a"] [style*="background:#0d1b2a"],
+html.theme-dark .app-back-bar img, html.theme-dark [style*="background:#0d1b2a"] img{ filter:none; }
+html.theme-dark .leaflet-tile-pane img, html.theme-dark .leaflet-marker-pane img{ filter: invert(1) hue-rotate(180deg); }
+</style>
+<script>
+(function(){
+  function sysDark(){ try{ return window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches; }catch(e){ return false; } }
+  window.ssencThemeGet = function(){ try{ return localStorage.getItem('ssenc_theme') || 'light'; }catch(e){ return 'light'; } };
+  window.ssencThemeApply = function(){
+    var t = ssencThemeGet(), dark = (t === 'dark') || (t === 'auto' && sysDark());
+    document.documentElement.classList.toggle('theme-dark', dark);
+    var m = document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content', dark ? '#1a1a1a' : '#0d1b2a');
+    var lb = document.getElementById('amThemeLabel'); if(lb) lb.textContent = t === 'dark' ? '🌙 다크' : (t === 'auto' ? '📱 폰 설정 따라감' : '☀️ 라이트');
+    document.querySelectorAll('[data-theme-opt]').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-theme-opt') === t); });
+  };
+  window.ssencThemeSet = function(t){ try{ localStorage.setItem('ssenc_theme', t); }catch(e){} ssencThemeApply(); };
+  ssencThemeApply();
+  try{ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(){ if(ssencThemeGet()==='auto') ssencThemeApply(); }); }catch(e){}
+  document.addEventListener('DOMContentLoaded', ssencThemeApply);
+})();
+</script>
 </head>
 <body>
 
@@ -21590,6 +21619,12 @@ document.addEventListener('DOMContentLoaded', function(){
       <button class="am-tile" onclick="amRun('openROIAnalysis')"><span>📊</span>ROI 분석</button>
       <button class="am-tile" onclick="amRun('openTrash')"><span>🗑️</span>휴지통</button>
     </div>
+    <div class="am-sec">화면 모드 <span id="amThemeLabel" style="font-weight:600;color:#94a3b8;"></span></div>
+    <div class="am-grid" style="grid-template-columns:repeat(3,1fr);">
+      <button class="am-tile" data-theme-opt="light" onclick="ssencThemeSet('light')"><span>☀️</span>라이트</button>
+      <button class="am-tile" data-theme-opt="dark" onclick="ssencThemeSet('dark')"><span>🌙</span>다크</button>
+      <button class="am-tile" data-theme-opt="auto" onclick="ssencThemeSet('auto')"><span>📱</span>폰 설정대로</button>
+    </div>
     <details class="am-more" open>
       <summary>⚙️ 설정 · 백업 <span style="font-weight:500;color:#94a3b8;">(가끔 쓰는 기능)</span></summary>
       <div class="am-list">
@@ -21646,6 +21681,7 @@ function openAllMenu(){
     var m = (b.getAttribute('onclick')||'').match(/amGo\('([^']+)'\)/);
     b.classList.toggle('on', !!(m && m[1] === cur));
   });
+  try{ ssencThemeApply(); }catch(e){}
   try{ var si=document.getElementById('amSearch'); if(si && si.value){ si.value=''; amFilter(''); } }catch(e){}
   ov.style.display = 'block';
   requestAnimationFrame(function(){ ov.style.opacity = '1'; pn.style.transform = 'translateY(0)'; });
