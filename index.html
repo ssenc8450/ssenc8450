@@ -748,12 +748,13 @@ th{white-space:nowrap;}
 
 <!-- 🌙 다크 / ☀️ 라이트 모드 -->
 <style id="themeCss">
-html.theme-dark{ filter: invert(0.9) hue-rotate(180deg); background:#fff; }
+/* 눈 편한 다크: 완전 검정·완전 흰색을 피하고 색을 살짝 죽임 */
+html.theme-dark{ filter: invert(0.86) hue-rotate(180deg) contrast(0.88) saturate(0.75) brightness(1.02); background:#fff; }
 /* 사진·지도·영상은 원래 색 그대로 (두 번 뒤집기) */
 html.theme-dark img, html.theme-dark video, html.theme-dark iframe, html.theme-dark picture,
 html.theme-dark [style*="background-image"]{ filter: invert(1) hue-rotate(180deg); }
 /* 원래 남색인 머리 막대·진한 버튼은 그대로 남색 유지 */
-html.theme-dark .app-back-bar, html.theme-dark [style*="background:#0d1b2a"], html.theme-dark [style*="background: #0d1b2a"]{ filter: invert(0.9) hue-rotate(180deg); }
+html.theme-dark .app-back-bar, html.theme-dark .gs-tab.active, html.theme-dark [style*="background: rgb(13, 27, 42)"], html.theme-dark [style*="background:#0d1b2a"], html.theme-dark [style*="background: #0d1b2a"]{ filter: invert(0.9) hue-rotate(180deg); }
 html.theme-dark .app-back-bar [style*="background:#0d1b2a"], html.theme-dark [style*="background:#0d1b2a"] [style*="background:#0d1b2a"],
 html.theme-dark .app-back-bar img, html.theme-dark [style*="background:#0d1b2a"] img{ filter:none; }
 html.theme-dark .leaflet-tile-pane img, html.theme-dark .leaflet-marker-pane img{ filter: invert(1) hue-rotate(180deg); }
