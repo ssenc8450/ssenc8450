@@ -1591,6 +1591,9 @@ var pendingApp = null;
 
 // ── 전역 뒤로가기 핸들러 ──
 window.addEventListener('popstate', function(e){
+  // 🏧 현금인출 창이 열려 있으면 그 창만 닫기
+  const _cm = document.getElementById('cashModal');
+  if(_cm && _cm.style.display !== 'none'){ _cm.style.display = 'none'; return; }
   // 현장관리 앱 내부에서는 자체 popstate가 처리
   const siteDetail = document.getElementById('detailSection');
   if(siteDetail && siteDetail.style.display !== 'none' &&
@@ -5169,6 +5172,7 @@ function showStorageUsage(){
       : key === 'ssenc_giseong' ? '📊 기성청구'
       : key === 'ssenc_quotes' ? '📄 견적서'
       : key === 'ssenc_margins' ? '💹 마진'
+      : key === 'ssenc_cash' ? '🏧 현금인출'
       : key === 'ssenc_maeip' ? '💰 매입'
       : key === 'ssenc_payments' ? '✅ 입금'
       : key === 'ssenc_clients' ? '📋 거래처'
@@ -16052,7 +16056,8 @@ const SSENC_BACKUP_KEYS = [
   'ssenc_maeip',
   'ssenc_giseong_archived_sites',
   'ssenc_site_costs',
-  'ssenc_margins'
+  'ssenc_margins',
+  'ssenc_cash'
 ];
 
 /* ═══════════════════════════════════════════════════════════
@@ -16080,7 +16085,8 @@ const CLOUD_KEYS = [
   'ssenc_noti_settings',
   'ssenc_hado_ssenc',
   'ssenc_hado_salt',
-  'ssenc_margins'
+  'ssenc_margins',
+  'ssenc_cash'
 ];
 const AUTO_SYNC_KEY = 'ssenc_auto_sync';
 const LAST_SYNC_KEY = 'ssenc_last_sync';
@@ -21572,6 +21578,197 @@ document.addEventListener('DOMContentLoaded', function(){
 })();
 
 </script>
+<!-- 🏧 현금인출 기록 -->
+<div id="cashModal" style="display:none;position:fixed;inset:0;z-index:999990;background:#f1f5f9;overflow-y:auto;overflow-x:hidden;font-family:'Noto Sans KR',sans-serif;">
+  <div style="position:sticky;top:0;z-index:2;background:#0d1b2a;color:#fff;padding:max(10px, env(safe-area-inset-top)) 12px 10px;display:flex;align-items:center;gap:10px;">
+    <button onclick="closeCashLog()" style="flex:0 0 auto !important;width:auto !important;padding:6px 12px;border:none;border-radius:8px;background:rgba(255,255,255,0.12);color:#fff;font-size:15px;cursor:pointer;">←</button>
+    <div style="font-size:16px;font-weight:800;flex:1;">🏧 현금인출</div>
+  </div>
+  <div style="max-width:700px;margin:0 auto;padding:12px 12px calc(150px + env(safe-area-inset-bottom));">
+    <!-- 입력 -->
+    <div class="cs-card">
+      <div id="cs-form-title" style="font-size:14px;font-weight:800;color:#0d1b2a;margin-bottom:10px;">➕ 인출 등록</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div><label class="cs-lb">날짜</label><input id="cs-date" type="date" class="cs-in"/></div>
+        <div><label class="cs-lb">금액 (원)</label><input id="cs-amt" inputmode="numeric" placeholder="0" class="cs-in" oninput="csFmtInput(this)"/></div>
+      </div>
+      <div style="margin-top:8px;"><label class="cs-lb">위치 (ATM·은행·지점)</label><input id="cs-loc" list="cs-loc-list" placeholder="예) 미사역 국민은행 ATM" class="cs-in"/><datalist id="cs-loc-list"></datalist></div>
+      <div style="margin-top:8px;"><label class="cs-lb">메모 (선택)</label><input id="cs-memo" placeholder="예) 현장 인부 일당" class="cs-in"/></div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button id="cs-save-btn" onclick="csSave()" class="cs-btn" style="background:#0d1b2a;color:#fff;">저장</button>
+        <button id="cs-cancel-btn" onclick="csResetForm()" class="cs-btn" style="display:none;background:#e2e8f0;color:#334155;">취소</button>
+      </div>
+    </div>
+    <!-- 기간 + 합계 -->
+    <div class="cs-card">
+      <div style="display:flex;gap:8px;align-items:center;">
+        <select id="cs-period" onchange="csRender()" class="cs-in" style="flex:1;"></select>
+        <input id="cs-q" placeholder="🔍 위치·메모 검색" oninput="csRender()" class="cs-in" style="flex:1;"/>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
+        <div style="background:#eff6ff;border-radius:10px;padding:12px;text-align:center;">
+          <div style="font-size:11px;color:#64748b;font-weight:700;">합계</div>
+          <div id="cs-sum" style="font-size:19px;font-weight:900;color:#1d4ed8;margin-top:2px;">₩0</div>
+        </div>
+        <div style="background:#f8fafc;border-radius:10px;padding:12px;text-align:center;">
+          <div style="font-size:11px;color:#64748b;font-weight:700;">건수</div>
+          <div id="cs-cnt" style="font-size:19px;font-weight:900;color:#0f172a;margin-top:2px;">0건</div>
+        </div>
+      </div>
+      <div id="cs-bymonth" style="margin-top:8px;"></div>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <button onclick="csExportExcel()" class="cs-btn" style="background:#16a34a;color:#fff;">📊 엑셀</button>
+        <button onclick="csExportPdf()" class="cs-btn" style="background:#dc2626;color:#fff;">📄 PDF</button>
+      </div>
+    </div>
+    <!-- 목록 -->
+    <div class="cs-card" style="padding:6px 14px;"><div id="cs-list"></div></div>
+  </div>
+</div>
+<style>
+#cashModal .cs-card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px;margin-bottom:12px;}
+#cashModal .cs-lb{display:block;font-size:11px;font-weight:700;color:#64748b;margin-bottom:4px;}
+#cashModal .cs-in{width:100%;box-sizing:border-box;padding:10px 11px;border:1.5px solid #e2e8f0;border-radius:9px;font-size:14px;font-family:'Noto Sans KR',sans-serif;background:#fff;color:#0f172a;outline:none;min-width:0;}
+#cashModal .cs-btn{flex:1 1 0 !important;width:auto !important;min-width:0 !important;margin:0 !important;padding:11px;border:none;border-radius:10px;font-size:14px;font-weight:800;cursor:pointer;font-family:'Noto Sans KR',sans-serif;}
+#cashModal .cs-row{display:flex;align-items:center;gap:8px;padding:11px 0;border-bottom:1px solid #f1f5f9;}
+#cashModal .cs-row:last-child{border-bottom:none;}
+#cashModal .cs-mini{flex:0 0 auto !important;width:auto !important;min-width:0 !important;margin:0 !important;padding:5px 8px;border:1px solid #e2e8f0;border-radius:7px;background:#fff;font-size:11px;cursor:pointer;}
+</style>
+<script>
+(function(){
+  var KEY = 'ssenc_cash', editId = null;
+  function load(){ try{ return JSON.parse(localStorage.getItem(KEY)||'[]'); }catch(e){ return []; } }
+  function save(d){ localStorage.setItem(KEY, JSON.stringify(d)); }
+  function num(v){ return Number(String(v||'').replace(/[^0-9.-]/g,''))||0; }
+  function won(n){ return Math.round(n).toLocaleString('ko-KR'); }
+  function esc(t){ return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+  function today(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  function $(id){ return document.getElementById(id); }
+
+  window.csFmtInput = function(el){ var n=num(el.value); el.value = n ? won(n) : ''; };
+  window.openCashLog = function(){
+    $('cashModal').style.display = 'block';
+    try{ history.pushState({cash:1}, ''); }catch(e){}
+    csResetForm(); fillPeriod(); csRender();
+  };
+  window.closeCashLog = function(fromPop){
+    var m=$('cashModal'); if(!m || m.style.display==='none') return;
+    // 뒤로가기 기록이 있으면 history.back → popstate(전역 핸들러)가 창만 닫음
+    if(!fromPop){ try{ if(history.state && history.state.cash){ history.back(); return; } }catch(e){} }
+    m.style.display='none';
+  };
+
+  function fillPeriod(){
+    var sel=$('cs-period'), cur=sel.value, list=load(), now=new Date();
+    var months={}; months[today().slice(0,7)]=1;
+    list.forEach(function(r){ if(r.date) months[r.date.slice(0,7)]=1; });
+    var ms=Object.keys(months).sort().reverse();
+    var years={}; ms.forEach(function(m){ years[m.slice(0,4)]=1; });
+    var h='<option value="all">전체 기간</option>';
+    Object.keys(years).sort().reverse().forEach(function(y){ h+='<option value="'+y+'">'+y+'년 전체</option>'; });
+    ms.forEach(function(m){ h+='<option value="'+m+'">'+m.slice(0,4)+'년 '+(+m.slice(5))+'월</option>'; });
+    sel.innerHTML=h;
+    sel.value = cur && sel.querySelector('option[value="'+cur+'"]') ? cur : today().slice(0,7);
+    // 위치 자동완성
+    var locs={}; list.forEach(function(r){ if(r.loc) locs[r.loc]=1; });
+    $('cs-loc-list').innerHTML = Object.keys(locs).map(function(l){ return '<option value="'+esc(l)+'">'; }).join('');
+  }
+  function filtered(){
+    var p=$('cs-period').value||'all', q=($('cs-q').value||'').trim().toLowerCase();
+    return load().filter(function(r){
+      if(p!=='all' && (r.date||'').indexOf(p)!==0) return false;
+      if(q && ((r.loc||'')+' '+(r.memo||'')).toLowerCase().indexOf(q)===-1) return false;
+      return true;
+    }).sort(function(a,b){ return (b.date||'').localeCompare(a.date||'') || b.id-a.id; });
+  }
+  function periodLabel(){ var s=$('cs-period'); return s.options[s.selectedIndex] ? s.options[s.selectedIndex].text : '전체'; }
+
+  window.csRender = function(){
+    var rows=filtered(), sum=rows.reduce(function(s,r){return s+num(r.amount);},0);
+    $('cs-sum').textContent='₩'+won(sum); $('cs-cnt').textContent=rows.length+'건';
+    // 연도/전체 선택 시 월별 합계
+    var p=$('cs-period').value, bm=$('cs-bymonth');
+    if(p==='all' || p.length===4){
+      var g={}; rows.forEach(function(r){ var k=(r.date||'').slice(0,7)||'-'; g[k]=(g[k]||0)+num(r.amount); });
+      var ks=Object.keys(g).sort().reverse();
+      bm.innerHTML = ks.length ? '<div style="font-size:11px;font-weight:800;color:#64748b;margin:4px 2px;">월별 합계</div>' + ks.map(function(k){
+        return '<div style="display:flex;justify-content:space-between;font-size:12.5px;padding:5px 2px;border-bottom:1px dashed #eef2f7;"><span>'+k.replace('-','년 ')+'월</span><b>₩'+won(g[k])+'</b></div>'; }).join('') : '';
+    } else bm.innerHTML='';
+    $('cs-list').innerHTML = rows.length ? rows.map(function(r){
+      return '<div class="cs-row">'
+        +'<div style="flex:1;min-width:0;">'
+        +  '<div style="font-size:13.5px;font-weight:800;color:#0f172a;">₩'+won(num(r.amount))+'</div>'
+        +  '<div style="font-size:11.5px;color:#64748b;margin-top:2px;word-break:keep-all;">'+esc(r.date)+(r.loc?' · 📍 '+esc(r.loc):'')+'</div>'
+        +  (r.memo?'<div style="font-size:11.5px;color:#94a3b8;margin-top:1px;">'+esc(r.memo)+'</div>':'')
+        +'</div>'
+        +'<button class="cs-mini" onclick="csEdit('+r.id+')">✏️</button>'
+        +'<button class="cs-mini" style="color:#dc2626;" onclick="csDel('+r.id+')">🗑</button>'
+        +'</div>';
+    }).join('') : '<div style="text-align:center;color:#94a3b8;font-size:13px;padding:22px 0;">이 기간에 인출 기록이 없어요</div>';
+  };
+  window.csResetForm = function(){
+    editId=null; $('cs-date').value=today(); $('cs-amt').value=''; $('cs-loc').value=''; $('cs-memo').value='';
+    $('cs-form-title').textContent='➕ 인출 등록'; $('cs-save-btn').textContent='저장'; $('cs-cancel-btn').style.display='none';
+  };
+  window.csSave = function(){
+    var date=$('cs-date').value, amt=num($('cs-amt').value), loc=$('cs-loc').value.trim(), memo=$('cs-memo').value.trim();
+    if(!date){ alert('날짜를 선택해 주세요.'); return; }
+    if(!(amt>0)){ alert('금액을 입력해 주세요.'); return; }
+    var list=load();
+    if(editId){ var i=list.findIndex(function(r){return r.id===editId;}); if(i>-1) list[i]=Object.assign({},list[i],{date:date,amount:amt,loc:loc,memo:memo}); }
+    else list.push({id:Date.now(), date:date, amount:amt, loc:loc, memo:memo});
+    save(list);
+    try{ if(typeof logAction==='function') logAction(editId?'수정':'등록','현금인출',date+' ₩'+won(amt)); }catch(e){}
+    var wasEdit=!!editId; csResetForm(); fillPeriod();
+    if(!wasEdit) $('cs-period').value = date.slice(0,7);
+    csRender();
+    try{ if(typeof showQToast==='function') showQToast(wasEdit?'수정했어요.':'저장했어요.'); }catch(e){}
+  };
+  window.csEdit = function(id){
+    var r=load().find(function(x){return x.id===id;}); if(!r) return;
+    editId=id; $('cs-date').value=r.date||''; $('cs-amt').value=won(num(r.amount)); $('cs-loc').value=r.loc||''; $('cs-memo').value=r.memo||'';
+    $('cs-form-title').textContent='✏️ 인출 수정'; $('cs-save-btn').textContent='수정 저장'; $('cs-cancel-btn').style.display='';
+    $('cashModal').scrollTo({top:0,behavior:'smooth'});
+  };
+  window.csDel = function(id){
+    var list=load(), r=list.find(function(x){return x.id===id;}); if(!r) return;
+    if(!confirm(r.date+' ₩'+won(num(r.amount))+(r.loc?' ('+r.loc+')':'')+'\n이 기록을 삭제할까요?')) return;
+    save(list.filter(function(x){return x.id!==id;})); if(editId===id) csResetForm(); fillPeriod(); csRender();
+  };
+  window.csExportExcel = function(){
+    var rows=filtered().slice().reverse();
+    if(!rows.length){ alert('내보낼 기록이 없어요.'); return; }
+    if(typeof XLSX==='undefined'){ alert('엑셀 모듈을 불러오지 못했어요. 인터넷 연결 후 다시 시도해 주세요.'); return; }
+    var aoa=[['현금인출 내역 ('+periodLabel()+')'],[],['No','날짜','금액(원)','위치','메모']];
+    rows.forEach(function(r,i){ aoa.push([i+1, r.date, num(r.amount), r.loc||'', r.memo||'']); });
+    var sum=rows.reduce(function(s,r){return s+num(r.amount);},0);
+    aoa.push([]); aoa.push(['','합계',sum,rows.length+'건','']);
+    var ws=XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols']=[{wch:5},{wch:12},{wch:14},{wch:28},{wch:28}];
+    for(var i=3;i<aoa.length;i++){ var c=ws['C'+(i+1)]; if(c && typeof c.v==='number') c.z='#,##0'; }
+    var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '현금인출');
+    XLSX.writeFile(wb, '현금인출_'+periodLabel().replace(/\s/g,'')+'.xlsx');
+  };
+  window.csExportPdf = function(){
+    var rows=filtered().slice().reverse();
+    if(!rows.length){ alert('내보낼 기록이 없어요.'); return; }
+    var sum=rows.reduce(function(s,r){return s+num(r.amount);},0);
+    var co=''; try{ co=(document.getElementById('menuCompanyName')||{}).textContent||''; }catch(e){}
+    var td='padding:7px 8px;border:1px solid #cbd5e1;font-size:12px;';
+    var body=rows.map(function(r,i){ return '<tr><td style="'+td+'text-align:center;">'+(i+1)+'</td><td style="'+td+'text-align:center;">'+esc(r.date)+'</td><td style="'+td+'text-align:right;">'+won(num(r.amount))+'</td><td style="'+td+'">'+esc(r.loc||'')+'</td><td style="'+td+'">'+esc(r.memo||'')+'</td></tr>'; }).join('');
+    var doc='<!DOCTYPE html><html><head><meta charset="UTF-8"><style>*{box-sizing:border-box;}body{margin:0;font-family:"Noto Sans KR",sans-serif;color:#0f172a;}</style></head><body>'
+      +'<div style="width:794px;padding:40px 44px;background:#fff;">'
+      +'<div style="font-size:22px;font-weight:900;text-align:center;letter-spacing:2px;">현금인출 내역</div>'
+      +'<div style="display:flex;justify-content:space-between;font-size:12px;color:#475569;margin:14px 0 8px;"><span>'+esc(co.trim())+'</span><span>기간: '+esc(periodLabel())+' · 출력일 '+today()+'</span></div>'
+      +'<table style="width:100%;border-collapse:collapse;"><thead><tr style="background:#0d1b2a;color:#fff;">'
+      +'<th style="'+td+'width:44px;">No</th><th style="'+td+'width:100px;">날짜</th><th style="'+td+'width:120px;">금액(원)</th><th style="'+td+'">위치</th><th style="'+td+'">메모</th></tr></thead><tbody>'+body+'</tbody>'
+      +'<tfoot><tr style="background:#eff6ff;font-weight:800;"><td style="'+td+'text-align:center;" colspan="2">합계 ('+rows.length+'건)</td><td style="'+td+'text-align:right;">'+won(sum)+'</td><td style="'+td+'" colspan="2"></td></tr></tfoot></table>'
+      +'</div></body></html>';
+    if(typeof window.saveDocAsPDF==='function') window.saveDocAsPDF(doc, '현금인출_'+periodLabel().replace(/\s/g,'')+'.pdf');
+    else alert('PDF 기능을 쓸 수 없어요.');
+  };
+})();
+</script>
 <!-- ☰ 전체 메뉴 (하나로 통합: 홈 ☰ · 하단 더보기 · 각 화면 ☰ 모두 이 메뉴를 엶) -->
 <div id="amOverlay" onclick="closeAllMenu()" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:1000002;opacity:0;transition:opacity .2s;"></div>
 <div id="amPanel" style="position:fixed;left:0;right:0;bottom:0;max-height:88vh;background:#f8fafc;z-index:1000003;border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,0.25);transform:translateY(105%);transition:transform .25s ease;display:flex;flex-direction:column;font-family:'Noto Sans KR',sans-serif;max-width:640px;margin:0 auto;">
@@ -21614,6 +21811,7 @@ document.addEventListener('DOMContentLoaded', function(){
       <button class="am-tile" onclick="amRun('openSiteProfit')"><span>🏗️</span>현장별 손익</button>
       <button class="am-tile" onclick="amRun('openAnnualReport')"><span>📈</span>연간 실적</button>
       <button class="am-tile" onclick="amGo('hado')"><span>🧾</span>하도정산</button>
+      <button class="am-tile" onclick="amRun('openCashLog')"><span>🏧</span>현금인출</button>
     </div>
     <div class="am-sec">도구</div>
     <div class="am-grid">
