@@ -22626,8 +22626,8 @@ window.yearEndExport = function(){
     // 로그인 과정 전부 (구글 로그인 버튼·성공·실패·차단)
     wrap('loginDebug', function(m){ m = String(m||''); if(/허용목록/.test(m)) return null; return ['로그인', m]; });
     // 아이디·비번 빠른 로그인
-    wrap('doQuickLogin', function(){ var id = (document.getElementById('ql-id')||{}).value || ''; return ['로그인','아이디 로그인 시도: '+id]; },
-      function(){ actLog('로그인', isLoggedIn ? '아이디 로그인 성공' : '아이디 로그인 실패 (아이디/비번 틀림)'); });
+    wrap('doQuickLogin', function(){ var id = (document.getElementById('ql-id')||{}).value || ''; var er = document.getElementById('ql-err'); if(er) er.textContent = ''; return ['로그인','아이디 로그인 시도: '+id]; },
+      function(){ var er = document.getElementById('ql-err'), bad = er && /올바르지/.test(er.textContent||''); actLog('로그인', (!bad && isLoggedIn) ? '아이디 로그인 성공' : '아이디 로그인 실패 (아이디/비번 틀림)'); });
     // 로그아웃: 기록을 먼저 올린 뒤 로그아웃 (로그아웃 후엔 올릴 수 없음)
     var lo = window.doLogout;
     if(typeof lo === 'function' && !lo.__act){
