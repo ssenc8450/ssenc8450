@@ -22149,6 +22149,333 @@ function __xsToast(m){ try{ if(typeof showQToast==='function') showQToast(m); }c
   };
 })();
 </script>
+<!-- ⚖️ 견적 비교 / ↩️ 되돌리기 / 📦 연말 엑셀 -->
+<script>
+function __n(v){ return Number(String(v==null?'':v).replace(/[^0-9.-]/g,''))||0; }
+function __w(n){ return Math.round(n).toLocaleString('ko-KR'); }
+
+/* ⚖️ 견적서 버전 비교 */
+(function(){
+  function quotes(){ try{ return JSON.parse(localStorage.getItem('ssenc_quotes')||'[]'); }catch(e){ return []; } }
+  function qid(q){ return String(q._editId || q.id); }
+  function parts(){ try{ return PARTS.map(function(p){ return { key:p.key, label:p.label }; }); }catch(e){ return [{key:'material',label:'계측기 재료비'},{key:'labor',label:'설치 노무비'},{key:'drilling',label:'천공'},{key:'service',label:'계측 용역비'}]; } }
+  function partLabel(q, pk){ var p = parts().find(function(x){ return x.key===pk; }); var l = p && p.label; if(!l){ l = (q.partCustomLabel && q.partCustomLabel[pk]) || '기타'; } return l; }
+  function items(q){
+    var out = [];
+    if(q.partItems){ Object.keys(q.partItems).forEach(function(pk){ if(q.partHidden && q.partHidden[pk]) return; (q.partItems[pk]||[]).forEach(function(it){ if(!(it.name||'').trim()) return; out.push({ part:pk, partLabel:partLabel(q,pk), name:(it.name||'').trim(), unit:it.unit||'', qty:__n(it.qty), price:__n(it.price) }); }); }); }
+    else (q.items||[]).forEach(function(it){ out.push({ part:'etc', partLabel:'항목', name:(it.name||'').trim(), unit:it.unit||'', qty:__n(it.qty), price:__n(it.price) }); });
+    return out;
+  }
+  function total(q){ return items(q).reduce(function(s,i){ return s + i.qty*i.price; }, 0); }
+  function verLabel(q){ return (q.quoteDate || (q.savedAt||'').split(' ').slice(0,3).join(' ') || '') ; }
+
+  window.qcOpen = function(){
+    var qs = quotes();
+    if(qs.length < 2){ alert('비교하려면 저장된 견적서가 2개 이상 있어야 해요.'); return; }
+    var groups = {};
+    qs.forEach(function(q){ var k = (q.projectName||'').replace(/_복사\d*$/,'').trim() || (q.siteLocation||'').trim() || '(견적명 없음)'; (groups[k]=groups[k]||[]).push(q); });
+    var keys = Object.keys(groups).sort(function(a,b){ return groups[b].length - groups[a].length || a.localeCompare(b); });
+    var ov = document.createElement('div'); ov.className = 'xs-ov';
+    ov.innerHTML = '<div class="xs-sheet"><div class="xs-t">⚖️ 견적서 비교</div>'
+      + '<div style="font-size:12px;color:#64748b;margin-bottom:8px;">비교할 견적서를 2~4개 골라 주세요.</div>'
+      + '<input id="qc-q" class="xs-in" placeholder="🔍 견적명·거래처 검색"/>'
+      + '<div id="qc-list" style="margin-top:8px;"></div>'
+      + '<div style="height:8px"></div>'
+      + '<button class="xs-btn" data-a="go" style="background:#0d1b2a;color:#fff;">비교하기 (<span id="qc-n">0</span>개)</button>'
+      + '<button class="xs-btn" data-a="close" style="background:#e2e8f0;color:#334155;">닫기</button></div>';
+    document.body.appendChild(ov);
+    var picked = [];
+    function draw(){
+      var q = (ov.querySelector('#qc-q').value||'').trim().toLowerCase();
+      ov.querySelector('#qc-list').innerHTML = keys.filter(function(k){ return !q || (k+' '+groups[k].map(function(x){return x.clientName||'';}).join(' ')).toLowerCase().indexOf(q)!==-1; }).map(function(k){
+        return '<div style="font-size:12.5px;font-weight:800;color:#0f172a;margin:10px 2px 4px;">'+__xsEsc(k)+' <span style="color:#94a3b8;font-weight:600;">'+groups[k].length+'개</span></div>'
+          + groups[k].map(function(x){ var id=qid(x), on=picked.indexOf(id)!==-1;
+            return '<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;margin-bottom:4px;border:1.5px solid '+(on?'#2563eb':'#e2e8f0')+';border-radius:10px;background:'+(on?'#eff6ff':'#fff')+';cursor:pointer;">'
+              + '<input type="checkbox" data-id="'+__xsEsc(id)+'" '+(on?'checked':'')+' style="width:18px;height:18px;flex:0 0 auto;"/>'
+              + '<div style="flex:1;min-width:0;"><div style="font-size:12.5px;font-weight:700;color:#1e293b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+__xsEsc(x.projectName||'(무제)')+'</div>'
+              + '<div style="font-size:11px;color:#64748b;">'+__xsEsc(x.clientName||'')+' · '+__xsEsc(verLabel(x))+'</div></div>'
+              + '<div style="font-size:12.5px;font-weight:800;color:#1d4ed8;white-space:nowrap;">₩'+__w(total(x))+'</div></label>'; }).join('');
+      }).join('') || '<div style="text-align:center;color:#94a3b8;font-size:12px;padding:16px;">없어요</div>';
+      ov.querySelector('#qc-n').textContent = picked.length;
+    }
+    draw();
+    ov.querySelector('#qc-q').addEventListener('input', draw);
+    ov.addEventListener('change', function(e){
+      var id = e.target.getAttribute && e.target.getAttribute('data-id'); if(!id) return;
+      if(e.target.checked){ if(picked.length >= 4){ e.target.checked = false; alert('최대 4개까지 비교할 수 있어요.'); return; } picked.push(id); }
+      else picked = picked.filter(function(x){ return x!==id; });
+      draw();
+    });
+    ov.addEventListener('click', function(e){
+      if(e.target === ov){ ov.remove(); return; }
+      var a = e.target.closest && e.target.closest('[data-a]'); if(!a) return;
+      if(a.getAttribute('data-a')==='close'){ ov.remove(); return; }
+      if(picked.length < 2){ alert('2개 이상 골라 주세요.'); return; }
+      var all = quotes(); var sel = picked.map(function(id){ return all.find(function(x){ return qid(x)===id; }); }).filter(Boolean);
+      ov.remove(); qcShow(sel);
+    });
+  };
+
+  function qcShow(sel){
+    // 항목 합치기: 파트+이름 기준
+    var rows = [], idx = {};
+    sel.forEach(function(q, qi){ items(q).forEach(function(it){
+      var k = it.part+'|'+it.name;
+      if(idx[k]==null){ idx[k] = rows.length; rows.push({ part:it.part, partLabel:it.partLabel, name:it.name, unit:it.unit, v:[] }); }
+      var r = rows[idx[k]]; var prev = r.v[qi];
+      r.v[qi] = prev ? { qty:prev.qty+it.qty, price:it.price, amt:prev.amt+it.qty*it.price } : { qty:it.qty, price:it.price, amt:it.qty*it.price };
+    }); });
+    var order = parts().map(function(p){ return p.key; });
+    rows.sort(function(a,b){ var ia=order.indexOf(a.part), ib=order.indexOf(b.part); if(ia<0) ia=99; if(ib<0) ib=99; return ia-ib; });
+    var totals = sel.map(total);
+    var td = 'padding:6px 7px;border:1px solid #cbd5e1;font-size:11.5px;';
+    var head = '<tr style="background:#0d1b2a;color:#fff;"><th style="'+td+'text-align:left;">항목</th>' + sel.map(function(q,i){
+      return '<th style="'+td+'min-width:120px;">'+(i+1)+'안<br><span style="font-weight:500;font-size:10.5px;">'+__xsEsc(q.projectName||'')+'<br>'+__xsEsc(verLabel(q))+'</span></th>'; }).join('') + '</tr>';
+    var body = '', lastPart = null;
+    rows.forEach(function(r){
+      if(r.part !== lastPart){ lastPart = r.part; body += '<tr style="background:#f1f5f9;"><td colspan="'+(sel.length+1)+'" style="'+td+'font-weight:800;color:#334155;">'+__xsEsc(r.partLabel)+'</td></tr>'; }
+      var amts = r.v.map(function(x){ return x ? Math.round(x.amt) : null; });
+      var diff = sel.some(function(_,i){ var a=r.v[i], b=r.v[0]; return !a || !b || a.qty!==b.qty || a.price!==b.price; });
+      body += '<tr'+(diff?' style="background:#fffbeb;"':'')+'><td style="'+td+'">'+__xsEsc(r.name)+(r.unit?' <span style="color:#94a3b8;">('+__xsEsc(r.unit)+')</span>':'')+'</td>'
+        + sel.map(function(_,i){ var x = r.v[i]; if(!x) return '<td style="'+td+'text-align:center;color:#cbd5e1;">없음</td>';
+            var b = r.v[0], chg = i>0 && b && (x.price!==b.price || x.qty!==b.qty);
+            return '<td style="'+td+'text-align:right;'+(chg?'color:#b45309;font-weight:700;':'')+'">'+__w(x.amt)+'<br><span style="font-size:10px;color:#94a3b8;">'+__w(x.qty)+' × '+__w(x.price)+'</span></td>'; }).join('') + '</tr>';
+    });
+    var foot = '<tr style="background:#eff6ff;font-weight:900;"><td style="'+td+'">합계 (공급가)</td>' + totals.map(function(t){ return '<td style="'+td+'text-align:right;color:#1d4ed8;">'+__w(t)+'</td>'; }).join('') + '</tr>'
+      + '<tr style="font-weight:700;"><td style="'+td+'">1안 대비</td>' + totals.map(function(t,i){ if(i===0) return '<td style="'+td+'text-align:center;color:#94a3b8;">기준</td>'; var d=t-totals[0]; var pc = totals[0] ? (d/totals[0]*100).toFixed(1) : '0'; return '<td style="'+td+'text-align:right;color:'+(d<0?'#dc2626':'#16a34a')+';">'+(d>0?'+':'')+__w(d)+'<br><span style="font-size:10px;">('+(d>0?'+':'')+pc+'%)</span></td>'; }).join('') + '</tr>';
+    var table = '<table style="width:100%;border-collapse:collapse;background:#fff;">'+head+body+foot+'</table>';
+    var doc = '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>*{box-sizing:border-box;}body{margin:0;font-family:"Noto Sans KR",sans-serif;color:#0f172a;}</style></head><body><div style="padding:24px;">'
+      + '<div style="font-size:20px;font-weight:900;text-align:center;margin-bottom:6px;">견적서 비교표</div>'
+      + '<div style="font-size:11px;color:#64748b;text-align:center;margin-bottom:12px;">노란 줄 = 견적마다 수량·단가가 다른 항목 · 출력일 '+__xsToday(0)+'</div>'+table+'</div></body></html>';
+    var ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:1000004;background:#f1f5f9;display:flex;flex-direction:column;font-family:\'Noto Sans KR\',sans-serif;';
+    ov.innerHTML = '<div class="sp-head pv-bar" style="flex:0 0 auto;background:#0d1b2a;color:#fff;padding:max(12px, env(safe-area-inset-top)) 12px 12px;display:flex;align-items:center;gap:8px;">'
+      + '<button data-a="close" style="padding:6px 12px;border:none;border-radius:8px;background:rgba(255,255,255,0.12);color:#fff;font-size:15px;cursor:pointer;">←</button>'
+      + '<div style="font-size:16px;font-weight:800;flex:1 1 auto;min-width:0;">⚖️ 견적 비교 ('+sel.length+'개)</div>'
+      + '<button data-a="pdf" style="padding:7px 12px;border:none;border-radius:8px;background:#dc2626;color:#fff;font-size:13px;font-weight:800;cursor:pointer;">📄 PDF</button></div>'
+      + '<div style="flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px;">'
+      + '<div style="font-size:11.5px;color:#64748b;margin:0 2px 8px;">노란 줄은 견적마다 수량·단가가 다른 항목이에요. 표는 옆으로 밀어서 볼 수 있어요.</div>'
+      + '<div style="overflow-x:auto;">'+table+'</div></div>';
+    document.body.appendChild(ov);
+    ov.addEventListener('click', function(e){
+      var a = e.target.closest && e.target.closest('[data-a]'); if(!a) return;
+      if(a.getAttribute('data-a')==='close') ov.remove();
+      else if(typeof window.saveDocAsPDF==='function') window.saveDocAsPDF(doc, '견적비교표_'+__xsToday(0)+'.pdf', { landscape: sel.length > 2 });
+    });
+  }
+})();
+
+/* ↩️ 되돌리기: 주요 데이터가 바뀔 때마다 '바뀌기 전' 상태를 폰(IndexedDB)에 보관 */
+(function(){
+  var WATCH = { 'ssenc_giseong':'📊 기성청구', 'ssenc_payments':'✅ 입금', 'ssenc_quotes':'📄 견적서', 'ssenc_maeip':'💼 매입', 'ssenc_maechul':'💵 매출', 'ssenc_cash':'🏧 현금인출', 'ssenc_clients':'📇 거래처', 'ssenc_hado_ssenc':'🧾 하도(신성)', 'ssenc_hado_salt':'🧾 하도(쏠트)' };
+  var GAP = 60*1000, KEEP = 40, lastAt = {};
+  var _db = null;
+  function db(){
+    if(_db) return _db;
+    _db = new Promise(function(res, rej){
+      try{ var r = indexedDB.open('ssenc_history', 1);
+        r.onupgradeneeded = function(){ var st = r.result.createObjectStore('h', { keyPath:'id', autoIncrement:true }); st.createIndex('key','key'); };
+        r.onsuccess = function(){ res(r.result); }; r.onerror = function(){ rej(r.error); };
+      }catch(e){ rej(e); }
+    });
+    return _db;
+  }
+  function addSnap(key, val){
+    db().then(function(d){
+      var tx = d.transaction('h','readwrite'), st = tx.objectStore('h');
+      st.add({ key:key, ts:Date.now(), val:val });
+      var req = st.index('key').getAllKeys(key);
+      req.onsuccess = function(){ var ks = req.result||[]; if(ks.length > KEEP) ks.slice(0, ks.length-KEEP).forEach(function(k){ st.delete(k); }); };
+    }).catch(function(){});
+  }
+  function listSnaps(key){
+    return db().then(function(d){ return new Promise(function(res){ var r = d.transaction('h','readonly').objectStore('h').index('key').getAll(key); r.onsuccess=function(){ res((r.result||[]).sort(function(a,b){ return b.ts-a.ts; })); }; r.onerror=function(){ res([]); }; }); }).catch(function(){ return []; });
+  }
+  // 저장 함수 감싸기: 같은 데이터는 1분에 한 번만 '이전 상태'를 남김
+  try{
+    var prevSet = localStorage.setItem.bind(localStorage);
+    localStorage.setItem = function(k, v){
+      if(WATCH[k] && !window.__undoRestoring){
+        try{
+          var now = Date.now();
+          if(!lastAt[k] || now - lastAt[k] > GAP){
+            var old = localStorage.getItem(k);
+            if(old && old !== v){ addSnap(k, old); lastAt[k] = now; }
+          }
+        }catch(e){}
+      }
+      return prevSet(k, v);
+    };
+  }catch(e){}
+
+  function rid(r, i){ return (r && (r.id!=null ? r.id : (r._editId!=null ? r._editId : null))) ?? ('#'+i); }
+  function parse(v){ try{ var x = JSON.parse(v); return Array.isArray(x) ? x : null; }catch(e){ return null; } }
+  function label(key, r){
+    if(!r) return '';
+    var site = r.site ? ((typeof gsSiteLabel==='function') ? gsSiteLabel(r.site) : r.site) : '';
+    var name = r.projectName || site || r.vendor || r.client || r.clientName || r.name || r.loc || r.item || '';
+    var who = (r.clientName && r.projectName) ? r.clientName+' · ' : '';
+    var amt = r.amount!=null ? ' ₩'+__w(__n(r.amount)) : '';
+    var date = r.date || r.quoteDate || (r.savedAt||'').split(' ').slice(0,3).join(' ');
+    return (date?date+' · ':'') + who + name + amt;
+  }
+  function when(ts){ var d=new Date(ts); return (d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+
+  window.undoOpen = function(){
+    var ov = document.createElement('div'); ov.className = 'xs-ov';
+    ov.innerHTML = '<div class="xs-sheet"><div class="xs-t">↩️ 되돌리기</div>'
+      + '<div style="font-size:12px;color:#64748b;margin-bottom:8px;line-height:1.6;">데이터가 바뀔 때마다 바뀌기 전 상태를 이 폰에 보관해요 (종류별 최근 '+KEEP+'개).<br>시점을 고르면 그때와 지금의 차이가 보이고, 항목별로 되돌릴 수 있어요.</div>'
+      + '<select id="ud-key" class="xs-in">'+Object.keys(WATCH).map(function(k){ return '<option value="'+k+'">'+WATCH[k]+'</option>'; }).join('')+'</select>'
+      + '<div id="ud-body" style="margin-top:10px;"></div>'
+      + '<div style="height:8px"></div><button class="xs-btn" data-a="close" style="background:#e2e8f0;color:#334155;">닫기</button></div>';
+    document.body.appendChild(ov);
+    var key, snaps = [];
+    function showList(){
+      key = ov.querySelector('#ud-key').value;
+      var body = ov.querySelector('#ud-body'); body.innerHTML = '<div style="color:#94a3b8;font-size:12px;">불러오는 중...</div>';
+      listSnaps(key).then(function(list){
+        snaps = list;
+        if(!list.length){ body.innerHTML = '<div style="text-align:center;color:#94a3b8;font-size:12.5px;padding:18px 6px;line-height:1.7;">아직 보관된 기록이 없어요.<br>이 기능을 켠 뒤부터 바뀌는 내용이 쌓여요.</div>'; return; }
+        var cur = parse(localStorage.getItem(key)) || [];
+        body.innerHTML = '<div style="font-size:12px;font-weight:800;color:#64748b;margin:0 2px 6px;">어느 시점으로 볼까요?</div>' + list.map(function(sn, i){
+          var arr = parse(sn.val) || [];
+          return '<button type="button" class="xs-btn" data-snap="'+i+'" style="background:#fff;color:#0f172a;border:1.5px solid #e2e8f0;text-align:left;font-size:13px;padding:11px 12px !important;">🕘 '+when(sn.ts)+' 이전 <span style="float:right;color:#64748b;font-weight:600;font-size:12px;">'+arr.length+'건 (지금 '+cur.length+'건)</span></button>';
+        }).join('');
+      });
+    }
+    function showDiff(i){
+      var sn = snaps[i], body = ov.querySelector('#ud-body');
+      var old = parse(sn.val), cur = parse(localStorage.getItem(key)) || [];
+      if(!old){ body.innerHTML = '읽을 수 없는 기록이에요.'; return; }
+      var om = {}, cm = {};
+      old.forEach(function(r,j){ om[String(rid(r,j))] = r; }); cur.forEach(function(r,j){ cm[String(rid(r,j))] = r; });
+      var gone = Object.keys(om).filter(function(k){ return !cm[k]; });
+      var changed = Object.keys(om).filter(function(k){ return cm[k] && JSON.stringify(om[k]) !== JSON.stringify(cm[k]); });
+      var added = Object.keys(cm).filter(function(k){ return !om[k]; });
+      var h = '<button type="button" class="xs-btn" data-a="back" style="background:#f1f5f9;color:#334155;font-size:13px;padding:9px !important;">‹ 시점 다시 고르기</button>'
+        + '<div style="font-size:12.5px;color:#334155;margin:6px 2px 10px;"><b>'+when(sn.ts)+'</b> 이전과 비교: 지워짐 '+gone.length+' · 바뀜 '+changed.length+' · 새로 생김 '+added.length+'</div>';
+      function row(k, kind){
+        var r = kind==='added' ? cm[k] : om[k];
+        var extra = '';
+        if(kind==='changed' && om[k].amount!=null && cm[k].amount!=null && __n(om[k].amount)!==__n(cm[k].amount)) extra = '<div style="font-size:11px;color:#b45309;">금액 ₩'+__w(__n(om[k].amount))+' → 지금 ₩'+__w(__n(cm[k].amount))+'</div>';
+        var btn = kind==='gone' ? '<button type="button" class="cr-mini" data-res="'+__xsEsc(k)+'" style="background:#16a34a !important;color:#fff !important;border-color:#16a34a !important;">복구</button>'
+                : kind==='changed' ? '<button type="button" class="cr-mini" data-res="'+__xsEsc(k)+'">이전으로</button>' : '';
+        var ic = kind==='gone' ? '🗑' : kind==='changed' ? '✏️' : '➕';
+        return '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #f1f5f9;"><div style="flex:1;min-width:0;"><div style="font-size:12.5px;color:#1e293b;word-break:keep-all;">'+ic+' '+__xsEsc(label(key, r))+'</div>'+extra+'</div>'+btn+'</div>';
+      }
+      if(!gone.length && !changed.length && !added.length) h += '<div style="text-align:center;color:#94a3b8;font-size:12.5px;padding:14px;">지금과 똑같아요.</div>';
+      h += gone.map(function(k){ return row(k,'gone'); }).join('') + changed.map(function(k){ return row(k,'changed'); }).join('') + added.map(function(k){ return row(k,'added'); }).join('');
+      if(gone.length || changed.length || added.length) h += '<div style="height:10px"></div><button type="button" class="xs-btn" data-all="'+i+'" style="background:#fff7ed;color:#c2410c;border:1.5px solid #fed7aa;font-size:13px;">⚠ 전체를 이 시점으로 되돌리기</button>';
+      body.innerHTML = h;
+      body._ctx = { om:om, i:i };
+    }
+    function write(arr, msg){
+      window.__undoRestoring = true;
+      try{ localStorage.setItem(key, JSON.stringify(arr)); } finally { window.__undoRestoring = false; }
+      try{ if(typeof logAction==='function') logAction('되돌리기', WATCH[key], msg); }catch(e){}
+      try{ if(typeof gsRenderAll==='function') gsRenderAll(); }catch(e){}
+      try{ if(typeof renderQuoteList==='function') renderQuoteList(); }catch(e){}
+      try{ if(typeof mpRender==='function') mpRender(); }catch(e){}
+      try{ if(typeof maRender==='function') maRender(); }catch(e){}
+      __xsRefreshHome(); __xsToast('↩️ 되돌렸어요.');
+    }
+    ov.querySelector('#ud-key').addEventListener('change', showList);
+    ov.addEventListener('click', function(e){
+      if(e.target === ov){ ov.remove(); return; }
+      var t = e.target.closest ? e.target : e.target.parentNode;
+      var a = t.closest('[data-a]');
+      if(a && a.getAttribute('data-a')==='close'){ ov.remove(); return; }
+      if(a && a.getAttribute('data-a')==='back'){ showList(); return; }
+      var sb = t.closest('[data-snap]'); if(sb){ showDiff(+sb.getAttribute('data-snap')); return; }
+      var rs = t.closest('[data-res]');
+      if(rs){
+        var k = rs.getAttribute('data-res'), ctx = ov.querySelector('#ud-body')._ctx, r = ctx.om[k];
+        var cur = parse(localStorage.getItem(key)) || [];
+        var j = cur.findIndex(function(x,ix){ return String(rid(x,ix))===k; });
+        if(j>-1) cur[j] = r; else cur.unshift(r);
+        write(cur, label(key, r)); showDiff(ctx.i); return;
+      }
+      var al = t.closest('[data-all]');
+      if(al){
+        var sn = snaps[+al.getAttribute('data-all')];
+        if(!confirm('전체 '+WATCH[key]+' 데이터를 '+when(sn.ts)+' 이전 상태로 되돌릴까요?\n(그 뒤에 새로 넣은 것도 사라져요. 지금 상태도 기록에 남아서 다시 되돌릴 수 있어요.)')) return;
+        try{ addSnap(key, localStorage.getItem(key)); }catch(e){}
+        write(parse(sn.val)||[], '전체 '+when(sn.ts)+' 시점으로');
+        showList(); return;
+      }
+    });
+    showList();
+  };
+})();
+
+/* 📦 연말 정리 엑셀 (1년 치 한 파일, 시트별) */
+window.yearEndExport = function(){
+  if(typeof XLSX === 'undefined'){ alert('엑셀 모듈을 불러오지 못했어요. 인터넷 연결 후 다시 시도해 주세요.'); return; }
+  var thisY = new Date().getFullYear();
+  var y = prompt('몇 년도 자료를 내보낼까요?', String(thisY)); if(y==null) return;
+  y = String(y).trim(); if(!/^\d{4}$/.test(y)){ alert('연도를 4자리로 입력해 주세요. 예) '+thisY); return; }
+  function get(k){ try{ var x = JSON.parse(localStorage.getItem(k)||'[]'); return Array.isArray(x)?x:[]; }catch(e){ return []; } }
+  function inY(d){ return String(d||'').indexOf(y)===0; }
+  function sl(s){ return s ? ((typeof gsSiteLabel==='function') ? gsSiteLabel(s) : s) : ''; }
+  var claims = get('ssenc_giseong').filter(function(c){ return inY(c.date); }).sort(function(a,b){ return (a.date||'').localeCompare(b.date||''); });
+  var allClaims = get('ssenc_giseong');
+  var pays = get('ssenc_payments').filter(function(p){ return inY(p.date); }).sort(function(a,b){ return (a.date||'').localeCompare(b.date||''); });
+  var maeip = get('ssenc_maeip').filter(function(m){ return inY(m.date); }).sort(function(a,b){ return (a.date||'').localeCompare(b.date||''); });
+  var maechul = get('ssenc_maechul').filter(function(m){ return inY(m.date); }).sort(function(a,b){ return (a.date||'').localeCompare(b.date||''); });
+  var cash = get('ssenc_cash').filter(function(m){ return inY(m.date); }).sort(function(a,b){ return (a.date||'').localeCompare(b.date||''); });
+  var siteClient = {}; allClaims.forEach(function(c){ if(c.site && c.client) siteClient[c.site] = c.client; });
+
+  var wb = XLSX.utils.book_new();
+  function sheet(name, aoa, cols, moneyCols){
+    var ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = cols.map(function(w){ return { wch:w }; });
+    for(var r=0; r<aoa.length; r++) (moneyCols||[]).forEach(function(ci){ var addr = XLSX.utils.encode_cell({ r:r, c:ci }); if(ws[addr] && typeof ws[addr].v==='number') ws[addr].z = '#,##0'; });
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  }
+  // 월별 요약
+  var sumC = Array(12).fill(0), sumP = Array(12).fill(0), sumM = Array(12).fill(0), sumS = Array(12).fill(0), sumX = Array(12).fill(0);
+  function mi(d){ return (+String(d).slice(5,7))-1; }
+  claims.forEach(function(c){ sumC[mi(c.date)] += __n(c.amount); });
+  maechul.forEach(function(c){ sumS[mi(c.date)] += __n(c.amount); });
+  pays.forEach(function(p){ sumP[mi(p.date)] += __n(p.amount); });
+  maeip.forEach(function(m){ sumM[mi(m.date)] += __n(m.amount); });
+  cash.forEach(function(m){ sumX[mi(m.date)] += __n(m.amount); });
+  var aoa = [[y+'년 연말 정리 (요약)'],[],['월','기성청구(공급가)','직접 매출','입금','매입','현금인출']];
+  for(var m=0;m<12;m++) aoa.push([(m+1)+'월', sumC[m], sumS[m], sumP[m], sumM[m], sumX[m]]);
+  var tot = function(a){ return a.reduce(function(s,v){ return s+v; },0); };
+  aoa.push(['합계', tot(sumC), tot(sumS), tot(sumP), tot(sumM), tot(sumX)]);
+  aoa.push([]); aoa.push(['※ 금액은 저장된 그대로(기성청구는 공급가 기준)입니다.']);
+  sheet('요약', aoa, [8,16,14,14,14,14], [1,2,3,4,5]);
+  // 기성청구
+  aoa = [['청구일','현장','발주처','구분','공급가','부가세','합계','비고']];
+  claims.forEach(function(c){ var a=__n(c.amount); aoa.push([c.date||'', sl(c.site), c.client||'', c.round||'', a, Math.round(a*0.1), a+Math.round(a*0.1), c.note||'']); });
+  sheet('기성청구', aoa, [11,30,20,10,14,12,14,24], [4,5,6]);
+  // 입금
+  aoa = [['입금일','현장','발주처','입금액','메모']];
+  pays.forEach(function(p){ aoa.push([p.date||'', sl(p.site), p.client || siteClient[p.site] || '', __n(p.amount), p.note||'']); });
+  sheet('입금', aoa, [11,30,20,14,24], [3]);
+  // 미수금 (현재 기준, 전체 기간)
+  var bySite = {};
+  allClaims.forEach(function(c){ var k=c.site||'-'; bySite[k]=bySite[k]||{ c:0, p:0, client:c.client||'' }; bySite[k].c += __n(c.amount)*1.1; });
+  get('ssenc_payments').forEach(function(p){ var k=p.site||'-'; if(bySite[k]) bySite[k].p += __n(p.amount); });
+  aoa = [['현장','발주처','청구(VAT포함)','입금','미수금']];
+  Object.keys(bySite).forEach(function(k){ var v=bySite[k], r=Math.round(v.c-v.p); if(r>0) aoa.push([sl(k), v.client, Math.round(v.c), Math.round(v.p), r]); });
+  sheet('미수금(현재)', aoa, [30,20,16,14,14], [2,3,4]);
+  // 매출(직접), 매입, 현금인출
+  aoa = [['일자','거래처','품목','금액','비고']];
+  maechul.forEach(function(x){ aoa.push([x.date||'', x.client||'', x.item||'', __n(x.amount), x.note||'']); });
+  sheet('직접매출', aoa, [11,22,26,14,24], [3]);
+  aoa = [['일자','구분','분류','현장','거래처','품목','금액','비고']];
+  maeip.forEach(function(x){ aoa.push([x.date||'', x.type||'', x.category||'', sl(x.site), x.vendor||'', x.item||'', __n(x.amount), x.note||'']); });
+  sheet('매입', aoa, [11,10,10,24,20,22,14,22], [6]);
+  aoa = [['일자','금액','위치','메모']];
+  cash.forEach(function(x){ aoa.push([x.date||'', __n(x.amount), x.loc||'', x.memo||'']); });
+  sheet('현금인출', aoa, [11,14,26,26], [1]);
+  var co = ''; try{ co = ((document.getElementById('menuCompanyName')||{}).textContent||'').trim(); }catch(e){}
+  XLSX.writeFile(wb, (co?co+'_':'')+y+'년_연말정리.xlsx');
+  __xsToast('📦 '+y+'년 엑셀을 만들었어요.');
+};
+</script>
 <!-- ☰ 전체 메뉴 (하나로 통합: 홈 ☰ · 하단 더보기 · 각 화면 ☰ 모두 이 메뉴를 엶) -->
 <div id="amOverlay" onclick="closeAllMenu()" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:1000002;opacity:0;transition:opacity .2s;"></div>
 <div id="amPanel" style="position:fixed;left:0;right:0;bottom:0;max-height:88vh;background:#f8fafc;z-index:1000003;border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,0.25);transform:translateY(105%);transition:transform .25s ease;display:flex;flex-direction:column;font-family:'Noto Sans KR',sans-serif;max-width:640px;margin:0 auto;">
@@ -22182,6 +22509,9 @@ function __xsToast(m){ try{ if(typeof showQToast==='function') showQToast(m); }c
       <button onclick="amDeep('margin')">💹 견적 원가·마진 계산</button>
       <button onclick="amRun('openDocBox')">📁 서류함 (계약서·사업자등록증·통장사본)</button>
       <button onclick="amRun('crOpenList')">⏰ 거래처 다시 연락 알림</button>
+      <button onclick="amRun('qcOpen')">⚖️ 견적서 버전 비교표</button>
+      <button onclick="amRun('undoOpen')">↩️ 잘못 고친·지운 기록 되돌리기</button>
+      <button onclick="amRun('yearEndExport')">📦 연말 정리 엑셀 (1년 치 한 파일)</button>
     </div>
     <div class="am-sec">돈 관리</div>
     <div class="am-grid">
@@ -22203,6 +22533,9 @@ function __xsToast(m){ try{ if(typeof showQToast==='function') showQToast(m); }c
       <button class="am-tile" onclick="amRun('openTrash')"><span>🗑️</span>휴지통</button>
       <button class="am-tile" onclick="amRun('openDocBox')"><span>📁</span>서류함</button>
       <button class="am-tile" onclick="amRun('crOpenList')"><span>⏰</span>연락 알림</button>
+      <button class="am-tile" onclick="amRun('qcOpen')"><span>⚖️</span>견적 비교</button>
+      <button class="am-tile" onclick="amRun('undoOpen')"><span>↩️</span>되돌리기</button>
+      <button class="am-tile" onclick="amRun('yearEndExport')"><span>📦</span>연말 엑셀</button>
     </div>
     <div class="am-sec">화면 모드 <span id="amThemeLabel" style="font-weight:600;color:#94a3b8;"></span></div>
     <div class="am-grid" style="grid-template-columns:repeat(3,1fr);">
