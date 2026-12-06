@@ -1594,6 +1594,8 @@ window.addEventListener('popstate', function(e){
   // 🏧 현금인출 창이 열려 있으면 그 창만 닫기
   const _cm = document.getElementById('cashModal');
   if(_cm && _cm.style.display !== 'none'){ _cm.style.display = 'none'; try{ csOnHidden(); }catch(_){ } return; }
+  const _dm = document.getElementById('docModal');
+  if(_dm && _dm.style.display !== 'none'){ try{ closeDocBox(true); }catch(_){ _dm.style.display='none'; } return; }
   // 현장관리 앱 내부에서는 자체 popstate가 처리
   const siteDetail = document.getElementById('detailSection');
   if(siteDetail && siteDetail.style.display !== 'none' &&
@@ -2657,10 +2659,23 @@ window.printDocHtml = function(doc, opts){
     var pbtn = document.createElement('button');
     pbtn.textContent = '🖨 인쇄 / PDF 저장';
     pbtn.style.cssText = 'padding:10px 18px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:800;cursor:pointer;font-family:Noto Sans KR,sans-serif;';
+    var sbtn = document.createElement('button');
+    sbtn.textContent = '💬 카톡·공유';
+    sbtn.style.cssText = 'padding:10px 12px;background:#fee500;color:#191919;border:none;border-radius:8px;font-size:13px;font-weight:800;cursor:pointer;font-family:Noto Sans KR,sans-serif;white-space:nowrap;flex:0 0 auto;';
+    sbtn.onclick = function(){
+      if(typeof window.saveDocAsPDF !== 'function'){ alert('PDF 기능을 쓸 수 없어요.'); return; }
+      var nm = (opts.title || '문서').replace(/[\\/:*?"<>|]/g,'').trim() || '문서';
+      window.saveDocAsPDF(safeDoc, nm + '.pdf', { landscape: !!opts.landscape });
+    };
     var cbtn = document.createElement('button');
     cbtn.textContent = '✕ 닫기';
     cbtn.style.cssText = 'padding:10px 14px;background:#4b5563;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;font-family:Noto Sans KR,sans-serif;';
-    bar.appendChild(title); bar.appendChild(pbtn); bar.appendChild(cbtn);
+    title.style.minWidth = '0'; title.style.overflow = 'hidden'; title.style.textOverflow = 'ellipsis'; title.style.whiteSpace = 'nowrap'; title.style.flex = '1 1 auto';
+    pbtn.textContent = '🖨 인쇄·PDF'; pbtn.style.padding = '10px 12px'; pbtn.style.whiteSpace = 'nowrap'; pbtn.style.flex = '0 0 auto'; pbtn.style.fontSize = '13px';
+    cbtn.textContent = '✕'; cbtn.style.flex = '0 0 auto';
+    bar.style.paddingTop = 'max(10px, env(safe-area-inset-top))';
+    bar.className = 'sp-head pv-bar';
+    bar.appendChild(title); bar.appendChild(sbtn); bar.appendChild(pbtn); bar.appendChild(cbtn);
 
     var frame = document.createElement('iframe');
     frame.id = '__printFrame';
@@ -2887,7 +2902,11 @@ window.saveDocAsPDF = async function(docHtml, filename, opts2){
     var file = new File([blob], fname, { type: 'application/pdf' });
     if(navigator.canShare && navigator.canShare({ files: [file] })){
       try { await navigator.share({ files: [file], title: fname }); return true; }
-      catch(e){ if(e && e.name === 'AbortError') return true; }
+      catch(e){
+        if(e && e.name === 'AbortError') return true;
+        // PDF 만드는 사이 '터치 권한'이 만료되면 공유창이 안 뜸 → 버튼을 한 번 더 눌러 공유
+        if(typeof window.__ssShareSheet === 'function'){ window.__ssShareSheet(file, blob, fname); return true; }
+      }
     }
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
@@ -5173,6 +5192,7 @@ function showStorageUsage(){
       : key === 'ssenc_quotes' ? '📄 견적서'
       : key === 'ssenc_margins' ? '💹 마진'
       : key === 'ssenc_cash' ? '🏧 현금인출'
+      : key === 'ssenc_docs' ? '📁 서류함'
       : key === 'ssenc_maeip' ? '💰 매입'
       : key === 'ssenc_payments' ? '✅ 입금'
       : key === 'ssenc_clients' ? '📋 거래처'
@@ -15895,6 +15915,8 @@ function caShowDetail(name){
           <button onclick='openContactLogModal(${JSON.stringify(name)})' style="padding:6px 10px;background:rgba(255,255,255,0.15);color:#fff;border:none;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">📞 연락</button>
           <button onclick='openDunningMessage(${JSON.stringify(name)})' style="padding:6px 10px;background:#dc2626;color:#fff;border:none;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">📨 독촉</button>
           <button onclick='caShowClientForm(${JSON.stringify(name)})' style="padding:6px 10px;background:rgba(255,255,255,0.15);color:#fff;border:none;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">✏️ 수정</button>
+          <button onclick='crOpen(${JSON.stringify(name)})' style="padding:6px 10px;background:#f59e0b;color:#fff;border:none;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">⏰ 알림</button>
+          <button onclick='openDocBox(${JSON.stringify(name)})' style="padding:6px 10px;background:rgba(255,255,255,0.15);color:#fff;border:none;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">📁 서류</button>
           <button id="ca-detail-close" style="width:30px;height:30px;background:rgba(255,255,255,0.15);color:#fff;border:none;border-radius:50%;font-size:16px;cursor:pointer;">×</button>
         </div>
       </div>
@@ -16057,7 +16079,8 @@ const SSENC_BACKUP_KEYS = [
   'ssenc_giseong_archived_sites',
   'ssenc_site_costs',
   'ssenc_margins',
-  'ssenc_cash'
+  'ssenc_cash',
+  'ssenc_docs'
 ];
 
 /* ═══════════════════════════════════════════════════════════
@@ -16086,7 +16109,8 @@ const CLOUD_KEYS = [
   'ssenc_hado_ssenc',
   'ssenc_hado_salt',
   'ssenc_margins',
-  'ssenc_cash'
+  'ssenc_cash',
+  'ssenc_docs'
 ];
 const AUTO_SYNC_KEY = 'ssenc_auto_sync';
 const LAST_SYNC_KEY = 'ssenc_last_sync';
@@ -19965,6 +19989,29 @@ function dashFullRender(targetId){
        +  '<div style="font-size:15px;font-weight:800;color:' + ((unpaidIn - unpaidOut) >= 0 ? '#16a34a' : '#dc2626') + ';margin-top:3px;">₩' + won(unpaidIn - unpaidOut) + '</div></div>'
        +  '</div></div>';
 
+  /* ①-b 오늘 연락할 거래처 (⏰ 연락 알림) */
+  try {
+    const crDue = openTodos.filter(t => t.kind === 'contact' && t.date && t.date <= today)
+                           .sort((a,b) => (a.date||'').localeCompare(b.date||''));
+    if(crDue.length){
+      let cH = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><span style="font-size:13px;font-weight:800;color:#b45309;">⏰ 오늘 연락할 곳 <span style="color:#f59e0b;">' + crDue.length + '건</span></span>'
+             + '<span onclick="event.stopPropagation();crOpenList()" style="font-size:11px;color:#2563eb;font-weight:700;cursor:pointer;">전체 ›</span></div>';
+      cH += crDue.slice(0,5).map(t => {
+        const js = JSON.stringify(t.id).replace(/"/g,'&quot;'), cj = JSON.stringify(t.client||'').replace(/"/g,'&quot;');
+        const dd = daysBetween(t.date);
+        return '<div style="display:flex;align-items:center;gap:6px;padding:8px 0;border-top:1px solid #fde68a;">'
+          + '<div onclick="event.stopPropagation();crGoClient(' + cj + ')" style="flex:1;min-width:0;cursor:pointer;">'
+          +   '<div style="font-size:12.5px;font-weight:800;color:#1e293b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📞 ' + esc(t.client||'') + '</div>'
+          +   '<div style="font-size:11px;color:#92400e;margin-top:2px;">' + esc(t.memo||'') + (dd > 0 ? ' · <b style="color:#dc2626;">' + dd + '일 지남</b>' : '') + '</div>'
+          + '</div>'
+          + '<button onclick="event.stopPropagation();crSnooze(' + js + ',1)" class="cr-mini">내일</button>'
+          + '<button onclick="event.stopPropagation();crDone(' + js + ')" class="cr-mini" style="background:#16a34a !important;color:#fff !important;border-color:#16a34a !important;">✓ 완료</button>'
+          + '</div>';
+      }).join('');
+      html += '<div style="background:#fffbeb;border:1.5px solid #fcd34d;border-radius:14px;padding:12px 14px;">' + cH + '</div>';
+    }
+  } catch(e){}
+
   /* ② 이번 달 KPI */
   const kpi = (label, val, color, go) =>
     '<div onclick="openApp(\'' + go + '\')" style="cursor:pointer;background:#fff;border:1px solid #dfe5ec;border-radius:13px;padding:12px 8px;text-align:center;">'
@@ -21799,6 +21846,319 @@ document.addEventListener('DOMContentLoaded', function(){
   };
 })();
 </script>
+<!-- 📤 PDF 공유 시트 / 📁 서류함 / ⏰ 연락 알림 -->
+<style>
+.pv-bar{flex-wrap:nowrap !important;}
+.pv-bar > button{flex:0 0 auto !important;width:auto !important;min-width:0 !important;margin:0 !important;display:inline-block !important;}
+.cr-mini{flex:0 0 auto !important;width:auto !important;min-width:0 !important;margin:0 !important;padding:6px 9px !important;border:1px solid #fcd34d !important;border-radius:8px !important;background:#fff !important;color:#92400e !important;font-size:11px !important;font-weight:800 !important;cursor:pointer;font-family:'Noto Sans KR',sans-serif;box-shadow:none !important;}
+.xs-ov{position:fixed;inset:0;z-index:100000005;background:rgba(15,23,42,0.5);display:flex;align-items:flex-end;justify-content:center;font-family:'Noto Sans KR',sans-serif;}
+.xs-sheet{background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));max-height:88vh;max-height:88dvh;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;}
+.xs-sheet .xs-t{font-size:16px;font-weight:900;color:#0f172a;margin-bottom:10px;}
+.xs-sheet .xs-btn{display:block !important;width:100% !important;margin:0 0 8px !important;padding:13px !important;border:none;border-radius:11px;font-size:15px;font-weight:800;cursor:pointer;font-family:'Noto Sans KR',sans-serif;}
+.xs-sheet .xs-in{width:100%;box-sizing:border-box;padding:10px 11px;border:1.5px solid #e2e8f0;border-radius:9px;font-size:14px;font-family:'Noto Sans KR',sans-serif;background:#fff;color:#0f172a;outline:none;min-width:0;}
+.xs-sheet .xs-lb{display:block;font-size:11px;font-weight:700;color:#64748b;margin:8px 0 4px;}
+.xs-sheet .xs-chip{flex:0 0 auto !important;width:auto !important;min-width:0 !important;margin:0 !important;padding:7px 11px !important;border:1.5px solid #e2e8f0 !important;border-radius:99px !important;background:#fff !important;color:#334155 !important;font-size:12px !important;font-weight:700 !important;cursor:pointer;box-shadow:none !important;}
+.xs-sheet .xs-chip.on{border-color:#f59e0b !important;background:#fffbeb !important;color:#b45309 !important;}
+</style>
+<script>
+/* 📤 PDF 공유 시트: 공유창을 사용자가 직접 눌러서 열기 (카톡 등) */
+window.__ssShareSheet = function(file, blob, fname){
+  var ov = document.createElement('div'); ov.className = 'xs-ov';
+  ov.innerHTML = '<div class="xs-sheet"><div class="xs-t">📄 PDF가 준비됐어요</div>'
+    + '<div style="font-size:12px;color:#64748b;margin-bottom:12px;word-break:break-all;">' + String(fname).replace(/</g,'&lt;') + '</div>'
+    + '<button class="xs-btn" data-a="share" style="background:#fee500;color:#191919;">💬 카톡·문자로 보내기</button>'
+    + '<button class="xs-btn" data-a="save" style="background:#0d1b2a;color:#fff;">💾 폰에 저장</button>'
+    + '<button class="xs-btn" data-a="close" style="background:#e2e8f0;color:#334155;">닫기</button></div>';
+  document.body.appendChild(ov);
+  function close(){ if(ov.parentNode) ov.parentNode.removeChild(ov); }
+  ov.addEventListener('click', function(e){
+    if(e.target === ov){ close(); return; }
+    var a = e.target.closest && e.target.closest('[data-a]'); if(!a) return;
+    var act = a.getAttribute('data-a');
+    if(act === 'close'){ close(); return; }
+    if(act === 'share'){
+      navigator.share({ files:[file], title: fname }).then(close).catch(function(err){ if(!err || err.name !== 'AbortError') alert('공유창을 열 수 없어요. 폰에 저장 후 카톡에서 보내 주세요.'); });
+      return;
+    }
+    if(act === 'save'){
+      var url = URL.createObjectURL(blob), l = document.createElement('a');
+      l.href = url; l.download = fname; document.body.appendChild(l); l.click();
+      setTimeout(function(){ if(l.parentNode) l.parentNode.removeChild(l); URL.revokeObjectURL(url); }, 1000);
+      close();
+    }
+  });
+};
+
+/* 공통 */
+function __xsEsc(t){ return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+function __xsToday(off){ var d=new Date(); d.setDate(d.getDate()+(off||0)); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function __xsRefreshHome(){ try{ ['menuDashFull','dashFull'].forEach(function(id){ if(document.getElementById(id) && typeof dashFullRender==='function') dashFullRender(id); }); }catch(e){} }
+function __xsToast(m){ try{ if(typeof showQToast==='function') showQToast(m); }catch(e){} }
+
+/* ⏰ 연락 알림 (할 일 목록에 'contact' 종류로 저장 → 홈·달력에도 표시) */
+(function(){
+  var KEY = 'ssenc_todos';
+  function load(){ try{ return JSON.parse(localStorage.getItem(KEY)||'[]'); }catch(e){ return []; } }
+  function save(d){ localStorage.setItem(KEY, JSON.stringify(d)); }
+  function nextMon(){ var d=new Date(); var add=((8-d.getDay())%7)||7; return __xsToday(add); }
+  function nextMonth(){ var d=new Date(); d.setMonth(d.getMonth()+1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  function clients(){
+    var set = {};
+    try{ (JSON.parse(localStorage.getItem('ssenc_giseong')||'[]')).forEach(function(c){ if(c.client) set[c.client]=1; }); }catch(e){}
+    try{ var cl = JSON.parse(localStorage.getItem('ssenc_clients')||'[]'); (Array.isArray(cl)?cl:Object.values(cl)).forEach(function(c){ var n = c && (c.name||c.clientName); if(n) set[n]=1; }); }catch(e){}
+    return Object.keys(set).sort();
+  }
+
+  window.crOpen = function(client){
+    var ov = document.createElement('div'); ov.className = 'xs-ov';
+    var opts = clients().map(function(n){ return '<option value="'+__xsEsc(n)+'">'; }).join('');
+    var mine = load().filter(function(t){ return t.kind==='contact' && !t.done && (!client || t.client===client); })
+                     .sort(function(a,b){ return (a.date||'').localeCompare(b.date||''); });
+    var chips = [['내일',__xsToday(1)],['3일 뒤',__xsToday(3)],['다음주 월',nextMon()],['2주 뒤',__xsToday(14)],['한 달 뒤',nextMonth()]];
+    ov.innerHTML = '<div class="xs-sheet">'
+      + '<div class="xs-t">⏰ 다시 연락 알림</div>'
+      + '<label class="xs-lb">거래처</label><input id="cr-client" class="xs-in" list="cr-clist" value="'+__xsEsc(client||'')+'" placeholder="거래처 이름"/><datalist id="cr-clist">'+opts+'</datalist>'
+      + '<label class="xs-lb">언제</label><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">'
+      +   chips.map(function(c,i){ return '<button type="button" class="xs-chip'+(i===0?' on':'')+'" data-d="'+c[1]+'">'+c[0]+'</button>'; }).join('')
+      + '</div><input id="cr-date" type="date" class="xs-in" value="'+chips[0][1]+'"/>'
+      + '<label class="xs-lb">메모</label><input id="cr-memo" class="xs-in" placeholder="예) 미수금 입금 확인 / 견적 회신 요청"/>'
+      + '<div style="height:12px"></div>'
+      + '<button class="xs-btn" data-a="save" style="background:#f59e0b;color:#fff;">알림 저장</button>'
+      + '<button class="xs-btn" data-a="close" style="background:#e2e8f0;color:#334155;">닫기</button>'
+      + (mine.length ? '<div style="font-size:12px;font-weight:800;color:#64748b;margin:12px 2px 6px;">예약된 알림</div>' + mine.map(function(t){
+          return '<div style="display:flex;align-items:center;gap:6px;padding:8px 0;border-top:1px solid #f1f5f9;"><div style="flex:1;min-width:0;font-size:12.5px;"><b>'+__xsEsc(t.date)+'</b> '+(client?'':__xsEsc(t.client)+' · ')+__xsEsc(t.memo||'')+'</div>'
+            + '<button type="button" class="cr-mini" data-del="'+__xsEsc(t.id)+'" style="color:#dc2626 !important;border-color:#fecaca !important;">삭제</button></div>'; }).join('') : '')
+      + '</div>';
+    document.body.appendChild(ov);
+    function close(){ if(ov.parentNode) ov.parentNode.removeChild(ov); }
+    ov.addEventListener('click', function(e){
+      if(e.target === ov){ close(); return; }
+      var ch = e.target.closest && e.target.closest('[data-d]');
+      if(ch){ ov.querySelectorAll('.xs-chip').forEach(function(b){ b.classList.remove('on'); }); ch.classList.add('on'); ov.querySelector('#cr-date').value = ch.getAttribute('data-d'); return; }
+      var del = e.target.closest && e.target.closest('[data-del]');
+      if(del){ var id = del.getAttribute('data-del'); save(load().filter(function(t){ return String(t.id)!==id; })); del.parentNode.remove(); __xsRefreshHome(); return; }
+      var a = e.target.closest && e.target.closest('[data-a]'); if(!a) return;
+      if(a.getAttribute('data-a') === 'close'){ close(); return; }
+      var c = ov.querySelector('#cr-client').value.trim(), d = ov.querySelector('#cr-date').value, m = ov.querySelector('#cr-memo').value.trim() || '다시 연락';
+      if(!c){ alert('거래처를 입력해 주세요.'); return; }
+      if(!d){ alert('날짜를 골라 주세요.'); return; }
+      var list = load();
+      list.push({ id:'t'+Date.now(), kind:'contact', client:c, memo:m, text:'📞 '+c+' · '+m, date:d, done:false, created:Date.now() });
+      save(list); close(); __xsRefreshHome();
+      try{ if(typeof todoRender==='function') todoRender(); }catch(e){}
+      __xsToast('⏰ '+d+' 에 알려 드릴게요.');
+    });
+  };
+  window.crOpenList = function(){ crOpen(''); };
+  window.crDone = function(id){ var l=load(); var t=l.find(function(x){return x.id===id;}); if(t){ t.done=true; t.doneAt=Date.now(); save(l); } __xsRefreshHome(); __xsToast('완료했어요.'); };
+  window.crSnooze = function(id, days){ var l=load(); var t=l.find(function(x){return x.id===id;}); if(t){ t.date=__xsToday(days||1); save(l); } __xsRefreshHome(); __xsToast('내일 다시 알려 드릴게요.'); };
+  window.crGoClient = function(name){
+    try{ openApp('clientAnalysis'); }catch(e){}
+    setTimeout(function(){ try{ caShowDetail(name); }catch(e){ alert('거래처 화면에서 "'+name+'"을 찾아 주세요.'); } }, 300);
+  };
+})();
+
+/* 📁 서류함: 계약서·사업자등록증·통장사본 등 사진/PDF 보관 */
+(function(){
+  var KEY = 'ssenc_docs', KINDS = ['계약서','사업자등록증','통장사본','견적·발주서','세금계산서','기타'];
+  var filterOwner = '', filterKind = '';
+  function load(){ try{ return JSON.parse(localStorage.getItem(KEY)||'[]'); }catch(e){ return []; } }
+  function save(d){ localStorage.setItem(KEY, JSON.stringify(d)); }
+  function $(id){ return document.getElementById(id); }
+  function owners(){
+    var set = {};
+    try{ (JSON.parse(localStorage.getItem('ssenc_giseong')||'[]')).forEach(function(c){ if(c.client) set[c.client]=1; var l=(typeof gsSiteLabel==='function'&&c.site)?gsSiteLabel(c.site):c.site; if(l) set[l]=1; }); }catch(e){}
+    try{ (JSON.parse(localStorage.getItem('ssenc_quotes')||'[]')).forEach(function(q){ if(q.clientName) set[q.clientName]=1; if(q.projectName) set[q.projectName]=1; }); }catch(e){}
+    load().forEach(function(d){ if(d.owner) set[d.owner]=1; });
+    return Object.keys(set).sort();
+  }
+  function srcOf(f){ return f.url || f.data || ''; }
+  async function realSrc(f){
+    if(f.url) return f.url;
+    if(f.data && f.data.indexOf('idb:')===0 && typeof photoIdbGet==='function') return await photoIdbGet(f.data.slice(4));
+    return f.data || '';
+  }
+
+  function ensureModal(){
+    if($('docModal')) return;
+    var m = document.createElement('div'); m.id = 'docModal';
+    m.style.cssText = 'display:none;position:fixed;top:0;left:0;right:0;bottom:0;height:100%;z-index:1000001;background:#f1f5f9;flex-direction:column;overflow:hidden;font-family:\'Noto Sans KR\',sans-serif;';
+    m.innerHTML = '<div class="sp-head" style="flex:0 0 auto;background:#0d1b2a;color:#fff;padding:max(12px, env(safe-area-inset-top)) 12px 12px;display:flex;align-items:center;gap:10px;">'
+      + '<button onclick="closeDocBox()" style="flex:0 0 auto !important;width:auto !important;padding:6px 12px;border:none;border-radius:8px;background:rgba(255,255,255,0.12);color:#fff;font-size:15px;cursor:pointer;">←</button>'
+      + '<div style="font-size:16px;font-weight:800;flex:1;">📁 서류함</div>'
+      + '<button onclick="docAddOpen()" style="flex:0 0 auto !important;width:auto !important;padding:7px 12px;border:none;border-radius:8px;background:#2563eb;color:#fff;font-size:13px;font-weight:800;cursor:pointer;">＋ 서류 추가</button></div>'
+      + '<div style="flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;">'
+      + '<div style="max-width:700px;margin:0 auto;padding:12px 12px 40px;">'
+      +   '<input id="doc-q" class="xs-in2" placeholder="🔍 현장·거래처·서류 이름 검색" oninput="docRender()"/>'
+      +   '<div id="doc-kinds" style="display:flex;gap:6px;overflow-x:auto;padding:8px 0 4px;"></div>'
+      +   '<div id="doc-list"></div>'
+      + '</div></div>';
+    document.body.appendChild(m);
+    var st = document.createElement('style');
+    st.textContent = '#docModal .xs-in2{width:100%;box-sizing:border-box;padding:11px 12px;border:1.5px solid #e2e8f0;border-radius:10px;font-size:14px;font-family:inherit;background:#fff;color:#0f172a;outline:none;}'
+      + '#docModal .dk{flex:0 0 auto !important;width:auto !important;min-width:0 !important;margin:0 !important;padding:7px 12px !important;border:1.5px solid #e2e8f0 !important;border-radius:99px !important;background:#fff !important;color:#334155 !important;font-size:12px !important;font-weight:700 !important;cursor:pointer;white-space:nowrap;box-shadow:none !important;}'
+      + '#docModal .dk.on{background:#0d1b2a !important;color:#fff !important;border-color:#0d1b2a !important;}'
+      + '#docModal .dg{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:10px 12px;margin-top:10px;}'
+      + '#docModal .di{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #f1f5f9;}'
+      + '#docModal .di:first-of-type{border-top:none;}'
+      + '#docModal .dth{width:52px;height:52px;flex:0 0 52px;border-radius:8px;background:#f1f5f9 center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:22px;cursor:pointer;border:1px solid #e2e8f0;}'
+      + '#docModal .dm{flex:0 0 auto !important;width:auto !important;min-width:0 !important;margin:0 !important;padding:6px 8px !important;border:1px solid #e2e8f0 !important;border-radius:7px !important;background:#fff !important;font-size:12px !important;cursor:pointer;box-shadow:none !important;}'
+      + '@media (display-mode: fullscreen), (display-mode: standalone){ #docModal .sp-head{ padding-top:max(40px, env(safe-area-inset-top)) !important; } }';
+    document.head.appendChild(st);
+  }
+
+  window.openDocBox = function(owner){
+    ensureModal();
+    filterOwner = (typeof owner === 'string') ? owner : '';
+    filterKind = '';
+    $('doc-q').value = filterOwner;
+    $('docModal').style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+    try{ var bn=$('bottomNav'); if(bn) bn.style.visibility='hidden'; }catch(e){}
+    try{ history.pushState({docbox:1}, ''); }catch(e){}
+    docRender();
+  };
+  window.closeDocBox = function(fromPop){
+    var m=$('docModal'); if(!m || m.style.display==='none') return;
+    if(!fromPop){ try{ if(history.state && history.state.docbox){ history.back(); return; } }catch(e){} }
+    m.style.display='none'; document.body.style.overflow='';
+    try{ var bn=$('bottomNav'); if(bn) bn.style.visibility='visible'; }catch(e){}
+  };
+
+  window.docRender = function(){
+    var q = ($('doc-q').value||'').trim().toLowerCase();
+    var all = load();
+    var kinds = {}; all.forEach(function(d){ kinds[d.kind]=(kinds[d.kind]||0)+1; });
+    $('doc-kinds').innerHTML = '<button class="dk'+(filterKind?'':' on')+'" onclick="docKind(\'\')">전체 '+all.length+'</button>'
+      + KINDS.filter(function(k){ return kinds[k]; }).map(function(k){ return '<button class="dk'+(filterKind===k?' on':'')+'" onclick="docKind(\''+k+'\')">'+k+' '+kinds[k]+'</button>'; }).join('');
+    var list = all.filter(function(d){
+      if(filterKind && d.kind!==filterKind) return false;
+      if(q && ((d.owner||'')+' '+(d.title||'')+' '+(d.kind||'')+' '+(d.memo||'')).toLowerCase().indexOf(q)===-1) return false;
+      return true;
+    });
+    if(!list.length){
+      $('doc-list').innerHTML = '<div style="text-align:center;color:#94a3b8;font-size:13px;padding:40px 10px;line-height:1.8;">'+(all.length?'찾는 서류가 없어요':'아직 보관한 서류가 없어요.<br>오른쪽 위 <b>＋ 서류 추가</b>로 사진을 찍어 보관하세요.')+'</div>';
+      return;
+    }
+    var groups = {};
+    list.forEach(function(d){ var k = d.owner || '공통 (회사)'; (groups[k]=groups[k]||[]).push(d); });
+    var keys = Object.keys(groups).sort(function(a,b){ return a==='공통 (회사)'?-1:b==='공통 (회사)'?1:a.localeCompare(b); });
+    $('doc-list').innerHTML = keys.map(function(k){
+      return '<div class="dg"><div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:2px;">'+__xsEsc(k)+' <span style="color:#94a3b8;font-weight:600;">'+groups[k].length+'</span></div>'
+        + groups[k].sort(function(a,b){ return (b.date||'').localeCompare(a.date||''); }).map(function(d){
+          var f = d.file||{}, isPdf = /pdf/.test(f.type||''), s = srcOf(f);
+          var th = (!isPdf && s && s.indexOf('idb:')!==0) ? 'style="background-image:url(\''+s.replace(/'/g,'%27')+'\')"' : '';
+          return '<div class="di"><div class="dth" '+th+' onclick="docView('+d.id+')" data-thumb="'+d.id+'">'+(th?'':(isPdf?'📄':'🖼'))+'</div>'
+            + '<div style="flex:1;min-width:0;cursor:pointer;" onclick="docView('+d.id+')"><div style="font-size:13.5px;font-weight:800;color:#1e293b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+__xsEsc(d.title||d.kind)+'</div>'
+            + '<div style="font-size:11px;color:#64748b;margin-top:2px;">'+__xsEsc(d.kind)+' · '+__xsEsc(d.date||'')+(f.url?' · ☁️':' · 📱폰에만')+'</div></div>'
+            + '<button class="dm" onclick="docShare('+d.id+')" title="카톡·공유">💬</button>'
+            + '<button class="dm" onclick="docDel('+d.id+')" style="color:#dc2626 !important;">🗑</button></div>';
+        }).join('') + '</div>';
+    }).join('');
+    // 폰에만 저장된 사진 썸네일 채우기
+    list.forEach(function(d){ var f=d.file||{}; if(f.data && f.data.indexOf('idb:')===0 && !/pdf/.test(f.type||'')){ realSrc(f).then(function(src){ var el=document.querySelector('[data-thumb="'+d.id+'"]'); if(el && src){ el.style.backgroundImage='url(\''+src+'\')'; el.textContent=''; } }); } });
+  };
+  window.docKind = function(k){ filterKind = k; docRender(); };
+
+  window.docAddOpen = function(){
+    var ov = document.createElement('div'); ov.className = 'xs-ov';
+    var cur = ($('doc-q').value||'').trim();
+    ov.innerHTML = '<div class="xs-sheet"><div class="xs-t">📁 서류 추가</div>'
+      + '<label class="xs-lb">종류</label><div id="da-kinds" style="display:flex;gap:6px;flex-wrap:wrap;">'+KINDS.map(function(k,i){ return '<button type="button" class="xs-chip'+(i===0?' on':'')+'" data-k="'+k+'">'+k+'</button>'; }).join('')+'</div>'
+      + '<label class="xs-lb">현장·거래처 (비우면 회사 공통)</label><input id="da-owner" class="xs-in" list="da-olist" value="'+__xsEsc(cur)+'" placeholder="예) 으뜸안전기술 주식회사"/><datalist id="da-olist">'+owners().map(function(n){ return '<option value="'+__xsEsc(n)+'">'; }).join('')+'</datalist>'
+      + '<label class="xs-lb">서류 이름 (선택)</label><input id="da-title" class="xs-in" placeholder="예) 2026 계측용역 계약서"/>'
+      + '<label class="xs-lb">파일</label>'
+      + '<div style="display:flex;gap:8px;"><label class="xs-btn" style="flex:1;text-align:center;background:#eff6ff;color:#1d4ed8;margin:0 !important;">📷 촬영<input id="da-cam" type="file" accept="image/*" capture="environment" style="display:none"/></label>'
+      + '<label class="xs-btn" style="flex:1;text-align:center;background:#f1f5f9;color:#334155;margin:0 !important;">🖼 사진·PDF 선택<input id="da-file" type="file" accept="image/*,application/pdf" style="display:none"/></label></div>'
+      + '<div id="da-prev" style="margin:10px 0;font-size:12px;color:#64748b;text-align:center;">파일을 골라 주세요</div>'
+      + '<button class="xs-btn" data-a="save" style="background:#2563eb;color:#fff;">저장</button>'
+      + '<button class="xs-btn" data-a="close" style="background:#e2e8f0;color:#334155;">닫기</button></div>';
+    document.body.appendChild(ov);
+    var kind = KINDS[0], picked = null, busy = false;
+    function close(){ if(ov.parentNode) ov.parentNode.removeChild(ov); }
+    function onFile(inp){
+      var f = inp.files && inp.files[0]; if(!f) return;
+      var prev = ov.querySelector('#da-prev');
+      if(/pdf/.test(f.type)){
+        if(f.size > 8*1024*1024){ alert('PDF는 8MB 이하만 올릴 수 있어요.'); return; }
+        var r = new FileReader(); r.onload = function(){ picked = { data:r.result, type:'application/pdf', name:f.name }; prev.innerHTML = '📄 '+__xsEsc(f.name); }; r.readAsDataURL(f);
+      } else {
+        prev.textContent = '사진 처리 중...';
+        compressImage(f, function(out){ picked = { data:out, type:'image/jpeg', name:f.name||'photo.jpg' }; prev.innerHTML = '<img src="'+out+'" style="max-width:100%;max-height:200px;border-radius:8px;"/>'; });
+      }
+    }
+    ov.querySelector('#da-cam').addEventListener('change', function(){ onFile(this); });
+    ov.querySelector('#da-file').addEventListener('change', function(){ onFile(this); });
+    ov.addEventListener('click', async function(e){
+      if(e.target === ov){ close(); return; }
+      var k = e.target.closest && e.target.closest('[data-k]');
+      if(k){ ov.querySelectorAll('#da-kinds .xs-chip').forEach(function(b){ b.classList.remove('on'); }); k.classList.add('on'); kind = k.getAttribute('data-k'); return; }
+      var a = e.target.closest && e.target.closest('[data-a]'); if(!a) return;
+      if(a.getAttribute('data-a') === 'close'){ close(); return; }
+      if(busy) return;
+      if(!picked){ alert('사진을 찍거나 파일을 골라 주세요.'); return; }
+      busy = true; a.textContent = '저장 중...';
+      var file = { type: picked.type, name: picked.name };
+      try{
+        var signed = window.fbStorageReady && window.fbUploadPhoto && window.fbAuth && window.fbAuth.currentUser;
+        if(signed){ var up = await window.fbUploadPhoto(picked.data); file.url = up.url; file.path = up.path; }
+      }catch(err){ console.warn('doc upload', err); }
+      if(!file.url){
+        if(typeof photoIdbStash === 'function') file.data = 'idb:' + photoIdbStash(picked.data);
+        else file.data = picked.data;
+      }
+      var list = load();
+      list.push({ id: Date.now(), kind: kind, owner: ov.querySelector('#da-owner').value.trim(), title: ov.querySelector('#da-title').value.trim() || kind, date: __xsToday(0), file: file });
+      save(list); close(); docRender();
+      __xsToast(file.url ? '☁️ 저장했어요.' : '📱 폰에 저장했어요. (로그인하면 클라우드에도 올라가요)');
+    });
+  };
+
+  window.docView = async function(id){
+    var d = load().find(function(x){ return x.id===id; }); if(!d) return;
+    var src = await realSrc(d.file||{});
+    if(!src){ alert('파일을 찾을 수 없어요. (다른 폰에서 폰에만 저장한 서류일 수 있어요)'); return; }
+    if(/pdf/.test(d.file.type||'')){
+      if(/^https?:/.test(src)){ window.open(src, '_blank'); return; }
+      docShare(id); return;
+    }
+    var ov = document.createElement('div'); ov.className = 'xs-ov'; ov.style.alignItems = 'center'; ov.style.background = 'rgba(0,0,0,0.9)';
+    ov.innerHTML = '<div style="position:absolute;top:max(12px, env(safe-area-inset-top));left:12px;right:12px;display:flex;gap:8px;justify-content:space-between;align-items:center;color:#fff;font-weight:800;font-size:14px;"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+__xsEsc(d.title||d.kind)+'</span><span><button data-a="share" class="cr-mini" style="background:#fee500 !important;color:#191919 !important;border-color:#fee500 !important;">💬 공유</button> <button data-a="close" class="cr-mini" style="background:#fff !important;color:#0f172a !important;">✕</button></span></div>'
+      + '<img src="'+src+'" style="max-width:100%;max-height:85vh;object-fit:contain;"/>';
+    document.body.appendChild(ov);
+    ov.addEventListener('click', function(e){
+      var a = e.target.closest && e.target.closest('[data-a]');
+      if(a && a.getAttribute('data-a')==='share'){ docShare(id); return; }
+      if(a || e.target === ov){ if(ov.parentNode) ov.parentNode.removeChild(ov); }
+    });
+  };
+
+  window.docShare = async function(id){
+    var d = load().find(function(x){ return x.id===id; }); if(!d) return;
+    try{
+      var src = await realSrc(d.file||{}); if(!src) throw new Error('파일 없음');
+      var blob = await (await fetch(src)).blob();
+      var isPdf = /pdf/.test(d.file.type||'');
+      var name = ((d.owner?d.owner+' ':'')+(d.title||d.kind)).replace(/[\\/:*?"<>|]/g,'').trim() + (isPdf?'.pdf':'.jpg');
+      var file = new File([blob], name, { type: isPdf?'application/pdf':'image/jpeg' });
+      if(navigator.canShare && navigator.canShare({ files:[file] })){
+        try{ await navigator.share({ files:[file], title:name }); return; }
+        catch(e){ if(e && e.name==='AbortError') return; window.__ssShareSheet(file, blob, name); return; }
+      }
+      var url = URL.createObjectURL(blob), l = document.createElement('a'); l.href=url; l.download=name; document.body.appendChild(l); l.click();
+      setTimeout(function(){ if(l.parentNode) l.parentNode.removeChild(l); URL.revokeObjectURL(url); }, 1000);
+    }catch(err){ alert('공유할 수 없어요: '+(err.message||err)); }
+  };
+
+  window.docDel = function(id){
+    var list = load(), d = list.find(function(x){ return x.id===id; }); if(!d) return;
+    if(!confirm('"'+(d.title||d.kind)+'" 서류를 삭제할까요?')) return;
+    save(list.filter(function(x){ return x.id!==id; }));
+    try{ if(d.file && d.file.path && window.fbDeletePhoto) window.fbDeletePhoto(d.file.path); }catch(e){}
+    docRender();
+  };
+})();
+</script>
 <!-- ☰ 전체 메뉴 (하나로 통합: 홈 ☰ · 하단 더보기 · 각 화면 ☰ 모두 이 메뉴를 엶) -->
 <div id="amOverlay" onclick="closeAllMenu()" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:1000002;opacity:0;transition:opacity .2s;"></div>
 <div id="amPanel" style="position:fixed;left:0;right:0;bottom:0;max-height:88vh;background:#f8fafc;z-index:1000003;border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,0.25);transform:translateY(105%);transition:transform .25s ease;display:flex;flex-direction:column;font-family:'Noto Sans KR',sans-serif;max-width:640px;margin:0 auto;">
@@ -21830,6 +22190,8 @@ document.addEventListener('DOMContentLoaded', function(){
       <button onclick="amRun('gsOpenEndedSites')">🏁 종료 현장 보기 · 되돌리기</button>
       <button onclick="amDeep('giseong',function(){gsTab('sitemgr');})">🏗 기성 현장 정리 (보관·이름변경)</button>
       <button onclick="amDeep('margin')">💹 견적 원가·마진 계산</button>
+      <button onclick="amRun('openDocBox')">📁 서류함 (계약서·사업자등록증·통장사본)</button>
+      <button onclick="amRun('crOpenList')">⏰ 거래처 다시 연락 알림</button>
     </div>
     <div class="am-sec">돈 관리</div>
     <div class="am-grid">
@@ -21849,6 +22211,8 @@ document.addEventListener('DOMContentLoaded', function(){
       <button class="am-tile" onclick="amRun('openQuickRegister')"><span>⚡</span>빠른등록</button>
       <button class="am-tile" onclick="amRun('openROIAnalysis')"><span>📊</span>ROI 분석</button>
       <button class="am-tile" onclick="amRun('openTrash')"><span>🗑️</span>휴지통</button>
+      <button class="am-tile" onclick="amRun('openDocBox')"><span>📁</span>서류함</button>
+      <button class="am-tile" onclick="amRun('crOpenList')"><span>⏰</span>연락 알림</button>
     </div>
     <div class="am-sec">화면 모드 <span id="amThemeLabel" style="font-weight:600;color:#94a3b8;"></span></div>
     <div class="am-grid" style="grid-template-columns:repeat(3,1fr);">
