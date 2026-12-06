@@ -995,7 +995,7 @@ html.theme-dark .leaflet-tile-pane img, html.theme-dark .leaflet-marker-pane img
   </div>
   <div style="margin-top:8px;display:flex;gap:5px;justify-content:center;flex-wrap:wrap;max-width:100%;">
     <button onclick="closeDrawer();openNotiSettings()" style="background:#fff;border:1px solid #e6ebf2;color:#64748b;font-size:11px;font-weight:600;cursor:pointer;font-family:'Noto Sans KR',sans-serif;width:auto;padding:6px 10px;border-radius:7px;">🔔 알림</button>
-    <button onclick="closeDrawer();openAuditPage()" style="background:#fff;border:1px solid #e6ebf2;color:#64748b;font-size:11px;font-weight:600;cursor:pointer;font-family:'Noto Sans KR',sans-serif;width:auto;padding:6px 10px;border-radius:7px;">📋 작업이력</button>
+    <button onclick="closeDrawer();openActLog()" style="background:#fff;border:1px solid #e6ebf2;color:#64748b;font-size:11px;font-weight:600;cursor:pointer;font-family:'Noto Sans KR',sans-serif;width:auto;padding:6px 10px;border-radius:7px;">📜 활동 로그</button>
     <button onclick="closeDrawer();openLockSettings()" style="background:#fff;border:1px solid #e6ebf2;color:#64748b;font-size:11px;font-weight:600;cursor:pointer;font-family:'Noto Sans KR',sans-serif;width:auto;padding:6px 10px;border-radius:7px;">🔒 잠금</button>
     <button onclick="ssEncBackupAll()" style="background:#fff;border:1px solid #e6ebf2;color:#64748b;font-size:11px;font-weight:600;cursor:pointer;font-family:'Noto Sans KR',sans-serif;width:auto;padding:6px 10px;border-radius:7px;">💾 백업</button>
     <button onclick="ssEncRestoreAll()" style="background:#fff;border:1px solid #e6ebf2;color:#64748b;font-size:11px;font-weight:600;cursor:pointer;font-family:'Noto Sans KR',sans-serif;width:auto;padding:6px 10px;border-radius:7px;">📂 복원</button>
@@ -2971,7 +2971,12 @@ function clearAuditLogs(){
   if(typeof renderAuditPage === 'function') renderAuditPage();
 }
 
+// 작업 이력은 활동 로그와 합침 → 활동 로그에서 '작업 이력'만 골라서 열기
 function openAuditPage(){
+  if(typeof openActLog === 'function'){ openActLog(); try{ var k=document.getElementById('al-kind'); if(k){ k.value='작업'; actRender(true); } }catch(e){} return; }
+  return openAuditPageOld();
+}
+function openAuditPageOld(){
   let overlay = document.getElementById('auditOverlay');
   if(!overlay){
     overlay = document.createElement('div');
@@ -22676,7 +22681,7 @@ window.yearEndExport = function(){
         + '<button onclick="actExport(\'xlsx\')" style="padding:7px 10px;border:none;border-radius:8px;background:#16a34a;color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;">엑셀</button></div>'
         + '<div style="flex:0 0 auto;padding:10px 12px 6px;display:flex;gap:6px;flex-wrap:wrap;background:#fff;border-bottom:1px solid #e2e8f0;">'
         +   '<input id="al-day" type="date" style="flex:1 1 140px;min-width:0;padding:9px 10px;border:1.5px solid #e2e8f0;border-radius:9px;font-size:14px;" onchange="actRender()"/>'
-        +   '<select id="al-kind" onchange="actRender(true)" style="flex:1 1 100px;min-width:0;padding:9px 10px;border:1.5px solid #e2e8f0;border-radius:9px;font-size:14px;"><option value="">전체</option><option>로그인</option><option>클릭</option><option>입력</option><option>화면</option><option>저장</option><option>작업</option><option>시작</option><option>오류</option></select>'
+        +   '<select id="al-kind" onchange="actRender(true)" style="flex:1 1 100px;min-width:0;padding:9px 10px;border:1.5px solid #e2e8f0;border-radius:9px;font-size:14px;"><option value="">전체</option><option>로그인</option><option>클릭</option><option>입력</option><option>화면</option><option>저장</option><option value="작업">작업 이력 (등록·수정·삭제)</option><option>시작</option><option>오류</option></select>'
         +   '<input id="al-q" placeholder="🔍 검색 (아이디·내용)" oninput="actRender(true)" style="flex:1 1 100%;min-width:0;padding:9px 10px;border:1.5px solid #e2e8f0;border-radius:9px;font-size:14px;"/>'
         +   '<div id="al-sum" style="flex:1 1 100%;font-size:11.5px;color:#64748b;line-height:1.5;"></div>'
         + '</div>'
@@ -22715,7 +22720,7 @@ window.yearEndExport = function(){
     var show = rows.slice(0, 800);
     box.innerHTML = show.length ? show.map(function(r){
       return '<div class="ar"><div class="m"><b style="color:#0f172a;">'+__xsEsc(r[0])+'</b><span>👤 '+__xsEsc(r[1])+'</span><span>📍 '+__xsEsc(r[3])+'</span>'+(r[6]!==devId?'<span>📱 다른 기기</span>':'')+'</div>'
-        + '<div><span class="k" style="background:'+(KC[r[4]]||'#f1f5f9;color:#334155')+'">'+__xsEsc(r[4])+'</span> '+__xsEsc(r[5])+'</div></div>';
+        + '<div><span class="k" style="background:'+(KC[r[4]]||'#f1f5f9;color:#334155')+'">'+__xsEsc(r[4]==='작업'?'작업 이력':r[4])+'</span> '+__xsEsc(r[5])+'</div></div>';
     }).join('') + (rows.length>800?'<div style="text-align:center;color:#94a3b8;font-size:12px;padding:10px;">화면에는 최근 800건만 보여요. 전체는 CSV·엑셀로 받으세요.</div>':'')
     : '<div style="text-align:center;color:#94a3b8;padding:30px;">이 날 기록이 없어요</div>';
   }
@@ -22820,8 +22825,7 @@ window.yearEndExport = function(){
       <summary>⚙️ 설정 · 백업 <span style="font-weight:500;color:#94a3b8;">(가끔 쓰는 기능)</span></summary>
       <div class="am-list">
         <button onclick="amRun('openNotiSettings')">🔔 알림 설정</button>
-        <button onclick="amRun('openActLog')">📜 활동 로그 (모든 행동 · 아이디·시간 기록)</button>
-        <button onclick="amRun('openAuditPage')">📋 작업 이력 (등록·수정·삭제 요약)</button>
+        <button onclick="amRun('openActLog')">📜 활동 로그 · 작업 이력 (모든 행동·등록·수정·삭제)</button>
         <button onclick="amRun('openLockSettings')">🔒 잠금 설정</button>
         <button onclick="amRun('toggleAutoSync',true)">🔄 자동 동기화 켜기/끄기</button>
         <button onclick="amRun('cloudUploadAll',true)">☁️ 클라우드에 올리기</button>
