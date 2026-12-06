@@ -15852,7 +15852,7 @@ function caShowDetail(name){
   const overlay = document.createElement('div');
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:999999;display:flex;align-items:flex-end;justify-content:center;';
   overlay.innerHTML = `
-    <div class="ca-detail-sheet" style="background:#fff;width:100%;max-width:700px;max-height:92vh;border-radius:14px 14px 0 0;overflow-y:auto;font-family:'Noto Sans KR',sans-serif;padding-bottom:calc(150px + env(safe-area-inset-bottom));box-sizing:border-box;">
+    <div class="ca-detail-sheet" style="background:#fff;width:100%;max-width:700px;max-height:92vh;max-height:88dvh;border-radius:14px 14px 0 0;overflow-y:auto;font-family:'Noto Sans KR',sans-serif;padding-bottom:calc(150px + env(safe-area-inset-bottom));box-sizing:border-box;">
       <div class="ca-detail-head" style="position:sticky;top:0;background:#0d1b2a;padding:11px 13px;color:#fff;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-radius:14px 14px 0 0;z-index:5;">
         <div style="font-size:15px;font-weight:800;min-width:0;flex:1 1 150px;word-break:keep-all;line-height:1.3;">📋 ${name}</div>
         <div style="display:flex;gap:5px;align-items:center;flex:0 0 auto;">
