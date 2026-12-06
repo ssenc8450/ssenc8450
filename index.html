@@ -21580,7 +21580,7 @@ document.addEventListener('DOMContentLoaded', function(){
 </script>
 <!-- 🏧 현금인출 기록 -->
 <div id="cashModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;height:100%;z-index:1000001;background:#f1f5f9;flex-direction:column;overflow:hidden;font-family:'Noto Sans KR',sans-serif;">
-  <div style="flex:0 0 auto;z-index:2;background:#0d1b2a;color:#fff;padding:max(12px, env(safe-area-inset-top)) 12px 12px;display:flex;align-items:center;gap:10px;">
+  <div class="sp-head" style="flex:0 0 auto;z-index:2;background:#0d1b2a;color:#fff;padding:max(12px, env(safe-area-inset-top)) 12px 12px;display:flex;align-items:center;gap:10px;">
     <button onclick="closeCashLog()" style="flex:0 0 auto !important;width:auto !important;padding:6px 12px;border:none;border-radius:8px;background:rgba(255,255,255,0.12);color:#fff;font-size:15px;cursor:pointer;">←</button>
     <div style="font-size:16px;font-weight:800;flex:1;">🏧 현금인출</div>
   </div>
@@ -21608,11 +21608,11 @@ document.addEventListener('DOMContentLoaded', function(){
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
         <div style="background:#eff6ff;border-radius:10px;padding:12px;text-align:center;">
-          <div style="font-size:11px;color:#64748b;font-weight:700;">합계</div>
+          <div id="cs-sum-lb" style="font-size:11px;color:#64748b;font-weight:700;">합계</div>
           <div id="cs-sum" style="font-size:19px;font-weight:900;color:#1d4ed8;margin-top:2px;">₩0</div>
         </div>
         <div style="background:#f8fafc;border-radius:10px;padding:12px;text-align:center;">
-          <div style="font-size:11px;color:#64748b;font-weight:700;">건수</div>
+          <div id="cs-cnt-lb" style="font-size:11px;color:#64748b;font-weight:700;">건수</div>
           <div id="cs-cnt" style="font-size:19px;font-weight:900;color:#0f172a;margin-top:2px;">0건</div>
         </div>
       </div>
@@ -21628,6 +21628,7 @@ document.addEventListener('DOMContentLoaded', function(){
   </div>
 </div>
 <style>
+@media (display-mode: fullscreen), (display-mode: standalone){ #cashModal .sp-head{ padding-top:max(40px, env(safe-area-inset-top)) !important; } }
 #cashModal .cs-card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px;margin-bottom:12px;}
 #cashModal .cs-lb{display:block;font-size:11px;font-weight:700;color:#64748b;margin-bottom:4px;}
 #cashModal .cs-in{width:100%;box-sizing:border-box;padding:10px 11px;border:1.5px solid #e2e8f0;border-radius:9px;font-size:14px;font-family:'Noto Sans KR',sans-serif;background:#fff;color:#0f172a;outline:none;min-width:0;}
@@ -21702,7 +21703,19 @@ document.addEventListener('DOMContentLoaded', function(){
 
   window.csRender = function(){
     var rows=filtered(), sum=rows.reduce(function(s,r){return s+num(r.amount);},0);
-    $('cs-sum').textContent='₩'+won(sum); $('cs-cnt').textContent=rows.length+'건';
+    var per=$('cs-period').value||'all';
+    if(per==='all'){
+      $('cs-sum-lb').textContent='전체 합계'; $('cs-sum').textContent='₩'+won(sum);
+      $('cs-cnt-lb').textContent='건수'; $('cs-cnt').textContent=rows.length+'건';
+    } else {
+      // 왼쪽: 해당 연도 전체 합계 / 오른쪽: 선택한 달 합계(연도 선택이면 건수)
+      var y=per.slice(0,4), q=($('cs-q').value||'').trim().toLowerCase();
+      var yr=load().filter(function(r){ return (r.date||'').indexOf(y)===0 && (!q || ((r.loc||'')+' '+(r.memo||'')).toLowerCase().indexOf(q)!==-1); });
+      var ysum=yr.reduce(function(s,r){return s+num(r.amount);},0);
+      $('cs-sum-lb').textContent=y+'년 전체 합계 ('+yr.length+'건)'; $('cs-sum').textContent='₩'+won(ysum);
+      if(per.length===7){ $('cs-cnt-lb').textContent=(+per.slice(5))+'월 합계 ('+rows.length+'건)'; $('cs-cnt').textContent='₩'+won(sum); }
+      else { $('cs-cnt-lb').textContent='건수'; $('cs-cnt').textContent=rows.length+'건'; }
+    }
     // 연도/전체 선택 시 월별 합계
     var p=$('cs-period').value, bm=$('cs-bymonth');
     if(p==='all' || p.length===4){
