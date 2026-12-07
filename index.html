@@ -22594,22 +22594,49 @@ window.yearEndExport = function(){
 
   // ☁️ 업로드: Firestore 문서(하루 1개, 기기별 CSV 칸) + Storage에 CSV 파일
   var busy = false, lastErr = '', lastOkAt = 0;
-  function canUpload(){ return !!(window.fbReady && window.fbDb && window.fbSetDoc && window.fbGetDoc && window.fbAuth && window.fbAuth.currentUser); }
+  function canUpload(){ return !!(window.fbAuth && window.fbAuth.currentUser); }
+  // Firestore를 일반 웹 요청(REST)으로 읽고 씀 — 폰에서 Firebase 실시간 연결이 막혀도(unavailable) 동작
+  var REST = 'https://firestore.googleapis.com/v1/projects/program-c8a24/databases/(default)/documents/userdata/';
+  function token(){ return window.fbAuth.currentUser.getIdToken(); }
+  function restErr(status, body){
+    var e = new Error(status === 403 ? '권한 없음 (Firebase 규칙에서 막힘)' : status === 401 ? '로그인 만료 — 다시 로그인해 주세요' : ('서버 오류 '+status+' '+String(body||'').slice(0,80)));
+    e.code = status; return e;
+  }
+  function docGet(id){
+    function viaSdk(){ return window.fbGetDoc(window.fbDoc(window.fbDb,'userdata',id)).then(function(snap){ return snap.exists() ? snap.data() : {}; }); }
+    if(!canUpload()) return viaSdk();
+    return token().then(function(t){
+      return fetch(REST + encodeURIComponent(id), { headers:{ Authorization:'Bearer '+t } });
+    }).then(function(r){
+      if(r.status === 404) return {};
+      if(!r.ok) return r.text().then(function(b){ throw restErr(r.status, b); });
+      return r.json().then(function(j){ var d = {}; var f = j.fields || {}; Object.keys(f).forEach(function(k){ var v = f[k]; d[k] = v.stringValue != null ? v.stringValue : v.integerValue != null ? Number(v.integerValue) : v.doubleValue; }); return d; });
+    }, function(netErr){ if(netErr && netErr.code) throw netErr; return viaSdk(); });
+  }
+  function docPatch(id, upd){
+    var keys = Object.keys(upd), fields = {};
+    keys.forEach(function(k){ var v = upd[k]; fields[k] = typeof v === 'number' ? { integerValue: String(Math.round(v)) } : { stringValue: String(v) }; });
+    var q = keys.map(function(k){ return 'updateMask.fieldPaths=' + encodeURIComponent(k); }).join('&');
+    return token().then(function(t){
+      return fetch(REST + encodeURIComponent(id) + '?' + q, { method:'PATCH', headers:{ Authorization:'Bearer '+t, 'Content-Type':'application/json' }, body: JSON.stringify({ fields: fields }) });
+    }).then(function(r){
+      if(!r.ok) return r.text().then(function(b){ throw restErr(r.status, b); });
+    }, function(netErr){ if(netErr && netErr.code) throw netErr; return window.fbSetDoc(window.fbDoc(window.fbDb,'userdata',id), upd, { merge:true }); });
+  }
   window.actFlush = function(){
     if(busy || !queue.length || !canUpload()) return Promise.resolve(false);
     busy = true;
     var batch = queue.slice(), byDay = {};
     batch.forEach(function(r){ var day = r[0].slice(0,10); (byDay[day]=byDay[day]||[]).push(r); });
     return Promise.all(Object.keys(byDay).map(function(day){
-      var ref = window.fbDoc(window.fbDb, 'userdata', uid() + '_actlog_' + day.replace(/-/g,''));
-      return window.fbGetDoc(ref).then(function(snap){
-        var d = snap.exists() ? snap.data() : {};
+      var id = uid() + '_actlog_' + day.replace(/-/g,'');
+      return docGet(id).then(function(d){
         var part = 0; while(d['csv_'+devId+'_'+(part+1)] != null) part++;
         var field = 'csv_'+devId+'_'+part, prev = d[field] || '';
         var add = toCsv(byDay[day].map(function(r){ return r.concat([devId]); }));
         if(prev.length + add.length > 800000){ part++; field = 'csv_'+devId+'_'+part; prev = ''; }
         var upd = {}; upd[field] = prev ? prev + '\n' + add : add; upd._updated = Date.now(); upd._columns = HEAD.join(',');
-        return window.fbSetDoc(ref, upd, { merge:true }).then(function(){
+        return docPatch(id, upd).then(function(){
           // CSV 파일(엑셀로 바로 열림)도 함께 저장 — 실패해도 문서 기록은 유지
           if(window.fbUploadText){
             var all = []; Object.keys(d).concat([field]).forEach(function(k){ if(k.indexOf('csv_')===0){ var t = (k===field) ? upd[field] : d[k]; if(t) all.push(t); } });
@@ -22622,7 +22649,7 @@ window.yearEndExport = function(){
       queue.splice(0, batch.length); lastErr = ''; lastOkAt = Date.now();
       try{ if(queue.length) localStorage.setItem(PENDING, JSON.stringify(queue)); else localStorage.removeItem(PENDING); }catch(e){}
       return true;
-    }).catch(function(err){ lastErr = (err && (err.code || err.message)) || '오류'; console.warn('actlog upload', lastErr); return false; })
+    }).catch(function(err){ lastErr = !err ? '오류' : (typeof err.code === 'number' ? err.message : (err.code || err.message)); console.warn('actlog upload', lastErr); return false; })
       .then(function(r){ busy = false; return r; });
   };
   setInterval(function(){ actFlush(); }, 20000);
@@ -22760,7 +22787,7 @@ window.yearEndExport = function(){
     var devs = {}; _all.forEach(function(r){ devs[r[6]] = 1; });
     document.getElementById('al-sum').innerHTML = '☁️ Firebase 저장분 · '+_day+' · '+rows.length+'건'+(rows.length!==_all.length?' (전체 '+_all.length+'건)':'')+' · 기기 '+Object.keys(devs).length+'대'
       + (queue.length ? '<br>⏳ 아직 안 올라간 기록 '+queue.length+'건'+(canUpload()?' (곧 올라가요)':' — 구글 로그인하면 올라가요') : '')
-      + (lastErr ? '<br><span style="color:#dc2626;">⚠ 업로드 실패: '+__xsEsc(lastErr)+' (Firebase 규칙 확인 필요)</span>' : '');
+      + (lastErr ? '<br><span style="color:#dc2626;">⚠ 업로드 실패: '+__xsEsc(lastErr)+' — 20초마다 다시 시도해요</span>' : '');
     var box = document.getElementById('al-list');
     var show = rows.slice(0, 800);
     box.innerHTML = show.length ? show.map(function(r){
@@ -22773,16 +22800,15 @@ window.yearEndExport = function(){
     if(onlyFilter && _day === document.getElementById('al-day').value){ draw(); return; }
     _day = document.getElementById('al-day').value;
     var box = document.getElementById('al-list'); box.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:20px;">☁️ Firebase에서 불러오는 중...</div>';
-    if(!(window.fbReady && window.fbDb && window.fbGetDoc)){ _all = []; draw(); box.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:30px;">클라우드에 연결되지 않았어요</div>'; return; }
+    if(!canUpload()){ _all = []; draw(); box.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:30px;">구글 로그인을 해야 클라우드 기록을 볼 수 있어요</div>'; return; }
     actFlush().then(function(){
-      var ref = window.fbDoc(window.fbDb, 'userdata', uid() + '_actlog_' + _day.replace(/-/g,''));
-      return window.fbGetDoc(ref);
-    }).then(function(snap){
+      return docGet(uid() + '_actlog_' + _day.replace(/-/g,''));
+    }).then(function(d){
       var out = [];
-      if(snap && snap.exists()){ var d = snap.data(); Object.keys(d).forEach(function(k){ if(k.indexOf('csv_')===0 && d[k]) parseCsv(d[k]).forEach(function(r){ if(r.length >= 6) out.push(r); }); }); }
+      if(d){ Object.keys(d).forEach(function(k){ if(k.indexOf('csv_')===0 && d[k]) parseCsv(d[k]).forEach(function(r){ if(r.length >= 6) out.push(r); }); }); }
       _all = out.sort(function(a,b){ return a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0; });
       draw();
-    }).catch(function(err){ _all = []; draw(); box.innerHTML = '<div style="text-align:center;color:#dc2626;padding:30px;">불러오기 실패: '+__xsEsc(err && (err.code||err.message))+'</div>'; });
+    }).catch(function(err){ _all = []; draw(); box.innerHTML = '<div style="text-align:center;color:#dc2626;padding:30px;">불러오기 실패: '+__xsEsc(!err ? '오류' : (typeof err.code === 'number' ? err.message : (err.code||err.message)))+'</div>'; });
   };
   window.actExport = function(fmt){
     var rows = _rows.slice().reverse();
