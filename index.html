@@ -11476,9 +11476,13 @@ function mgOpen(){
   <div style="max-width:1200px;margin:0 auto;">
     <div style="display:flex;gap:8px;margin-bottom:12px;">
       <button id="gs-do-print-btn" style="padding:10px 20px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">🖨 인쇄</button>
+      <button onclick="gsDocZoom(-1)" style="width:auto;flex:0 0 auto;padding:10px 14px;background:#fff;color:#111;border:none;border-radius:8px;font-size:15px;font-weight:800;cursor:pointer;">－</button>
+      <button onclick="gsDocZoom(1)" style="width:auto;flex:0 0 auto;padding:10px 14px;background:#fff;color:#111;border:none;border-radius:8px;font-size:15px;font-weight:800;cursor:pointer;">＋</button>
       <button onclick="document.getElementById('gs-print-overlay').style.display='none'" style="padding:10px 20px;background:#6b7280;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">✕ 닫기</button>
     </div>
-    <div id="gs-print-doc" style="background:#fff;padding:30px 40px;border-radius:8px;box-shadow:0 4px 24px rgba(0,0,0,0.3);"></div>
+    <div id="gs-print-scroll" style="overflow:auto;-webkit-overflow-scrolling:touch;">
+      <div id="gs-print-doc" style="background:#fff;padding:30px 40px;border-radius:8px;box-shadow:0 4px 24px rgba(0,0,0,0.3);width:1100px;box-sizing:border-box;"></div>
+    </div>
   </div>
 </div>
 
@@ -12433,56 +12437,56 @@ function gsPrintClaim(id){
 
   document.getElementById('gs-print-doc').innerHTML = `
     <style>
-      .gpc2{font-family:'Noto Sans KR',sans-serif;color:#1f2937;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+      .gpc2{font-family:'Noto Sans KR',sans-serif;color:#111827;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
       .gpc2 .pg-title{text-align:center;font-family:'Noto Serif KR',serif;font-weight:700;color:#111;letter-spacing:22px;font-size:32px;padding:6px 0 12px;border-bottom:3px solid #1f2a44;}
-      .gpc2 .pg-sub{text-align:center;font-size:14px;font-weight:700;color:#374151;margin:10px 0 16px;}
+      .gpc2 .pg-sub{text-align:center;font-size:16px;font-weight:800;color:#111827;margin:10px 0 16px;}
       .gpc2 table{width:100%;border-collapse:collapse;}
       /* ── 갑지 상단 정보 ── */
-      .gpc2 .top-tbl td{border:1px solid #9aa3b2;padding:10px 14px;font-size:13px;vertical-align:middle;}
-      .gpc2 .top-tbl .site-big{font-size:17px;font-weight:800;text-align:center;padding:14px;}
-      .gpc2 .top-tbl .kv{font-weight:700;text-align:center;color:#374151;}
-      .gpc2 .top-tbl .lbl{background:#eef1f6;font-weight:700;text-align:center;color:#374151;white-space:nowrap;width:90px;}
-      .gpc2 .top-tbl .val{text-align:center;font-weight:700;}
+      .gpc2 .top-tbl td{border:1px solid #6b7280;padding:10px 14px;font-size:15px;vertical-align:middle;}
+      .gpc2 .top-tbl .site-big{font-size:20px;font-weight:800;text-align:center;padding:14px;}
+      .gpc2 .top-tbl .kv{font-weight:700;text-align:center;color:#111827;}
+      .gpc2 .top-tbl .lbl{background:#e5e9f0;font-weight:800;text-align:center;color:#111827;white-space:nowrap;width:90px;}
+      .gpc2 .top-tbl .val{text-align:center;font-weight:800;color:#111827;}
       /* ── 갑지 요약표 ── */
-      .gpc2 .sm{margin-top:18px;border:1px solid #1f2a44;}
-      .gpc2 .sm th{background:#1f2a44;color:#fff;padding:12px 10px;font-size:13px;font-weight:700;border:1px solid #33405c;text-align:center;letter-spacing:1px;height:42px;box-sizing:border-box;}
+      .gpc2 .sm{margin-top:14px;border:1px solid #1f2a44;}
+      .gpc2 .sm th{background:#1f2a44;color:#fff;padding:12px 10px;font-size:15px;font-weight:700;border:1px solid #33405c;text-align:center;letter-spacing:1px;height:42px;box-sizing:border-box;}
       .gpc2 .sm th.cur{background:#16233f;}
-      .gpc2 .sm td{padding:12px 10px;font-size:14px;text-align:right;border:1px solid #c3c9d4;height:42px;box-sizing:border-box;}
-      .gpc2 .sm td.rowlbl{background:#e9edf2;text-align:center;font-weight:700;color:#374151;}
+      .gpc2 .sm td{padding:12px 10px;font-size:17px;font-weight:600;color:#111827;text-align:right;border:1px solid #9aa3b2;height:42px;box-sizing:border-box;}
+      .gpc2 .sm td.rowlbl{background:#e5e9f0;text-align:center;font-weight:800;color:#111827;}
       .gpc2 .sm tr.vat td{background:#eaf0fb;}
       .gpc2 .sm td.curcol{background:#eef3fc;font-weight:800;color:#16233f;}
       .gpc2 .sm td.note{text-align:center;font-weight:800;color:#1e3a8a;}
-      .gpc2 .sm tr.grand td{background:#0d1526;color:#e9c46a;font-weight:800;font-size:15px;border-color:#0d1526;letter-spacing:1px;}
+      .gpc2 .sm tr.grand td{background:#0d1526;color:#ffd166;font-weight:900;font-size:18px;border-color:#0d1526;letter-spacing:1px;}
       .gpc2 .sm tr.grand td.rowlbl{background:#0d1526;color:#fff;text-align:center;letter-spacing:4px;}
       .gpc2 .sm tr.grand td.curcol{background:#0d1526;color:#ffd873;}
       /* ── 하단 문구/도장 ── */
-      .gpc2 .foot{margin-top:26px;text-align:center;}
-      .gpc2 .foot .msg{font-size:14px;color:#374151;}
-      .gpc2 .foot .dt{font-size:14px;color:#374151;margin-top:14px;}
-      .gpc2 .foot .co{position:relative;display:inline-block;margin-top:12px;font-size:20px;font-weight:900;letter-spacing:3px;color:#111;}
+      .gpc2 .foot{margin-top:18px;text-align:center;}
+      .gpc2 .foot .msg{font-size:17px;font-weight:600;color:#111827;}
+      .gpc2 .foot .dt{font-size:17px;font-weight:600;color:#111827;margin-top:14px;}
+      .gpc2 .foot .co{position:relative;display:inline-block;margin-top:12px;font-size:23px;font-weight:900;letter-spacing:3px;color:#111;}
       .gpc2 .foot .co img{position:absolute;top:-18px;right:-58px;width:74px;height:74px;opacity:0.9;}
       /* ── 세부내역 상단 5칸 ── */
-      .gpc2 .det-top td{border:1px solid #9aa3b2;padding:8px 10px;text-align:center;font-size:12px;}
-      .gpc2 .det-top .l{color:#6b7280;font-size:11px;}
-      .gpc2 .det-top .v{font-weight:800;color:#111;margin-top:3px;font-size:13px;}
+      .gpc2 .det-top td{border:1px solid #6b7280;padding:8px 10px;text-align:center;font-size:14px;}
+      .gpc2 .det-top .l{color:#374151;font-size:12.5px;font-weight:700;}
+      .gpc2 .det-top .v{font-weight:800;color:#111;margin-top:3px;font-size:15px;}
       /* ── 세부내역 품목표 ── */
       .gpc2 .det{margin-top:14px;border:1px solid #1f2a44;table-layout:fixed;}
-      .gpc2 .det th{background:#1f2a44;color:#fff;padding:9px 5px;font-size:13px;font-weight:700;border:1px solid #33405c;text-align:center;line-height:1.25;height:38px;box-sizing:border-box;}
+      .gpc2 .det th{background:#1f2a44;color:#fff;padding:9px 5px;font-size:14.5px;font-weight:700;border:1px solid #33405c;text-align:center;line-height:1.25;height:38px;box-sizing:border-box;}
       .gpc2 .det th.cur{background:#16233f;}
-      .gpc2 .det th sub{display:block;font-weight:400;font-size:10px;color:#c9d2e3;}
-      .gpc2 .det td{border:1px solid #c3c9d4;padding:9px 5px;font-size:13px;text-align:center;vertical-align:middle;height:38px;box-sizing:border-box;}
-      .gpc2 .det td.nm{text-align:left;font-weight:700;padding-left:10px;font-size:13px;}
-      .gpc2 .det td.ct{color:#374151;}
+      .gpc2 .det th sub{display:block;font-weight:600;font-size:12px;color:#e2e8f0;}
+      .gpc2 .det td{border:1px solid #9aa3b2;padding:8px 6px;font-size:15px;font-weight:600;color:#111827;text-align:center;vertical-align:middle;height:38px;box-sizing:border-box;}
+      .gpc2 .det td.nm{text-align:left;font-weight:800;padding-left:10px;font-size:15px;}
+      .gpc2 .det td.ct{color:#111827;}
       .gpc2 .det td.num{text-align:right;}
       .gpc2 .det td.qa{text-align:right;line-height:1.3;}
-      .gpc2 .det td.qa b{font-weight:800;font-size:12px;}
-      .gpc2 .det td.qa span{display:block;color:#6b7280;font-size:11px;}
+      .gpc2 .det td.qa b{font-weight:800;font-size:15px;}
+      .gpc2 .det td.qa span{display:block;color:#1f2937;font-size:13.5px;font-weight:600;}
       .gpc2 .det td.qa.cur{background:#eef3fc;}
       .gpc2 .det td.qa.cur b{color:#16233f;}
       .gpc2 .det td.pct{font-weight:800;}
       .gpc2 .det tr:nth-child(even) td{background:#fafbfd;}
       .gpc2 .det tr:nth-child(even) td.qa.cur{background:#eef3fc;}
-      .gpc2 .det tr.tot td{background:#0d1526;color:#e9c46a;font-weight:800;font-size:12px;border-color:#0d1526;text-align:right;padding:7px 8px;}
+      .gpc2 .det tr.tot td{background:#0d1526;color:#ffd166;font-weight:900;font-size:15px;border-color:#0d1526;text-align:right;padding:7px 8px;}
       .gpc2 .det tr.tot td.tl{text-align:center;letter-spacing:6px;color:#fff;}
       .page-break{page-break-after:always;break-after:page;}
     </style>
@@ -12496,7 +12500,7 @@ function gsPrintClaim(id){
         <tr>
           <td class="site-big" rowspan="2" style="width:42%;">
             ${siteNm}
-            <div style="font-size:12px;font-weight:600;color:#374151;margin-top:10px;line-height:2.1;">
+            <div style="font-size:14.5px;font-weight:700;color:#111827;margin-top:10px;line-height:2;">
               거래처명 &nbsp;${clientNm}<br>
               용역구분 &nbsp;${roundNm}<br>
               청구일자 &nbsp;${c.date||'-'}
@@ -12511,7 +12515,7 @@ function gsPrintClaim(id){
           <td class="lbl">계약금액</td><td class="val" colspan="3" style="font-size:15px;font-weight:800;">₩ ${gsFmt(supplyContract)} 원</td>
         </tr>
         <tr>
-          <td class="lbl">부 가 세</td><td class="val" colspan="3" style="color:#6b7280;">VAT 별도</td>
+          <td class="lbl">부 가 세</td><td class="val" colspan="3" style="color:#374151;">VAT 별도</td>
         </tr>
       </table>
 
@@ -12629,6 +12633,7 @@ function gsPrintClaim(id){
   `;
 
   document.getElementById('gs-print-overlay').style.display='block';
+  gsDocZoom(0);
 
   // 인쇄 버튼: 화면의 청구서를 PDF로 저장 (설치형 앱 안전 — 인쇄 대화상자/새 창 없음)
   const printBtn = document.getElementById('gs-do-print-btn');
@@ -12639,6 +12644,16 @@ function gsPrintClaim(id){
   }
 }
 
+// 청구서 화면 확대/축소 (실제 종이 크기로 그리고 화면 폭에 맞춰 줄임 → 글씨 깨짐·잘림 없음)
+var _gsDocZ = null;
+function gsDocZoom(dir){
+  var d = document.getElementById('gs-print-doc'); if(!d) return;
+  var fit = Math.min(1, (window.innerWidth - 40) / 1100);
+  // 폰처럼 좁은 화면에선 다 맞추면 글씨가 너무 작아짐 → 읽을 수 있는 크기(75%)로 열고 옆으로 밀어서 보기
+  if(dir === 0 || _gsDocZ == null) _gsDocZ = Math.max(fit, 0.75);
+  else _gsDocZ = Math.max(0.3, Math.min(1.6, _gsDocZ + dir * 0.15));
+  d.style.zoom = _gsDocZ;
+}
 // 기성청구서 → PDF (html2canvas + jsPDF)
 function gsSaveClaimPDF(c){
   const el = document.getElementById('gs-print-doc');
