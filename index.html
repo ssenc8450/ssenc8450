@@ -966,6 +966,13 @@ html.theme-dark .leaflet-tile-pane img, html.theme-dark .leaflet-marker-pane img
         <div class="s">현장 계측 데이터 관리</div>
       </div>
     </button>
+    <button class="menu-btn menu-btn-site" onclick="closeDrawer();openMsrReport()">
+      <div class="menu-btn-icon">📑</div>
+      <div class="menu-btn-text">
+        <div class="t">계측 보고서</div>
+        <div class="s">주간 계측관리 보고서 작성</div>
+      </div>
+    </button>
     <button class="menu-btn menu-btn-quote" onclick="closeDrawer();openApp('quote')">
       <div class="menu-btn-icon">📋</div>
       <div class="menu-btn-text">
@@ -1145,6 +1152,7 @@ html.theme-dark .leaflet-tile-pane img, html.theme-dark .leaflet-marker-pane img
       <div class="card">
         <div style="display:flex; align-items:center; gap:8px; margin-bottom:2px;">
           <div id="currentSiteTitle" style="font-size:18px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1;">현장명</div>
+          <button onclick="openMsrReport(true)" title="계측관리 보고서 만들기" style="width:auto; padding:4px 9px; background:#e8f0fe; border:1px solid #bfdbfe; border-radius:8px; color:#1e40af; cursor:pointer; font-size:12px; font-weight:800; flex-shrink:0;">📑 계측보고서</button>
           <button onclick="openSiteReport()" style="width:auto; padding:4px 9px; background:#fee500; border:none; border-radius:8px; color:#191919; cursor:pointer; font-size:12px; font-weight:800; flex-shrink:0;">💬 보고</button>
           <button id="editSiteNameBtn" style="width:auto; padding:4px 8px; background:none; border:1px solid var(--border); border-radius:8px; color:var(--text-sub); cursor:pointer; font-size:12px; display:flex; align-items:center; gap:3px; flex-shrink:0;">
             <i data-lucide="pencil" size="12"></i> 수정
@@ -3747,6 +3755,16 @@ function doQuickLogin(){
 }
 
 window._appNavStack = window._appNavStack || [];
+// 📑 계측관리 보고서 프로그램(monitoring/)으로 이동 — 같은 저장소(localStorage)를 읽어 현장·계측값을 자동으로 가져감
+function openMsrReport(curSite){
+  try { if(typeof saveState==='function') saveState(); } catch(e){}
+  try { if(window._pendingLocalChange && typeof autoSyncUpload==='function') autoSyncUpload(true); } catch(e){}
+  var url = 'monitoring/index.html';
+  try {
+    if(curSite){ var st = state.sites[state.selectedSiteIdx]; if(st && st.name) url += '?site=' + encodeURIComponent(st.name); }
+  } catch(e){}
+  setTimeout(function(){ location.href = url; }, 150);
+}
 function openApp(type) {
   if(type==='siteProfit'){ try{ openSiteProfit(); }catch(e){} return; }
   if(type==='annualReport'){ try{ openAnnualReport(); }catch(e){} return; }
