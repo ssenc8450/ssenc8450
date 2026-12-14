@@ -73,6 +73,7 @@ iframe.prev{width:100%;height:80vh;border:1px solid var(--line);border-radius:8p
 .slot .ph img{max-width:100%;max-height:100%;object-fit:contain}
 .slot input{width:100%;font-size:13px}
 .unk{display:flex;flex-wrap:wrap;gap:6px 18px}.unk label{display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}.unk input[type=checkbox]{width:auto}
+.scards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}.scard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}.scard.cur{border-color:#257de0;box-shadow:0 0 0 2px #257de022}.scard.closed{opacity:.6}.sname{font-weight:700;font-size:15px;line-height:1.35}.sgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 10px;margin:10px 0 6px;font-size:13px}.sgrid span{display:block;color:var(--sub);font-size:11px}.sover{background:#fdeaea;color:#b42b2b;border-radius:6px;padding:4px 8px;font-size:12.5px;font-weight:600;margin:4px 0}
 .subnav{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.subnav button{padding:8px 14px;border-radius:18px;border:1px solid #c9d1db;background:#fff;cursor:pointer;font-family:inherit;font-size:13px;color:#333}.subnav button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 table.gridt{width:auto}table.gridt td{padding:3px 4px}table.gridt th{text-align:center}table.gridt input{width:84px;padding:4px 6px;font-size:13px;text-align:right}table.gridt input.gd{width:112px;text-align:left;background:#f7f9fb}table.gridt th:first-child,table.gridt td:first-child{position:sticky;left:0;background:#fff;z-index:1}
 @media(max-width:640px){.grid2,.grid3{grid-template-columns:1fr}main{padding:10px}nav{top:86px}}
@@ -81,7 +82,7 @@ table.gridt{width:auto}table.gridt td{padding:3px 4px}table.gridt th{text-align:
 <body>
 <header>
   <h1>📈 계측관리 보고서</h1>
-  <select id="siteSel" aria-label="현장 선택"></select>
+  <span id="siteCnt" style="color:#aeb8c6;font-size:12px;margin-right:6px;cursor:pointer" onclick="go('site')"></span><select id="siteSel" aria-label="현장 선택"></select>
 </header>
 <nav id="nav"></nav>
 <main id="main"></main>
@@ -295,13 +296,15 @@ function pickImage(cb,opt){opt=opt||{};const inp=document.createElement('input')
     cb(opt.png?c.toDataURL('image/png'):c.toDataURL('image/jpeg',0.8));};im.src=rd.result;};rd.readAsDataURL(f);};inp.click();}
 
 /* ================= 화면 ================= */
-const TABS=[['dash','대시보드'],['input','측정값 입력'],['inst','계측기'],['report','보고서'],['site','현장'],['admin','⚙ 관리자']];
+const TABS=[['site','전체 현장'],['dash','대시보드'],['input','측정값 입력'],['inst','계측기'],['report','보고서'],['admin','⚙ 관리자']];
 function go(t){S.tab=t;save();render();window.scrollTo(0,0);}
 function render(){
   const sel=$('#siteSel');
   if(S.cur&&!curSite())S.cur=null;
   if(!S.cur&&S.sites.length)S.cur=S.sites[0].id;
-  sel.innerHTML=S.sites.length?S.sites.map(s=>`<option value="${s.id}"${s.id===S.cur?' selected':''}>${esc(s.name)}</option>`).join(''):'<option>현장을 먼저 등록하세요</option>';
+  const opt=s=>`<option value="${s.id}"${s.id===S.cur?' selected':''}>${esc(s.name)}</option>`,cl=S.sites.filter(s=>s.closed);
+  sel.innerHTML=S.sites.length?S.sites.filter(s=>!s.closed).map(opt).join('')+(cl.length?`<optgroup label="종료 현장">${cl.map(opt).join('')}</optgroup>`:''):'<option>현장을 먼저 등록하세요</option>';
+  $('#siteCnt').textContent=S.sites.length>1?`현장 ${S.sites.filter(s=>!s.closed).length}곳`:'';
   $('#nav').innerHTML=TABS.map(([k,v])=>`<button class="${S.tab===k?'on':''}" onclick="go('${k}')">${v}</button>`).join('');
   const need=['dash','input','inst','report'];
   if(need.includes(S.tab)&&!curSite()){
@@ -644,12 +647,76 @@ function delRead(rid,iid){if(!confirm('이 측정 기록을 삭제할까요?'))r
 const SITE_F=[['name','공사명 *'],['location','공사 위치'],['client','발주처'],['builder','시공사'],['cm','건설사업관리단(감리)'],['excav','굴착 깊이'],['wall','흙막이 공법'],['water','차수 공법'],['support','버팀 공법'],['period','과업 기간'],['manager','계측 담당자'],['freq','보고 주기(일)']];
 const DEF_FREQ='모든 계측기 | 굴착 중 2회 / 1주\n모든 계측기 | 굴착 후 1회 / 1주';
 const DEF_CRITNOTE='※ 현장적용 계측관리기준은 지하안전영향평가 표준매뉴얼 중 P.174 중 일부 관리기준치 적용';
+function siteInfo(s){const r=rcfg(s),insts=instsOf(s.id),sts=insts.map(i=>statusOf(i,r.end));
+  const lv=sts.reduce((m,x)=>x.level!==9&&x.level>m?x.level:m,-1);
+  const last=sts.map(x=>x.cur&&x.cur.date).filter(Boolean).sort().pop()||'';
+  const due=Math.round((new Date(r.date)-new Date(today()))/864e5);
+  const meas=new Set(S.readings.filter(x=>x.date>=r.start&&x.date<=r.end&&insts.some(i=>i.id===x.instId)).map(x=>x.instId)).size;
+  const act=insts.filter(i=>!i.state||i.state==='정상').length;
+  return {r,insts,lv,last,due,meas,act,over:sts.filter(x=>x.level>=1&&x.level<9).length};}
+function dueTxt(d){return d<0?`<b style="color:#dc3c3d">${-d}일 지남</b>`:d===0?'<b style="color:#c47d00">오늘</b>':`D-${d}`;}
 function vSite(){
-  let h=`<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">현장 목록</h2><button class="btn pri" onclick="editSite()">+ 현장 추가</button></div></div>`;
-  h+=S.sites.length?`<div class="card tw"><table class="t"><tr><th>공사명</th><th>위치</th><th>발주처</th><th>시공사</th><th class="n">계측기</th><th class="n">주기</th><th></th></tr>`+
-   S.sites.map(s=>`<tr><td><b>${esc(s.name)}</b>${s.id===S.cur?' <span class="st st0">선택됨</span>':''}</td><td>${esc(s.location)}</td><td>${esc(s.client)}</td><td>${esc(s.builder)}</td><td class="n">${instsOf(s.id).length}</td><td class="n">${esc(s.freq||7)}일</td><td style="white-space:nowrap"><button class="btn sm" onclick="S.cur='${s.id}';save();go('dash')">선택</button> <button class="btn sm" onclick="editSite('${s.id}')">수정</button></td></tr>`).join('')+'</table></div>':'<div class="card empty">등록된 현장이 없습니다.</div>';
+  S.sub=S.sub||{};const showClosed=S.sub.siteClosed;
+  const act=S.sites.filter(s=>!s.closed),cl=S.sites.filter(s=>s.closed),info={};S.sites.forEach(s=>info[s.id]=siteInfo(s));
+  const dueSoon=act.filter(s=>info[s.id].due<=2).length,overS=act.filter(s=>info[s.id].lv>=1).length;
+  let h=`<div class="tiles"><div class="tile"><div class="k">진행 중 현장</div><div class="v">${act.length}</div></div><div class="tile"><div class="k">보고 임박·지남 (2일 이내)</div><div class="v"${dueSoon?' style="color:#c47d00"':''}>${dueSoon}</div></div><div class="tile"><div class="k">관리기준 초과 현장</div><div class="v"${overS?' style="color:#dc3c3d"':''}>${overS}</div></div><div class="tile"><div class="k">종료 현장</div><div class="v">${cl.length}</div></div></div>`;
+  h+=`<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">전체 현장</h2><div class="row"><button class="btn" onclick="vBatch()">📑 여러 현장 한꺼번에</button><button class="btn pri" onclick="editSite()">+ 새 현장</button></div></div>
+   <p class="muted" style="margin:6px 0 0">현장마다 계측기·측정값·보고서 회차·사진이 따로 저장됩니다. [보고서]를 누르면 그 현장으로 바뀌어 바로 작성 화면이 열립니다. 비슷한 현장은 [복사]로 계측기 구성과 현장 정보를 그대로 가져와 시작하세요.</p></div>`;
+  const list=showClosed?S.sites:act;
+  if(!S.sites.length)h+='<div class="card empty"><p>등록된 현장이 없습니다.</p><p><button class="btn pri" onclick="editSite()">+ 새 현장</button> <button class="btn" onclick="loadSample()">예시 데이터 불러오기</button></p></div>';
+  h+=`<div class="scards">${list.sort((a,b)=>(a.closed?1:0)-(b.closed?1:0)||info[a.id].due-info[b.id].due).map(s=>{const f=info[s.id],r=f.r;
+    return `<div class="scard${s.id===S.cur?' cur':''}${s.closed?' closed':''}"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><div><div class="sname">${esc(s.name)}</div><div class="muted">${esc(s.location||'')}${s.builder?' · '+esc(s.builder):''}</div></div>${s.closed?'<span class="st st9">종료</span>':f.lv>=0?pill(f.lv):pill(9)}</div>
+     <div class="sgrid"><div><span>보고</span><b>제${r.round}회</b></div><div><span>계측 기간</span>${r.start.slice(5)} ~ ${r.end.slice(5)}</div><div><span>보고일</span>${r.date.slice(5)} ${s.closed?'':'('+dueTxt(f.due)+')'}</div>
+      <div><span>계측기</span>${f.insts.length}개</div><div><span>이번 회차 측정</span>${f.meas}/${f.act}</div><div><span>최근 측정</span>${f.last?f.last.slice(5):'-'}</div></div>
+     ${f.over?`<div class="sover">⚠ 관리기준 초과 ${f.over}개소</div>`:''}
+     ${(r.hist||[]).length?`<div class="muted" style="font-size:12px">최근 발행: 제${r.hist[r.hist.length-1].round}회 (${r.hist[r.hist.length-1].date})</div>`:''}
+     <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" onclick="openSite('${s.id}','dash')">대시보드</button><button class="btn sm" onclick="openSite('${s.id}','input')">측정값 입력</button><button class="btn sm pri" onclick="openSite('${s.id}','report')">보고서</button><span style="flex:1"></span><button class="btn sm" onclick="editSite('${s.id}')">수정</button><button class="btn sm" onclick="copySite('${s.id}')">복사</button><button class="btn sm" onclick="closeSite('${s.id}')">${s.closed?'재개':'종료'}</button></div></div>`;}).join('')}</div>`;
+  if(cl.length)h+=`<div class="row" style="justify-content:center;margin-top:10px"><button class="btn" onclick="S.sub.siteClosed=!S.sub.siteClosed;save();vSite()">${showClosed?'종료 현장 숨기기':`종료 현장 ${cl.length}개 보기`}</button></div>`;
   $('#main').innerHTML=h;
 }
+function openSite(id,tab){S.cur=id;go(tab);}
+function closeSite(id){const s=siteById(id);if(!s.closed&&!confirm(`"${s.name}" 현장을 종료(준공) 처리할까요?\n데이터는 그대로 남고, 목록과 현장 선택에서만 숨겨집니다.`))return;s.closed=!s.closed;if(s.closed&&S.cur===id){const a=S.sites.find(x=>!x.closed);if(a)S.cur=a.id;}save();render();}
+function copySite(id){const src=siteById(id);
+  openDlg('현장 복사',`<p class="muted">"${esc(src.name)}"의 현장 정보와 계측기 구성을 복사해 새 현장을 만듭니다. 측정값은 복사하지 않습니다.</p>
+   <div class="grid2"><label class="full">새 공사명<input id="cpName" value="${esc(src.name)} (복사)"></label>
+   <label>첫 보고 회차<input id="cpRound" type="number" value="1" min="1"></label><label>첫 계측 기간 종료일<input id="cpEnd" type="date" value="${today()}"></label></div>
+   <div style="margin-top:10px;font-size:14px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cpInst" checked> 계측기 목록 복사 (${instsOf(id).length}개, 초기치는 비움)</label>
+   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cpImg"> 위치도·평면도 이미지 복사</label></div>
+   <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn pri" onclick="doCopySite('${id}')">복사해서 만들기</button></div>`);}
+function doCopySite(id){const src=siteById(id),name=$('#cpName').value.trim();if(!name){alert('공사명을 입력하세요');return;}
+  const s=JSON.parse(JSON.stringify(src));s.id=uid();s.name=name;delete s.closed;if(!$('#cpImg').checked){delete s.mapImg;delete s.planImg;}
+  const end=$('#cpEnd').value||today();s.report={round:+$('#cpRound').value||1,end,start:addDays(end,-(+s.freq||7)+1),date:end,opinion:'',photos:[],notes:{},hist:[]};
+  S.sites.push(s);
+  if($('#cpInst').checked)instsOf(id).forEach(i=>S.instruments.push(Object.assign(JSON.parse(JSON.stringify(i)),{id:uid(),siteId:s.id,initial:'',state:'정상',installDate:''})));
+  S.cur=s.id;save();closeDlg();toast('새 현장을 만들었습니다');go('site');}
+/* 여러 현장 한꺼번에 */
+function vBatch(){const act=S.sites.filter(s=>!s.closed);
+  openDlg('여러 현장 한꺼번에',`<p class="muted">현장을 골라 보고서를 한꺼번에 내려받거나, 전 현장 현황을 한 장으로 출력합니다. 각 보고서는 현장별로 저장된 회차·기간·사진·소견으로 만들어집니다.</p>
+   <div style="max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">${act.map(s=>{const f=siteInfo(s);return `<label style="display:flex;gap:8px;align-items:center;padding:5px 0;font-size:14px"><input type="checkbox" class="bSel" value="${s.id}" ${f.due<=2?'checked':''}> <span style="flex:1">${esc(s.name)}</span><span class="muted">제${f.r.round}회 · ${f.r.date} ${dueTxt(f.due)}</span></label>`;}).join('')}</div>
+   <div class="row" style="margin-top:6px"><button class="btn sm" onclick="document.querySelectorAll('.bSel').forEach(c=>c.checked=true)">전체 선택</button><button class="btn sm" onclick="document.querySelectorAll('.bSel').forEach(c=>c.checked=false)">선택 해제</button></div>
+   <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn pri" onclick="batchPrint()">🖨 선택 현장 보고서 모아 인쇄/PDF</button><button class="btn" onclick="batchHtml()">HTML 파일로 각각 저장</button><button class="btn" onclick="batchSummary()">📋 전 현장 현황표</button><button class="btn" onclick="batchNext()">선택 현장 다음 회차로</button></div>
+   <p class="muted">모아 인쇄는 선택한 현장 보고서를 순서대로 이어 붙여 한 번에 인쇄(PDF)합니다. 현장마다 PDF 파일을 따로 원하면 [HTML 파일로 각각 저장] 후 열어서 인쇄하거나, 각 현장의 보고서 화면에서 인쇄하세요.</p>`);}
+const bSel=()=>[...document.querySelectorAll('.bSel:checked')].map(c=>siteById(c.value));
+function batchHtml(){const ss=bSel();if(!ss.length){alert('현장을 고르세요');return;}ss.forEach((s,k)=>setTimeout(()=>download(rName(s,'html'),buildReport(s),'text/html'),k*400));toast(`${ss.length}개 저장 중`);}
+function batchPrint(){const ss=bSel();if(!ss.length){alert('현장을 고르세요');return;}
+  /* 현장마다 머리말(회차)이 맞도록 이름 붙은 페이지(page:sN)로 나눠 이어 붙임 */
+  let css='',body='';ss.forEach((s,k)=>{const d=buildReport(s);const st=d.match(/<style>([\s\S]*?)<\/style>/)[1];
+    if(!k)css+=st.slice(0,st.lastIndexOf('@page{@top-center'));
+    const pg=st.slice(st.lastIndexOf('@page{@top-center'),st.lastIndexOf('@page:first'));
+    css+=pg.replace('@page{',`@page s${k}{`)+`@page s${k}c{@top-center{content:none;border:0}@top-right{content:none}@bottom-center{content:none}@bottom-right{content:none}}.s${k}{page:s${k}}.s${k} .cover{page:s${k}c}`;
+    body+=`<div class="s${k}"${k?' style="break-before:page"':''}>${d.replace(/^[\s\S]*?<body[^>]*>/,'').replace(/<\/body>[\s\S]*$/,'')}</div>`;});
+  printDoc(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>계측보고서 모음 ${today()}</title><style>${css}</style></head><body>${body}</body></html>`);}
+function printDoc(html){let f=$('#bFrame');if(!f){f=document.createElement('iframe');f.id='bFrame';f.style.cssText='position:fixed;width:0;height:0;border:0;right:0;bottom:0';document.body.appendChild(f);}
+  f.srcdoc=html;f.onload=()=>setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print();},400);}
+function summaryHtml(ss){const co=esc(S.settings.company||'');
+  const rows=ss.map((s,k)=>{const f=siteInfo(s),r=f.r;const types=S.types.filter(t=>f.insts.some(i=>i.typeId===t.id));
+    const bad=f.insts.map(i=>statusOf(i,r.end)).filter(x=>x.level>=1&&x.level<9).map(x=>`${x.inst.no}(${ST[x.level].k})`);
+    return `<tr><td>${k+1}</td><td style="text-align:left">${esc(s.name)}</td><td>제${r.round}회</td><td>${r.start} ~ ${r.end}</td><td>${f.insts.length}</td><td>${f.meas}/${f.act}</td><td style="text-align:left">${types.map(t=>esc(t.name)).join(', ')}</td><td><span style="color:${f.lv>=0?STC[f.lv]:'#888'};font-weight:700">${f.lv>=0?ST[f.lv].k:'미측정'}</span></td><td style="text-align:left">${bad.join(', ')||'-'}</td><td>${esc(s.manager||'')}</td></tr>`;}).join('');
+  return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>전 현장 계측 현황</title><style>@page{size:A4 landscape;margin:14mm}body{font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;color:#191919;-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{font-size:20px;margin:0 0 4px}.m{color:#555;font-size:12px;margin-bottom:12px}table{border-collapse:collapse;width:100%;font-size:11.5px}th,td{border:1px solid #9aa3ad;padding:5px 6px;text-align:center}th{background:#e9edf2;white-space:nowrap}</style></head><body><h1>전 현장 계측 현황</h1><div class="m">${co} · 기준일 ${today()} · ${ss.length}개 현장</div><table><tr><th>No</th><th>공사명</th><th>회차</th><th>계측 기간</th><th>계측기</th><th>회차 측정</th><th>계측 항목</th><th>종합 판정</th><th>관리기준 초과</th><th>담당</th></tr>${rows}</table></body></html>`;}
+function batchSummary(){const ss=bSel().length?bSel():S.sites.filter(s=>!s.closed);printDoc(summaryHtml(ss));}
+function batchNext(){const ss=bSel();if(!ss.length){alert('현장을 고르세요');return;}if(!confirm(`${ss.length}개 현장을 각각 다음 회차로 넘깁니다. 현재 회차는 발행 이력에 기록되고, 소견은 비워집니다.`))return;ss.forEach(advRound);save();closeDlg();render();toast('다음 회차로 넘겼습니다');}
+function advRound(site){const r=rcfg(site),f=+site.freq||7,lv=siteInfo(site).lv;r.hist=r.hist||[];r.hist.push({round:r.round,start:r.start,end:r.end,date:r.date,lv,at:today()});
+  r.round++;r.start=addDays(r.end,1);r.end=addDays(r.end,f);r.date=r.end;r.opinion='';r.notes={};}
 function editSite(id){
   const s=id?siteById(id):{freq:7};
   openDlg(id?'현장 수정':'현장 추가','<div class="grid2">'+SITE_F.map(([k,l])=>`<label${k==='name'||k==='location'?' class="full"':''}>${l}<input id="s_${k}" ${k==='freq'?'type="number"':''} value="${esc(s[k])}"${k==='excav'?' placeholder="예: 5.20m ~ 19.85m"':k==='wall'?' placeholder="예: C.I.P(C.T.C 530) 공법 + 흙막이판 공법"':''}></label>`).join('')+
@@ -777,7 +844,7 @@ function vReport(){
   const site=curSite(),r=rcfg(site),types=S.types.filter(t=>instsOf(site.id).some(i=>i.typeId===t.id));
   const slot=(img,cap,onPick,onDel,capId)=>`<div class="slot"><div class="ph">${img?`<img src="${img}">`:'사진 없음'}</div>${capId?`<input id="${capId}" value="${esc(cap||'')}" placeholder="사진 설명">`:`<div class="muted">${esc(cap)}</div>`}<div class="row"><button class="btn sm" onclick="${onPick}">사진 선택</button>${img?`<button class="btn sm dan" onclick="${onDel}">삭제</button>`:''}</div></div>`;
   $('#main').innerHTML=`<div class="card"><h2>보고서 작성 — ${esc(site.name)}</h2>
-   <div class="row"><label>회차<input type="number" id="rRound" value="${r.round}" min="1" style="width:80px"></label><label>계측 기간 시작<input type="date" id="rStart" value="${r.start}"></label><label>계측 기간 종료<input type="date" id="rEnd" value="${r.end}"></label><label>보고일<input type="date" id="rDate" value="${r.date}"></label></div></div>
+   <div class="row"><label>회차<input type="number" id="rRound" value="${r.round}" min="1" style="width:80px"></label><label>계측 기간 시작<input type="date" id="rStart" value="${r.start}"></label><label>계측 기간 종료<input type="date" id="rEnd" value="${r.end}"></label><label>보고일<input type="date" id="rDate" value="${r.date}"></label></div>${(r.hist||[]).length?`<details style="margin-top:8px"><summary class="muted" style="cursor:pointer">발행 이력 ${r.hist.length}건</summary><table class="t" style="margin-top:6px"><tr><th>회차</th><th>계측 기간</th><th>보고일</th><th>종합 판정</th></tr>${r.hist.slice().reverse().map(x=>`<tr><td>제${x.round}회</td><td>${x.start} ~ ${x.end}</td><td>${x.date}</td><td>${x.lv>=0?pill(x.lv):pill(9)}</td></tr>`).join('')}</table></details>`:''}</div>
    <div class="card"><h2>사진 · 도면</h2><p class="muted">사진은 자동으로 줄여서 저장됩니다. 위치도·평면도는 현장마다 한 번만 올리면 매 회차 그대로 쓰입니다.</p>
    <h3>1.2.2 과업대상 구간 (위치도) · 부록 계측기 평면도</h3><div class="imgs">
     ${slot(site.mapImg,'위치도',"pickImage(d=>{curSite().mapImg=d;save();vReport();})","delete curSite().mapImg;save();vReport()")}
@@ -803,7 +870,7 @@ function rName(site,ext){const r=rcfg(site);return `${r.round}회차_${site.name
 function rHtml(){rSave();download(rName(curSite(),'html'),buildReport(curSite()),'text/html');}
 function rNext(){rSave();const site=curSite(),r=rcfg(site),f=+site.freq||7;
   if(!confirm(`제${r.round+1}회 보고서로 넘어갑니다. (기간 ${addDays(r.end,1)} ~ ${addDays(r.end,f)})\n종합 소견·추가 소견은 비워지고, 사진은 그대로 유지됩니다.`))return;
-  r.round++;r.start=addDays(r.end,1);r.end=addDays(r.end,f);r.date=r.end;r.opinion='';r.notes={};save();vReport();}
+  advRound(site);save();vReport();toast('제'+r.round+'회로 넘어갔습니다');}
 function rCsv(){rSave();const site=curSite(),r=rcfg(site),insts=instsOf(site.id);
   const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
   let c=[['현장',site.name],['회차',r.round],['기간',r.start+' ~ '+r.end],[]].map(a=>a.map(q).join(',')).join('\n')+'\n';
