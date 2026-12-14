@@ -79,6 +79,31 @@ iframe.prev{width:100%;height:80vh;border:1px solid var(--line);border-radius:8p
 .tpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}.tpick button{text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 12px;cursor:pointer;font-family:inherit;display:flex;flex-direction:column;gap:2px}.tpick button:hover{border-color:#257de0}.tpick span{font-size:12px;color:var(--sub)}.tpick small{font-size:11px;color:#888}.tpick .newt{border-style:dashed;color:#257de0}
 .crumb{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;margin-bottom:10px}.crumb a{color:#257de0;cursor:pointer}.g2{display:grid;grid-template-columns:1.6fr 1fr;gap:12px}.g2>.card{margin:0 0 12px}@media(max-width:820px){.g2{grid-template-columns:1fr}}
 .iphoto{background:#f3f5f8;border-radius:8px;min-height:140px;display:flex;align-items:center;justify-content:center;overflow:hidden}.iphoto img{max-width:100%;max-height:260px}table.kv th{width:90px;text-align:left}input.rv{width:110px;text-align:right;padding:4px 6px}
+body{word-break:keep-all;overflow-wrap:break-word;line-height:1.5}
+table.t td.no,table.t td.nw,table.t td.n,.st,.btn,.tile .v,.sname,nav button{white-space:nowrap}
+table.t td .sub{font-size:11.5px;color:var(--sub);white-space:normal;margin-top:2px;line-height:1.35;font-weight:400}
+table.t td.n .sub{text-align:right}
+table.t tr.grp td{background:#eef3f9;font-weight:700;color:#1f3a5f;font-size:12.5px;padding:6px 10px}table.t tr.grp td span{font-weight:400;color:var(--sub);margin-left:4px}
+table.tin input.vin{width:110px;text-align:right;font-size:15px;padding:7px 8px}
+.sm-only{display:none}
+p,.muted{line-height:1.6}
+@media(max-width:640px){.hm{display:none}.sm-only{display:block}table.t{font-size:12.5px}table.t th,table.t td{padding:8px 6px}table.tin input.vin{width:88px}
+ .card h2{font-size:16px}.tiles{grid-template-columns:repeat(2,1fr)}.row{gap:8px}}
+@media(max-width:640px){
+ table.tin tr:first-child{display:none}
+ table.tin tr{display:grid;grid-template-columns:1fr auto;column-gap:10px;row-gap:2px;padding:10px 2px;border-bottom:1px solid var(--line)}
+ table.tin td{border:0;padding:0}
+ table.tin tr.grp{display:block;padding:0;border:0}table.tin tr.grp td{display:block;padding:7px 10px;border-radius:6px;margin-top:6px}
+ table.tin td.no{grid-column:1;grid-row:1}
+ table.tin td.inp{grid-column:2;grid-row:1/3;align-self:center}
+ table.tin td.ini,table.tin td.prv{grid-column:1;text-align:left;font-size:12px;color:var(--sub)}
+ table.tin td.ini::before,table.tin td.prv::before{content:attr(data-l) ' ';color:#94a3b8}
+ table.tin td.prv .sub{display:inline;margin-left:4px}
+ table.tin td.pm{grid-column:2;text-align:right;font-size:12px}
+ table.tin input.vin{width:130px;font-size:17px;padding:9px 10px}
+ table.t td.no .sub{min-width:110px}
+ .imgs{grid-template-columns:1fr 1fr;gap:8px}.slot .ph{height:96px}.slot{padding:6px}
+}
 .subnav{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.subnav button{padding:8px 14px;border-radius:18px;border:1px solid #c9d1db;background:#fff;cursor:pointer;font-family:inherit;font-size:13px;color:#333}.subnav button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 table.gridt{width:auto}table.gridt td{padding:3px 4px}table.gridt th{text-align:center}table.gridt input{width:84px;padding:4px 6px;font-size:13px;text-align:right}table.gridt input.gd{width:112px;text-align:left;background:#f7f9fb}table.gridt th:first-child,table.gridt td:first-child{position:sticky;left:0;background:#fff;z-index:1}
 @media(max-width:640px){.grid2,.grid3{grid-template-columns:1fr}main{padding:10px}nav{top:86px}}
@@ -349,9 +374,9 @@ function vDash(){
   $('#main').innerHTML=h;
 }
 function statusTable(sts){
-  return `<div class="tw"><table class="t"><tr><th>계측기</th><th>항목</th><th>위치</th><th>최근 측정</th><th class="n">측정값</th><th class="n">관리값</th><th class="n">변화속도</th><th class="n">1차 기준</th><th>상태</th></tr>`+
+  return `<div class="tw"><table class="t"><tr><th>계측기</th><th class="hm">항목</th><th class="hm">위치</th><th class="hm">최근 측정</th><th class="n hm">측정값</th><th class="n">관리값</th><th class="n hm">변화속도</th><th class="n hm">1차 기준</th><th>상태</th></tr>`+
   sts.map(s=>{const t=s.type;const v=s.cur?(t.mode==='profile'?fmt(s.cur.value,t.dec)+` <span class="muted">(GL-${s.cur.depth}m)</span>`:fmt(s.cur.value,t.dec)):'-';
-    return `<tr class="clk" onclick="instDetail('${s.inst.id}')"><td><b>${esc(s.inst.no)}</b></td><td>${esc(t.name)}</td><td>${esc(s.inst.location)}</td><td>${s.cur?s.cur.date:'-'}</td><td class="n">${v} ${esc(t.unit)}</td><td class="n">${s.m==null?'-':sgn(s.m,mdec(t))+' '+munit(t)}</td><td class="n">${s.rv==null?'-':sgn(s.rv,t.dec)+' /'+(t.rateDays==1?'일':t.rateDays+'일')}</td><td class="n">${critShort(s)}</td><td>${pill(s.level,s.state)}</td></tr>`;}).join('')+'</table></div>';
+    return `<tr class="clk" onclick="instDetail('${s.inst.id}')"><td class="no"><b>${esc(s.inst.no)}</b><div class="sub sm-only">${esc(t.name)}${s.inst.location?' · '+esc(s.inst.location):''}${s.cur?' · '+s.cur.date.slice(5):''}</div></td><td class="hm">${esc(t.name)}</td><td class="hm">${esc(s.inst.location)}</td><td class="nw hm">${s.cur?s.cur.date:'-'}</td><td class="n hm">${v} ${esc(t.unit)}</td><td class="n">${s.m==null?'-':sgn(s.m,mdec(t))+' '+munit(t)}</td><td class="n hm">${s.rv==null?'-':sgn(s.rv,t.dec)+' /'+(t.rateDays==1?'일':t.rateDays+'일')}</td><td class="n hm">${critShort(s)}</td><td>${pill(s.level,s.state)}</td></tr>`;}).join('')+'</table></div>';
 }
 
 /* ---------- 측정값 입력 ---------- */
@@ -369,10 +394,12 @@ function vInput(){
    <span style="flex:1"></span><button class="btn pri" onclick="saveInput()">💾 저장</button></div>
    <p class="muted">빈칸은 저장하지 않습니다. 같은 날짜에 이미 값이 있으면 수정됩니다. 직전값 대비 변화가 1차 기준을 넘으면 빨간색으로 표시됩니다. (망실·협의중·미설치 계측기는 목록에서 빠집니다)</p></div>`;
   if(singles.length){
-    h+=`<div class="card"><h2>측정값</h2><div class="tw"><table class="t"><tr><th>계측기</th><th>항목</th><th>위치</th><th class="n">초기치</th><th class="n">직전값</th><th>입력값</th><th class="n">관리값</th></tr>`;
-    singles.forEach(i=>{const t=typeById(i.typeId);const rs=readsOf(i.id);const ex=rs.find(r=>r.date===inDate);const prev=rs.filter(r=>r.date<inDate).pop();
-      h+=`<tr><td><b>${esc(i.no)}</b></td><td>${esc(t.name)}</td><td>${esc(i.location)}</td><td class="n">${i.initial===''||i.initial==null?'-':fmt(+i.initial,t.dec)}</td><td class="n">${prev?fmt(prev.value,t.dec)+` <span class="muted">${prev.date.slice(5)}</span>`:'-'}</td>
-      <td><input type="number" step="any" inputmode="decimal" data-inst="${i.id}" value="${ex?ex.value:''}" oninput="previewM(this)" style="width:120px"> <span class="muted">${esc(t.unit)}</span></td><td class="n" id="pm_${i.id}">${ex?pmHtml(i,t,ex.value):''}</td></tr>`;});
+    h+=`<div class="card"><h2>측정값</h2><div class="tw"><table class="t tin"><tr><th>계측기</th><th class="n">초기치</th><th class="n">직전값</th><th>입력값</th><th class="n">관리값</th></tr>`;
+    let lastT=null;
+    singles.slice().sort((a,b)=>S.types.indexOf(typeById(a.typeId))-S.types.indexOf(typeById(b.typeId))).forEach(i=>{const t=typeById(i.typeId);const rs=readsOf(i.id);const ex=rs.find(r=>r.date===inDate);const prev=rs.filter(r=>r.date<inDate).pop();
+      if(lastT!==t.id){lastT=t.id;h+=`<tr class="grp"><td colspan="5">${esc(t.name)} <span>${esc(t.unit)}</span></td></tr>`;}
+      h+=`<tr><td class="no"><b>${esc(i.no)}</b>${i.location?`<div class="sub">${esc(i.location)}</div>`:''}</td><td class="n ini" data-l="초기치">${i.initial===''||i.initial==null?'-':fmt(+i.initial,t.dec)}</td><td class="n prv" data-l="직전">${prev?fmt(prev.value,t.dec)+`<div class="sub">${prev.date.slice(5)}</div>`:'-'}</td>
+      <td class="inp"><input class="vin" type="number" step="any" inputmode="decimal" data-inst="${i.id}" value="${ex?ex.value:''}" oninput="previewM(this)" aria-label="${esc(i.no)} 측정값(${esc(t.unit)})"></td><td class="n pm" id="pm_${i.id}">${ex?pmHtml(i,t,ex.value):''}</td></tr>`;});
     h+='</table></div></div>';
   }
   if(profs.length){
@@ -611,10 +638,10 @@ function vInst(){
     h+=`<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">계측 항목별 현황 — ${esc(site.name)}</h2><div class="row"><button class="btn" onclick="editPlan()">계획수량</button><button class="btn" onclick="instPrint(instsOf(S.cur).map(i=>i.id))">🖨 계측기별 개별표 전체</button><button class="btn pri" onclick="addTypeToSite()">+ 계측 항목 추가</button></div></div>
      <p class="muted" style="margin:6px 0 0">항목을 누르면 그 항목의 계측기 목록이, 계측기를 누르면 계측기별 관리 화면(정보·사진·측정값·이력·개별 출력)이 열립니다.</p></div>`;
     if(!used.length)h+=`<div class="card empty"><p>아직 계측 항목이 없습니다.</p><p><button class="btn pri" onclick="addTypeToSite()">+ 계측 항목 추가</button></p></div>`;
-    else h+=`<div class="card tw"><table class="t"><tr><th>계측 항목</th><th>단위</th><th>관리기준 (1·2·3차)</th><th class="n">계획</th><th class="n">설치</th><th class="n">정상</th><th>비정상</th><th>종합 판정</th><th>최근 측정</th></tr>`+
+    else h+=`<div class="card tw"><table class="t"><tr><th>계측 항목</th><th class="hm">단위</th><th>관리기준 (1·2·3차)</th><th class="n hm">계획</th><th class="n">설치</th><th class="n hm">정상</th><th class="hm">비정상</th><th>판정</th><th class="hm">최근 측정</th></tr>`+
       used.map(t=>{const li=insts.filter(i=>i.typeId===t.id),sts=li.map(i=>statusOf(i)),lv=maxLv(li),bad={};li.forEach(i=>{if(i.state&&i.state!=='정상')bad[i.state]=(bad[i.state]||0)+1;});
         const last=sts.map(s=>s.cur&&s.cur.date).filter(Boolean).sort().pop();
-        return `<tr class="clk" onclick="instNav('${t.id}')"><td><b>${esc(t.name)}</b> <span class="muted">${esc(t.code)}</span></td><td>${esc(t.unit)}</td><td>${esc(critText(t))}</td><td class="n">${site.plan[t.id]??'-'}</td><td class="n">${li.filter(i=>i.state!=='미설치').length}</td><td class="n">${li.filter(i=>!i.state||i.state==='정상').length}</td><td>${Object.keys(bad).map(k=>`${k} ${bad[k]}`).join(', ')||'-'}</td><td>${lv>=0?pill(lv):pill(9)}</td><td>${last||'-'}</td></tr>`;}).join('')+'</table></div>';
+        return `<tr class="clk" onclick="instNav('${t.id}')"><td class="no"><b>${esc(t.name)}</b><div class="sub">${esc(t.code)} · ${esc(t.unit)}</div></td><td class="hm">${esc(t.unit)}</td><td style="min-width:120px">${esc(critText(t))}</td><td class="n hm">${site.plan[t.id]??'-'}</td><td class="n">${li.filter(i=>i.state!=='미설치').length}${Object.keys(bad).length?`<div class="sub sm-only" style="white-space:nowrap">${Object.keys(bad).map(k=>`${k} ${bad[k]}`).join(', ')}</div>`:''}</td><td class="n hm">${li.filter(i=>!i.state||i.state==='정상').length}</td><td class="hm">${Object.keys(bad).map(k=>`${k} ${bad[k]}`).join(', ')||'-'}</td><td>${lv>=0?pill(lv):pill(9)}</td><td class="hm nw">${last||'-'}</td></tr>`;}).join('')+'</table></div>';
   }else h+=typePanel(typeById(tId),insts.filter(i=>i.typeId===tId),site);
   $('#main').innerHTML=h;
 }
