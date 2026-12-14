@@ -74,6 +74,11 @@ iframe.prev{width:100%;height:80vh;border:1px solid var(--line);border-radius:8p
 .slot input{width:100%;font-size:13px}
 .unk{display:flex;flex-wrap:wrap;gap:6px 18px}.unk label{display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}.unk input[type=checkbox]{width:auto}
 .scards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}.scard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}.scard.cur{border-color:#257de0;box-shadow:0 0 0 2px #257de022}.scard.closed{opacity:.6}.sname{font-weight:700;font-size:15px;line-height:1.35}.sgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 10px;margin:10px 0 6px;font-size:13px}.sgrid span{display:block;color:var(--sub);font-size:11px}.sover{background:#fdeaea;color:#b42b2b;border-radius:6px;padding:4px 8px;font-size:12.5px;font-weight:600;margin:4px 0}
+.tchips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.tchips button{padding:8px 13px;border-radius:18px;border:1px solid #c9d1db;background:#fff;cursor:pointer;font-family:inherit;font-size:13px;color:#333;display:inline-flex;align-items:center;gap:5px}.tchips button b{color:#257de0}.tchips button.on{background:var(--navy);color:#fff;border-color:var(--navy)}.tchips button.on b{color:#9cc8ff}.tchips button.add{border-style:dashed;color:#257de0}.tchips .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.icards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.icard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;display:flex;flex-direction:column;gap:4px}.icard:hover{border-color:#257de0;box-shadow:0 2px 10px rgba(37,125,224,.12)}.icard.addc{align-items:center;justify-content:center;color:#257de0;border-style:dashed;font-size:14px;text-align:center;min-height:120px}.spk{display:block;margin:4px 0}div.spk{font-size:11px;height:36px;line-height:36px}
+.tpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}.tpick button{text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 12px;cursor:pointer;font-family:inherit;display:flex;flex-direction:column;gap:2px}.tpick button:hover{border-color:#257de0}.tpick span{font-size:12px;color:var(--sub)}.tpick small{font-size:11px;color:#888}.tpick .newt{border-style:dashed;color:#257de0}
+.crumb{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;margin-bottom:10px}.crumb a{color:#257de0;cursor:pointer}.g2{display:grid;grid-template-columns:1.6fr 1fr;gap:12px}.g2>.card{margin:0 0 12px}@media(max-width:820px){.g2{grid-template-columns:1fr}}
+.iphoto{background:#f3f5f8;border-radius:8px;min-height:140px;display:flex;align-items:center;justify-content:center;overflow:hidden}.iphoto img{max-width:100%;max-height:260px}table.kv th{width:90px;text-align:left}input.rv{width:110px;text-align:right;padding:4px 6px}
 .subnav{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.subnav button{padding:8px 14px;border-radius:18px;border:1px solid #c9d1db;background:#fff;cursor:pointer;font-family:inherit;font-size:13px;color:#333}.subnav button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 table.gridt{width:auto}table.gridt td{padding:3px 4px}table.gridt th{text-align:center}table.gridt input{width:84px;padding:4px 6px;font-size:13px;text-align:right}table.gridt input.gd{width:112px;text-align:left;background:#f7f9fb}table.gridt th:first-child,table.gridt td:first-child{position:sticky;left:0;background:#fff;z-index:1}
 @media(max-width:640px){.grid2,.grid3{grid-template-columns:1fr}main{padding:10px}nav{top:86px}}
@@ -307,7 +312,7 @@ function pickImage(cb,opt){opt=opt||{};const inp=document.createElement('input')
     cb(opt.png?c.toDataURL('image/png'):c.toDataURL('image/jpeg',0.8));};im.src=rd.result;};rd.readAsDataURL(f);};inp.click();}
 
 /* ================= 화면 ================= */
-const TABS=[['site','전체 현장'],['dash','대시보드'],['input','측정값 입력'],['inst','계측기'],['report','보고서'],['admin','⚙ 관리자']];
+const TABS=[['site','전체 현장'],['dash','대시보드'],['inst','계측기'],['input','측정값 입력'],['report','보고서'],['admin','⚙ 관리자']];
 function go(t){S.tab=t;save();render();window.scrollTo(0,0);}
 function render(){
   const sel=$('#siteSel');
@@ -585,22 +590,107 @@ function gridSave(){let n=0,del=0;const bad=[];
   save();toast(`저장 ${n}개${del?` · 삭제 ${del}개`:''}`);if(bad.length)alert('날짜를 알 수 없는 줄은 건너뛰었습니다: '+bad.join(', '));vInput();}
 
 /* ---------- 계측기 ---------- */
+/* ---------- 계측기 (항목별 → 계측기별 관리) ---------- */
+function instNav(type,id){S.sub=S.sub||{};S.sub.inst={type,id:id||null};save();render();window.scrollTo(0,0);}
+function instDetail(id){const i=S.instruments.find(x=>x.id===id);if(!i)return;closeDlg();S.cur=i.siteId;S.sub=S.sub||{};S.sub.inst={type:i.typeId,id};S.tab='inst';save();render();window.scrollTo(0,0);}
+function maxLv(li){return li.map(i=>statusOf(i)).reduce((m,s)=>s.level!==9&&s.level>m?s.level:m,-1);}
+function critText(t){const a=[];if(full3(t.levels))a.push(`${t.levels.map(v=>fmt(+v,mdec(t))).join(' / ')} ${munit(t)}`);if(t.hCoef)a.push(`굴착고 비례 (3차 ${t.hCoef}H)`);if(full3(t.rate))a.push(`속도 ${t.rate.join(' / ')} ${t.unit}/${t.rateDays==1?'일':t.rateDays+'일'}`);return a.join(' · ')||'기준 없음';}
+function spark(i,t){const rs=readsOf(i.id).slice(-14);if(rs.length<2)return '<div class="spk muted">측정 2회 이상부터 그래프</div>';
+  const v=rs.map(r=>shownOf(i,t,r)),lo=Math.min(...v),hi=Math.max(...v),W=150,H=36,sx=k=>4+k*(W-8)/(v.length-1),sy=x=>hi===lo?H/2:H-4-(x-lo)/(hi-lo)*(H-8);
+  return `<svg class="spk" viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none"><polyline fill="none" stroke="#257de0" stroke-width="1.8" points="${v.map((x,k)=>sx(k).toFixed(1)+','+sy(x).toFixed(1)).join(' ')}"/><circle cx="${sx(v.length-1)}" cy="${sy(v[v.length-1])}" r="2.6" fill="#257de0"/></svg>`;}
 function vInst(){
-  const site=curSite(),insts=instsOf(site.id);site.plan=site.plan||{};
-  let h=`<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">계측기 목록 — ${esc(site.name)} (${insts.length})</h2><div><button class="btn" onclick="editPlan()">계획수량</button> <button class="btn" onclick="bulkInst()">여러 개 한번에</button> <button class="btn pri" onclick="editInst()">+ 계측기 추가</button></div></div></div>`;
-  S.types.forEach(t=>{const li=insts.filter(i=>i.typeId===t.id);if(!li.length)return;
-    h+=`<div class="card"><h2>${esc(t.name)} <span class="muted">${li.length}개소${site.plan[t.id]?` / 계획 ${site.plan[t.id]}`:''} · ${esc(t.unit)}</span></h2><div class="tw"><table class="t"><tr><th>번호</th><th>위치</th><th>상태</th><th>설치일</th><th class="n">${t.mode==='profile'?'심도(m)':'초기치'}</th>${t.hCoef?'<th class="n">굴착고(mm)</th>':''}${t.basis==='ratio'?'<th class="n">허용치</th>':''}<th class="n">관리기준(1/2/3차)</th><th class="n">측정횟수</th><th></th></tr>`+
-    li.map(i=>{const c=critOf(i,t);return `<tr class="clk"><td onclick="instDetail('${i.id}')"><b>${esc(i.no)}</b></td><td onclick="instDetail('${i.id}')">${esc(i.location)}</td><td>${!i.state||i.state==='정상'?'정상':pill(9,i.state)}</td><td>${esc(i.installDate||'-')}</td><td class="n">${t.mode==='profile'?esc(i.depth||'-'):(i.initial===''||i.initial==null?'-':fmt(+i.initial,t.dec))}</td>${t.hCoef?`<td class="n">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}${t.basis==='ratio'?`<td class="n">${fmt(+i.design,t.dec)}</td>`:''}<td class="n">${c?c.map(v=>fmt(v,mdec(t))).join(' / ')+' '+munit(t):'<span class="muted">속도 기준</span>'}${i.crit?' <span class="muted">(개별)</span>':''}</td><td class="n">${readsOf(i.id).length}</td><td style="white-space:nowrap"><button class="btn sm" onclick="instDetail('${i.id}')">기록</button> <button class="btn sm" onclick="editInst('${i.id}')">수정</button></td></tr>`;}).join('')+'</table></div></div>';});
-  if(!insts.length)h+='<div class="card empty">등록된 계측기가 없습니다.</div>';
+  const site=curSite(),insts=instsOf(site.id);site.plan=site.plan||{};S.sub=S.sub||{};const sel=S.sub.inst||{};
+  if(sel.id&&insts.some(i=>i.id===sel.id)){vInstPage(sel.id);return;}
+  const used=S.types.filter(t=>insts.some(i=>i.typeId===t.id)||site.plan[t.id]);
+  const tId=used.some(t=>t.id===sel.type)?sel.type:'all';
+  let h=`<div class="tchips"><button class="${tId==='all'?'on':''}" onclick="instNav('all')">전체 <b>${insts.length}</b></button>`+
+    used.map(t=>{const li=insts.filter(i=>i.typeId===t.id),lv=maxLv(li);return `<button class="${tId===t.id?'on':''}" onclick="instNav('${t.id}')">${lv>=1?`<i class="dot" style="background:${STC[lv]}"></i>`:''}${esc(t.name)} <b>${li.length}</b></button>`;}).join('')+
+    `<button class="add" onclick="addTypeToSite()">+ 계측 항목 추가</button></div>`;
+  if(tId==='all'){
+    h+=`<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">계측 항목별 현황 — ${esc(site.name)}</h2><div class="row"><button class="btn" onclick="editPlan()">계획수량</button><button class="btn" onclick="instPrint(instsOf(S.cur).map(i=>i.id))">🖨 계측기별 개별표 전체</button><button class="btn pri" onclick="addTypeToSite()">+ 계측 항목 추가</button></div></div>
+     <p class="muted" style="margin:6px 0 0">항목을 누르면 그 항목의 계측기 목록이, 계측기를 누르면 계측기별 관리 화면(정보·사진·측정값·이력·개별 출력)이 열립니다.</p></div>`;
+    if(!used.length)h+=`<div class="card empty"><p>아직 계측 항목이 없습니다.</p><p><button class="btn pri" onclick="addTypeToSite()">+ 계측 항목 추가</button></p></div>`;
+    else h+=`<div class="card tw"><table class="t"><tr><th>계측 항목</th><th>단위</th><th>관리기준 (1·2·3차)</th><th class="n">계획</th><th class="n">설치</th><th class="n">정상</th><th>비정상</th><th>종합 판정</th><th>최근 측정</th></tr>`+
+      used.map(t=>{const li=insts.filter(i=>i.typeId===t.id),sts=li.map(i=>statusOf(i)),lv=maxLv(li),bad={};li.forEach(i=>{if(i.state&&i.state!=='정상')bad[i.state]=(bad[i.state]||0)+1;});
+        const last=sts.map(s=>s.cur&&s.cur.date).filter(Boolean).sort().pop();
+        return `<tr class="clk" onclick="instNav('${t.id}')"><td><b>${esc(t.name)}</b> <span class="muted">${esc(t.code)}</span></td><td>${esc(t.unit)}</td><td>${esc(critText(t))}</td><td class="n">${site.plan[t.id]??'-'}</td><td class="n">${li.filter(i=>i.state!=='미설치').length}</td><td class="n">${li.filter(i=>!i.state||i.state==='정상').length}</td><td>${Object.keys(bad).map(k=>`${k} ${bad[k]}`).join(', ')||'-'}</td><td>${lv>=0?pill(lv):pill(9)}</td><td>${last||'-'}</td></tr>`;}).join('')+'</table></div>';
+  }else h+=typePanel(typeById(tId),insts.filter(i=>i.typeId===tId),site);
   $('#main').innerHTML=h;
 }
+function typePanel(t,li,site){
+  let h=`<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="margin:0 0 4px">${esc(t.name)} <span class="muted">${esc(t.code)} · ${esc(t.unit)}</span></h2>
+    <div class="muted">${esc(t.desc||'')}</div><div style="font-size:13px;margin-top:6px">관리기준: <b>${esc(critText(t))}</b> <span class="muted">(${BASIS[t.basis]})</span> · 계획 ${site.plan[t.id]??'-'} / 설치 ${li.filter(i=>i.state!=='미설치').length}</div></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" onclick="editType('${t.id}')">기준 수정</button>${t.mode!=='profile'?`<button class="btn" onclick="gridType='${t.id}';S.sub.input='grid';go('input')">표로 측정값 입력</button>`:''}<button class="btn" onclick="instPrint(${JSON.stringify(li.map(i=>i.id)).replace(/"/g,"'")})">🖨 개별표 출력</button><button class="btn" onclick="bulkInst('${t.id}')">여러 개 추가</button><button class="btn pri" onclick="editInst('','${t.id}')">+ ${esc(t.name)} 추가</button></div></div></div>`;
+  if(!li.length)return h+`<div class="card empty">등록된 ${esc(t.name)}가 없습니다. <button class="btn sm pri" onclick="editInst('','${t.id}')">+ 추가</button></div>`;
+  h+=`<div class="icards">${li.map(i=>{const s=statusOf(i),v=s.cur?shownOf(i,t,s.cur):null;
+    return `<div class="icard" onclick="instNav('${t.id}','${i.id}')"><div class="row" style="justify-content:space-between;align-items:center;gap:6px"><b style="font-size:15px">${esc(i.no)}</b>${s.state?pill(9,s.state):pill(s.level)}</div>
+     <div class="muted" style="min-height:17px">${esc(i.location||'위치 미입력')}</div>${spark(i,t)}
+     <div class="row" style="justify-content:space-between;font-size:12.5px"><span>${t.mode==='profile'?'최대 변위':t.basis==='change'?'변위량':'측정값'} <b>${v==null?'-':sgn(v,t.dec)+' '+esc(t.unit)}</b></span><span class="muted">${s.cur?s.cur.date.slice(5):'미측정'} · ${s.count}회</span></div></div>`;}).join('')}
+    <div class="icard addc" onclick="editInst('','${t.id}')">＋<br>${esc(t.name)} 추가</div></div>`;
+  return h;
+}
+function addTypeToSite(){const site=curSite(),insts=instsOf(site.id);
+  openDlg('계측 항목 추가',`<p class="muted">이 현장에 넣을 계측 항목을 고르면 바로 첫 계측기를 등록합니다. 목록에 없는 계측기는 [새 계측 항목 만들기]로 단위·관리기준을 정해 만드세요.</p>
+   <div class="tpick">${S.types.map(t=>{const n=insts.filter(i=>i.typeId===t.id).length;return `<button onclick="closeDlg();editInst('','${t.id}')"><b>${esc(t.name)}</b><span>${esc(t.code)} · ${esc(t.unit)}${n?` · 등록 ${n}`:''}</span><small>${esc(critText(t))}</small></button>`;}).join('')}
+   <button class="newt" onclick="closeDlg();editType()"><b>＋ 새 계측 항목 만들기</b><span>예: 유량계, 간극수압계, 소음계…</span></button></div>`);}
+function vInstPage(id){
+  const i=S.instruments.find(x=>x.id===id),t=typeById(i.typeId),s=statusOf(i),c=s.c,rs=readsOf(id);i.log=i.log||[];
+  const sib=instsOf(i.siteId).filter(x=>x.typeId===t.id),k=sib.findIndex(x=>x.id===id),pv=sib[k-1],nx=sib[k+1];
+  const v=s.cur?shownOf(i,t,s.cur):null;
+  const tile=(kk,vv,sub)=>`<div class="tile"><div class="k">${kk}</div><div class="v" style="font-size:19px">${vv}</div>${sub?`<div class="muted" style="font-size:11.5px">${sub}</div>`:''}</div>`;
+  let h=`<div class="crumb"><a onclick="instNav('all')">계측기</a> › <a onclick="instNav('${t.id}')">${esc(t.name)}</a> › <b>${esc(i.no)}</b><span style="flex:1"></span>${pv?`<button class="btn sm" onclick="instNav('${t.id}','${pv.id}')">‹ ${esc(pv.no)}</button>`:''}${nx?`<button class="btn sm" onclick="instNav('${t.id}','${nx.id}')">${esc(nx.no)} ›</button>`:''}</div>
+   <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><div><h2 style="margin:0">${esc(i.no)} ${s.state?pill(9,s.state):pill(s.level)}</h2><div class="muted">${esc(t.name)} · ${esc(i.location||'위치 미입력')}</div></div>
+    <div class="row"><button class="btn" onclick="instPrint(['${id}'])">🖨 개별표 출력</button><button class="btn" onclick="editInst('${id}')">정보 수정</button></div></div></div>
+   <div class="tiles">${t.mode==='profile'?tile('설치 심도',i.depth?i.depth+' m':'-',`간격 ${i.interval||0.5} m`):tile('초기치',i.initial===''||i.initial==null?'-':fmt(+i.initial,t.dec)+' '+esc(t.unit),i.installDate?'설치 '+i.installDate:'')}
+    ${tile(t.mode==='profile'?'최대 변위':t.basis==='change'?'누적 변위량':'최근 측정값',v==null?'-':sgn(v,t.dec)+' '+esc(t.unit),s.cur?s.cur.date+(s.cur.depth!=null?` · GL-${s.cur.depth}m`:''):'미측정')}
+    ${t.basis==='ratio'?tile('허용치 대비',s.m==null?'-':fmt(s.m,1)+' %',i.design?'허용치 '+fmt(+i.design,t.dec)+' '+esc(t.unit):'허용치 미입력'):''}
+    ${s.rc?tile('변화속도',s.rv==null?'-':sgn(s.rv,t.dec)+' '+esc(t.unit),`${t.rateDays==1?'1일':t.rateDays+'일'} 기준 · 1차 ${s.rc[0]}`):''}
+    ${tile('관리기준',c?c.map(x=>fmt(x,mdec(t))).join(' / '):s.rc?s.rc.join(' / '):'-',c?munit(t)+(full3(i.crit)?' · 개별 기준':' · 항목 기본'):s.rc?`${t.unit}/${t.rateDays==1?'일':t.rateDays+'일'} (변화속도)`:'기준 없음')}
+    ${tile('측정 횟수',rs.length+'회',rs[0]?rs[0].date+' ~':'')}</div>
+   <div class="g2"><div class="card"><h2>그래프</h2>${rs.length?(t.mode==='profile'?(()=>{const ser=profileOf(i);return legend(ser,c)+profileChart({series:ser,crit:c});})():'')+typeCharts(t,[i]).map(x=>x.html).join(''):'<div class="empty">측정값이 없습니다.</div>'}</div>
+    <div class="card"><h2>설치 사진 · 정보</h2><div class="iphoto">${i.photo?`<img src="${i.photo}" alt="설치 사진">`:'<span class="muted">설치 사진 없음</span>'}</div>
+     <div class="row" style="margin:8px 0"><button class="btn sm" onclick="pickImage(d=>{S.instruments.find(x=>x.id==='${id}').photo=d;save();render();})">사진 ${i.photo?'바꾸기':'올리기'}</button>${i.photo?`<button class="btn sm dan" onclick="delete S.instruments.find(x=>x.id==='${id}').photo;save();render()">삭제</button>`:''}</div>
+     <table class="t kv">${[['설치일',i.installDate],['상태',i.state||'정상'],t.mode==='profile'?['설치 심도',i.depth&&i.depth+' m']:null,t.hCoef?['굴착고 H',i.excav&&fmt(+i.excav,0)+' mm']:null,t.basis==='ratio'?['허용치',i.design&&i.design+' '+t.unit]:null,['비고',i.memo]].filter(Boolean).map(([a,b])=>`<tr><th>${a}</th><td>${esc(b||'-')}</td></tr>`).join('')}</table></div></div>
+   <div class="card"><h2>측정값</h2>${t.mode==='profile'?`<p class="muted">지중경사계는 심도별 값을 [측정값 입력 › 날짜별 입력] 또는 [파일 가져오기]로 넣으세요. 아래에서 날짜별 기록을 지울 수 있습니다.</p>`:
+     `<div class="row" style="align-items:flex-end"><label>측정일<input type="date" id="nrD" value="${today()}"></label><label>측정값 (${esc(t.unit)})<input type="number" step="any" id="nrV" style="width:130px" onkeydown="if(event.key==='Enter')addRead1('${id}')"></label><button class="btn pri" onclick="addRead1('${id}')">추가</button></div>`}
+    <div class="tw" style="max-height:420px;overflow:auto;margin-top:10px"><table class="t"><tr><th>측정일</th><th class="n">측정값</th><th class="n">${t.basis==='change'?'변위량':t.basis==='ratio'?'허용치 대비':'관리값'}</th><th class="n">직전 대비</th><th>판정</th><th></th></tr>`+
+     rs.slice().reverse().map((r,j,arr)=>{const m=metricOf(i,t,r),p=arr[j+1],d=p?r.value-p.value:null;return `<tr><td>${r.date}</td><td class="n">${t.mode==='profile'?fmt(r.value,t.dec)+(r.depth!=null?` <span class="muted">GL-${r.depth}m</span>`:''):`<input class="rv" type="number" step="any" value="${r.value}" onchange="editRead('${r.id}',this.value)">`}</td><td class="n">${sgn(m,mdec(t))} ${munit(t)}</td><td class="n">${d==null?'-':sgn(d,t.dec)}</td><td>${pill(levelOf(m,c))}</td><td><button class="btn sm dan" onclick="delRead('${r.id}')">삭제</button></td></tr>`;}).join('')+`</table>${rs.length?'':'<div class="empty">기록 없음</div>'}</div></div>
+   <div class="card"><h2>계측기 이력</h2><p class="muted">설치·점검·망실·재설치·초기치 재설정 같은 일을 날짜와 함께 남겨 두세요.</p>
+    <div class="row" style="align-items:flex-end"><label>날짜<input type="date" id="lgD" value="${today()}"></label><label style="flex:1;min-width:200px">내용<input id="lgT" placeholder="예: 공사차량에 의한 파손으로 재설치" onkeydown="if(event.key==='Enter')addLog('${id}')"></label><button class="btn pri" onclick="addLog('${id}')">기록</button></div>
+    ${i.log.length?`<table class="t" style="margin-top:10px">${i.log.slice().sort((a,b)=>a.date<b.date?1:-1).map(l=>`<tr><td style="width:110px">${l.date}</td><td>${esc(l.text)}</td><td style="width:60px"><button class="btn sm dan" onclick="delLog('${id}','${l.id}')">삭제</button></td></tr>`).join('')}</table>`:''}</div>
+   <div class="row" style="justify-content:space-between"><button class="btn" onclick="instNav('${t.id}')">‹ ${esc(t.name)} 목록</button><button class="btn dan" onclick="delInst('${id}')">계측기 삭제</button></div>`;
+  $('#main').innerHTML=h;
+}
+function addRead1(id){const d=$('#nrD').value,v=num($('#nrV').value);if(!d||v==null){alert('측정일과 측정값을 입력하세요');return;}
+  const i=S.instruments.find(x=>x.id===id),ex=S.readings.find(r=>r.instId===id&&r.date===d);
+  if(ex){if(!confirm(`${d}에 이미 값(${ex.value})이 있습니다. 바꿀까요?`))return;ex.value=v;}else S.readings.push({id:uid(),instId:id,date:d,value:v});
+  if((i.initial===''||i.initial==null)&&typeById(i.typeId).basis==='change'&&confirm('초기치가 비어 있습니다. 이 값을 초기치로 할까요?'))i.initial=v;
+  save();render();toast('저장됨');setTimeout(()=>$('#nrV')&&$('#nrV').focus(),50);}
+function editRead(rid,v){const r=S.readings.find(x=>x.id===rid),n=num(v);if(!r||n==null)return;r.value=n;save();render();toast('수정됨');}
+function delRead(rid){if(!confirm('이 측정 기록을 삭제할까요?'))return;S.readings=S.readings.filter(r=>r.id!==rid);save();render();}
+function addLog(id){const i=S.instruments.find(x=>x.id===id),t=$('#lgT').value.trim();if(!t)return;(i.log=i.log||[]).push({id:uid(),date:$('#lgD').value||today(),text:t});save();render();}
+function delLog(id,lid){const i=S.instruments.find(x=>x.id===id);if(!confirm('이 이력을 지울까요?'))return;i.log=(i.log||[]).filter(l=>l.id!==lid);save();render();}
+/* 계측기별 개별표 (1계측기 = 1쪽) */
+function instPrint(ids){if(!ids.length){alert('출력할 계측기가 없습니다');return;}const site=curSite(),co=esc(S.settings.company||'');
+  const pages=ids.map(id=>{const i=S.instruments.find(x=>x.id===id),t=typeById(i.typeId),s=statusOf(i),c=s.c,rs=readsOf(id);const v=s.cur?shownOf(i,t,s.cur):null;
+    const info=[['현장',site.name],['계측 항목',`${t.name} (${t.code})`],['계측기 번호',i.no],['설치 위치',i.location],['설치일',i.installDate],['상태',i.state||'정상'],t.mode==='profile'?['설치 심도',i.depth&&i.depth+' m']:['초기치',i.initial===''||i.initial==null?'':fmt(+i.initial,t.dec)+' '+t.unit],['관리기준',c?`1차 ${fmt(c[0],mdec(t))} / 2차 ${fmt(c[1],mdec(t))} / 3차 ${fmt(c[2],mdec(t))} ${munit(t)}`:critText(t)],['최근 측정',s.cur?`${s.cur.date} · ${v==null?'-':sgn(v,t.dec)+' '+t.unit}`:'미측정'],['판정',s.state||(s.level===9?'미측정':ST[s.level].k)],['비고',i.memo]];
+    const ch=rs.length?(t.mode==='profile'?(()=>{const ser=profileOf(i,null,6);return legend(ser,c)+profileChart({series:ser,crit:c,W:420,H:420});})():typeCharts(t,[i],null,{W:680,H:250}).map(x=>x.html).join('')):'<p class="muted">측정값 없음</p>';
+    const tb=t.mode==='profile'?'':`<table class="g xs"><tr><th>측정일</th><th>측정값 (${esc(t.unit)})</th><th>${t.basis==='change'?'변위량':'관리값'} (${esc(munit(t))})</th><th>판정</th></tr>${rs.slice(-24).map(r=>{const m=metricOf(i,t,r);return `<tr><td class="c">${r.date}</td><td class="n">${fmt(r.value,t.dec)}</td><td class="n">${sgn(m,mdec(t))}</td><td class="c">${ST[levelOf(m,c)]?ST[levelOf(m,c)].k:'-'}</td></tr>`;}).join('')}</table>${rs.length>24?`<p class="muted">※ 최근 24회만 표시 (전체 ${rs.length}회)</p>`:''}`;
+    return `<section class="ip"><div class="iph"><span>${esc(t.name)} 계측기 관리표</span><span>${co}</span></div><h1>${esc(i.no)}</h1>
+     <table class="g kv2">${info.map(([a,b])=>`<tr><th>${a}</th><td>${esc(b||'-')}</td></tr>`).join('')}</table>
+     ${i.photo?`<div class="ipp"><img src="${i.photo}"></div>`:''}<h3>경시변화</h3>${ch}${tb}
+     ${(i.log||[]).length?`<h3>계측기 이력</h3><table class="g xs">${i.log.slice().sort((a,b)=>a.date<b.date?-1:1).map(l=>`<tr><td class="c" style="width:90px">${l.date}</td><td>${esc(l.text)}</td></tr>`).join('')}</table>`:''}</section>`;}).join('');
+  printDoc(`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>계측기 관리표 - ${esc(site.name)}</title><style>${RCSS}
+   .ip{break-after:page;padding:0}.ip:last-child{break-after:auto}.iph{display:flex;justify-content:space-between;font-size:9pt;color:#666;border-bottom:1px solid #999;padding-bottom:4px;margin-bottom:10px}
+   .ip h1{font-size:20pt;margin:4px 0 10px}.ip h3{font-size:11pt;margin:14px 0 6px;border-left:4px solid #1f3a5f;padding-left:6px}.kv2 th{width:110px;background:#eef1f5;text-align:left}.kv2 td{text-align:left}
+   .ipp{text-align:center;margin:10px 0}.ipp img{max-width:100%;max-height:70mm;border:1px solid #ccc}</style></head><body>${pages}</body></html>`);}
 function editPlan(){const site=curSite();site.plan=site.plan||{};
   openDlg('계측기 계획수량 (보고서 3장 설치수량표)','<p class="muted">설계도서의 계획수량을 입력하세요. 비우면 등록된 계측기 수를 계획수량으로 씁니다. 설치수량은 상태가 "미설치"가 아닌 계측기 수로 자동 계산됩니다.</p><div class="grid3">'+
    S.types.map(t=>`<label>${esc(t.name)}<input type="number" min="0" data-plan="${t.id}" value="${site.plan[t.id]==null?'':site.plan[t.id]}"></label>`).join('')+'</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn pri" onclick="savePlan()">저장</button></div>');}
 function savePlan(){const site=curSite();document.querySelectorAll('[data-plan]').forEach(el=>{const v=num(el.value);if(v==null)delete site.plan[el.dataset.plan];else site.plan[el.dataset.plan]=v;});save();closeDlg();render();toast('저장됨');}
 function typeOpts(sel){return S.types.map(t=>`<option value="${t.id}"${t.id===sel?' selected':''}>${esc(t.name)} (${esc(t.code)})</option>`).join('');}
-function editInst(id){
-  const i=id?S.instruments.find(x=>x.id===id):{typeId:S.types[0].id,no:'',location:'',installDate:today(),initial:'',design:'',depth:'',interval:0.5,excav:'',crit:null,memo:'',state:'정상'};
+function editInst(id,typeId){
+  const i=id?S.instruments.find(x=>x.id===id):{typeId:typeId||(S.sub&&S.sub.inst&&typeById(S.sub.inst.type)?S.sub.inst.type:S.types[0].id),no:'',location:'',installDate:today(),initial:'',design:'',depth:'',interval:0.5,excav:'',crit:null,memo:'',state:'정상'};
   openDlg(id?'계측기 수정':'계측기 추가',`<div class="grid2">
    <label>계측항목<select id="fType" onchange="instFormSync()">${typeOpts(i.typeId)}</select></label>
    <label>계측기 번호<input id="fNo" value="${esc(i.no)}" placeholder="예: INC-1"></label>
@@ -623,38 +713,28 @@ function instFormSync(){const t=typeById($('#fType').value);
   $('#wDesign').style.display=t.basis==='ratio'?'':'none';$('#wExcav').style.display=t.hCoef?'':'none';
   const base=full3(t.levels)?`기본값 ${t.levels.join(' / ')} ${munit(t)}`:t.hCoef?`3차 = ${t.hCoef}H, 1차 = ×0.6, 2차 = ×0.8`:'변화속도 기준만 사용';
   $('#critHint').innerHTML=`<span class="muted">${base} · ${BASIS[t.basis]}</span>`;
-  if(!$('#fNo').value)$('#fNo').placeholder='예: '+t.code+'-1';}
+  if(!$('#fNo').value){const n=instsOf(S.cur).filter(x=>x.typeId===t.id).length;$('#fNo').placeholder='예: '+t.code+'-'+(n+1);}}
 function saveInst(id){
   const no=$('#fNo').value.trim();if(!no){alert('계측기 번호를 입력하세요');return;}
   if(S.instruments.some(x=>x.siteId===S.cur&&x.id!==id&&String(x.no).toUpperCase()===no.toUpperCase())){alert('같은 번호의 계측기가 이미 있습니다');return;}
   const c=[num($('#fC1').value),num($('#fC2').value),num($('#fC3').value)];
   const o={typeId:$('#fType').value,no,location:$('#fLoc').value.trim(),installDate:$('#fInst').value,state:$('#fState').value,initial:$('#fInit').value,design:$('#fDesign').value,excav:$('#fExcav').value,depth:$('#fDepth').value,interval:$('#fIntv').value,crit:full3(c)?c:null,memo:$('#fMemo').value};
-  if(id)Object.assign(S.instruments.find(x=>x.id===id),o);else S.instruments.push(Object.assign({id:uid(),siteId:S.cur},o));
+  if(id)Object.assign(S.instruments.find(x=>x.id===id),o);else{const ni=Object.assign({id:uid(),siteId:S.cur,log:[]},o);S.instruments.push(ni);S.sub=S.sub||{};S.sub.inst={type:ni.typeId,id:ni.id};S.tab='inst';}
   save();closeDlg();render();toast('저장됨');
 }
 function delInst(id){const n=readsOf(id).length;if(!confirm(`이 계측기와 측정기록 ${n}건을 삭제할까요?`))return;
-  S.instruments=S.instruments.filter(x=>x.id!==id);S.readings=S.readings.filter(r=>r.instId!==id);save();closeDlg();render();}
-function bulkInst(){
-  openDlg('계측기 여러 개 한번에 추가',`<div class="grid2"><label>계측항목<select id="bType">${typeOpts()}</select></label><label>개수<input type="number" id="bN" value="3" min="1" max="50"></label>
-   <label>시작 번호<input type="number" id="bS" value="1"></label><label>설치일<input type="date" id="bD" value="${today()}"></label></div>
-   <p class="muted">번호는 "코드-번호" 형식(예: SE-1, SE-2…)으로 만들어집니다. 위치·초기치는 추가 후 각각 수정하세요.</p>
-   <div class="row" style="justify-content:flex-end"><button class="btn pri" onclick="doBulk()">추가</button></div>`);
-}
-function doBulk(){const t=typeById($('#bType').value),n=+$('#bN').value,s=+$('#bS').value;let k=0;
-  for(let j=0;j<n;j++){const no=t.code+'-'+(s+j);if(S.instruments.some(x=>x.siteId===S.cur&&x.no===no))continue;S.instruments.push({id:uid(),siteId:S.cur,typeId:t.id,no,location:'',installDate:$('#bD').value,state:'정상',initial:'',design:'',excav:'',depth:t.mode==='profile'?20:'',interval:0.5,crit:null,memo:''});k++;}
-  save();closeDlg();render();toast(k+'개 추가됨');}
-function instDetail(id){
-  const i=S.instruments.find(x=>x.id===id),t=typeById(i.typeId),rs=readsOf(id).reverse(),c=critOf(i,t);
-  let h=`<p class="muted">${esc(t.name)} · ${esc(i.location)} · 설치 ${esc(i.installDate||'-')}${i.state&&i.state!=='정상'?' · '+esc(i.state):''}</p>`;
-  if(t.mode==='profile'){const ser=profileOf(i);h+=legend(ser,c)+profileChart({series:ser,crit:c});}
-  h+=typeCharts(t,[i]).map(x=>x.html).join('');
-  h+=`<h3>측정 기록 (${rs.length})</h3><div class="tw" style="max-height:300px;overflow:auto"><table class="t"><tr><th>측정일</th><th class="n">측정값</th><th class="n">관리값</th><th>절대치 판정</th><th></th></tr>`+
-   rs.map(r=>{const m=metricOf(i,t,r);return `<tr><td>${r.date}</td><td class="n">${fmt(r.value,t.dec)} ${esc(t.unit)}${r.depth!=null?` <span class="muted">GL-${r.depth}m</span>`:''}</td><td class="n">${sgn(m,mdec(t))} ${munit(t)}</td><td>${pill(levelOf(m,c))}</td><td><button class="btn sm dan" onclick="delRead('${r.id}','${id}')">삭제</button></td></tr>`;}).join('')+'</table></div>';
-  h+=`<div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" onclick="editInst('${id}')">계측기 정보 수정</button></div>`;
-  openDlg(i.no+' 상세',h);
-}
-function delRead(rid,iid){if(!confirm('이 측정 기록을 삭제할까요?'))return;S.readings=S.readings.filter(r=>r.id!==rid);save();instDetail(iid);render();}
-
+  S.instruments=S.instruments.filter(x=>x.id!==id);S.readings=S.readings.filter(r=>r.instId!==id);if(S.sub&&S.sub.inst&&S.sub.inst.id===id)S.sub.inst.id=null;save();closeDlg();render();}
+function bulkInst(typeId){const t0=typeById(typeId)||S.types[0];
+  openDlg('계측기 여러 개 한번에 추가',`<div class="grid2"><label>계측항목<select id="bType" onchange="bulkPrev()">${typeOpts(t0.id)}</select></label><label>번호 앞부분<input id="bP" value="${esc(t0.code)}-" oninput="bulkPrev()"></label>
+   <label>시작 번호<input type="number" id="bS" value="${instsOf(S.cur).filter(x=>x.typeId===t0.id).length+1}" oninput="bulkPrev()"></label><label>개수<input type="number" id="bN" value="3" min="1" max="100" oninput="bulkPrev()"></label>
+   <label>설치일<input type="date" id="bD" value="${today()}"></label><label>설치 위치 (모두 같게, 선택)<input id="bL" placeholder="예: 북측 흙막이"></label></div>
+   <p class="muted">만들어질 번호: <b id="bPrev"></b><br>번호 앞부분을 "SG1-"처럼 바꾸면 SG1-1, SG1-2… 로 만들어집니다. 이미 있는 번호는 건너뜁니다.</p>
+   <div class="row" style="justify-content:flex-end"><button class="btn pri" onclick="doBulk()">추가</button></div>`);bulkPrev();}
+function bulkNos(){const n=Math.min(100,+$('#bN').value||0),s=+$('#bS').value||1,p=$('#bP').value;return Array.from({length:n},(_,j)=>p+(s+j));}
+function bulkPrev(){const t=typeById($('#bType').value);if(document.activeElement===$('#bType'))$('#bP').value=t.code+'-';const a=bulkNos();$('#bPrev').textContent=a.length?(a.length>4?a.slice(0,3).join(', ')+' … '+a[a.length-1]:a.join(', ')):'-';}
+function doBulk(){const t=typeById($('#bType').value);let k=0;
+  bulkNos().forEach(no=>{if(S.instruments.some(x=>x.siteId===S.cur&&normKey(x.no)===normKey(no)))return;S.instruments.push({id:uid(),siteId:S.cur,typeId:t.id,no,location:$('#bL').value.trim(),installDate:$('#bD').value,state:'정상',initial:'',design:'',excav:'',depth:t.mode==='profile'?20:'',interval:0.5,crit:null,memo:'',log:[]});k++;});
+  S.sub=S.sub||{};S.sub.inst={type:t.id,id:null};save();closeDlg();render();toast(k+'개 추가됨');}
 /* ---------- 현장 ---------- */
 const SITE_F=[['name','공사명 *'],['location','공사 위치'],['client','발주처'],['builder','시공사'],['cm','건설사업관리단(감리)'],['excav','굴착 깊이'],['wall','흙막이 공법'],['water','차수 공법'],['support','버팀 공법'],['period','과업 기간'],['manager','계측 담당자'],['freq','보고 주기(일)']];
 const DEF_FREQ='모든 계측기 | 굴착 중 2회 / 1주\n모든 계측기 | 굴착 후 1회 / 1주';
@@ -780,7 +860,7 @@ function saveType(id){const g=k=>num($('#'+k).value);const L=[g('tL1'),g('tL2'),
   const chk=a=>a.every(x=>x==null)||(full3(a)&&a[0]<=a[1]&&a[1]<=a[2]);
   if(!chk(L)||!chk(R)){alert('관리기준은 3개를 모두 1차 ≤ 2차 ≤ 3차 순서로 입력하거나 모두 비워 두세요');return;}
   if(!full3(L)&&!o.hCoef&&!o.rate&&!confirm('관리기준이 하나도 없습니다. 판정 없이 저장할까요?'))return;
-  if(id)Object.assign(typeById(id),o);else S.types.push(Object.assign({id:uid()},o));save();closeDlg();render();toast('저장됨');}
+  if(id)Object.assign(typeById(id),o);else{const nt=Object.assign({id:uid()},o);S.types.push(nt);if(S.tab==='inst'&&curSite()){save();closeDlg();toast('새 계측 항목을 만들었습니다. 첫 계측기를 등록하세요');editInst('',nt.id);return;}}save();closeDlg();render();toast('저장됨');}
 function delType(id){if(S.instruments.some(i=>i.typeId===id)){alert('이 항목을 쓰는 계측기가 있어 삭제할 수 없습니다.');return;}if(!confirm('삭제할까요?'))return;S.types=S.types.filter(t=>t.id!==id);save();closeDlg();render();}
 
 /* ---------- 관리자 ---------- */
