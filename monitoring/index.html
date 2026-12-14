@@ -82,13 +82,13 @@ iframe.prev{width:100%;height:80vh;border:1px solid var(--line);border-radius:8p
 .subnav{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.subnav button{padding:8px 14px;border-radius:18px;border:1px solid #c9d1db;background:#fff;cursor:pointer;font-family:inherit;font-size:13px;color:#333}.subnav button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 table.gridt{width:auto}table.gridt td{padding:3px 4px}table.gridt th{text-align:center}table.gridt input{width:84px;padding:4px 6px;font-size:13px;text-align:right}table.gridt input.gd{width:112px;text-align:left;background:#f7f9fb}table.gridt th:first-child,table.gridt td:first-child{position:sticky;left:0;background:#fff;z-index:1}
 @media(max-width:640px){.grid2,.grid3{grid-template-columns:1fr}main{padding:10px}nav{top:86px}}
-html.embed body{font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:#f0f4f8}html.embed header{position:static;background:#fff;color:#0f172a;border-bottom:1px solid var(--line);padding:8px 12px}html.embed header h1,html.embed #backApp{display:none}html.embed #siteCnt{color:#64748b!important}html.embed header select{flex:1;max-width:none;border:1px solid #cbd5e1;background:#f8fafc;padding:9px 10px;border-radius:10px}html.embed nav{top:0}
+html.embed body{font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:#f0f4f8}html.embed header{position:static;background:#fff;color:#0f172a;border-bottom:1px solid var(--line);padding:8px 12px}html.embed header h1,html.embed #backApp{display:none}html.embed #siteCnt{color:#64748b!important}html.embed #syncSt{color:#64748b}html.embed header select{flex:1;max-width:none;border:1px solid #cbd5e1;background:#f8fafc;padding:9px 10px;border-radius:10px}html.embed nav{top:0}
 </style>
 </head>
 <body>
 <header>
   <a id="backApp" href="../" title="현장관리 앱으로" style="display:none;color:#cfd8e3;text-decoration:none;font-size:13px;border:1px solid #3a4a60;border-radius:16px;padding:4px 10px;margin-right:4px;white-space:nowrap">‹ 현장관리</a><h1>📈 계측관리 보고서</h1>
-  <span id="siteCnt" style="color:#aeb8c6;font-size:12px;margin-right:6px;cursor:pointer" onclick="go('site')"></span><select id="siteSel" aria-label="현장 선택"></select>
+  <span id="siteCnt" style="color:#aeb8c6;font-size:12px;margin-right:6px;cursor:pointer" onclick="go('site')"></span><select id="siteSel" aria-label="현장 선택"></select><span id="syncSt" onclick="cloudSync({manual:true})" style="font-size:11.5px;color:#9fb0c4;cursor:pointer;white-space:nowrap"></span>
 </header>
 <nav id="nav"></nav>
 <main id="main"></main>
@@ -174,7 +174,8 @@ function load(obj){
     S.settings.title=S.settings.title||'계측주간보고서';S.ver=VER;
   }
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S,(k,v)=>{if(IDB&&typeof v==='string'&&v.startsWith('data:image')){const r=imgKey(v);if(!IMGC[r]){IMGC[r]=v;idbPut(r,v);}return r;}return v;}));}catch(e){alert('저장 공간이 부족합니다. 사진 수를 줄이거나 백업 후 오래된 현장을 정리하세요.');}}
+function save(){saveLocal();if(typeof syncSoon==='function')syncSoon();}
+function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S,(k,v)=>{if(IDB&&typeof v==='string'&&v.startsWith('data:image')){const r=imgKey(v);if(!IMGC[r]){IMGC[r]=v;idbPut(r,v);}return r;}return v;}));}catch(e){alert('저장 공간이 부족합니다. 사진 수를 줄이거나 백업 후 오래된 현장을 정리하세요.');}}
 const typeById=id=>S.types.find(t=>t.id===id);
 const siteById=id=>S.sites.find(s=>s.id===id);
 const curSite=()=>siteById(S.cur);
@@ -819,7 +820,7 @@ function editSite(id){
 function saveSite(id){const o={};SITE_F.forEach(([k])=>o[k]=$('#s_'+k).value.trim());if(!o.name){alert('공사명을 입력하세요');return;}o.freq=+o.freq||7;o.freqText=$('#s_freqText').value;o.critNote=$('#s_critNote').value;
   if(id)Object.assign(siteById(id),o);else{const s=Object.assign({id:uid()},o);S.sites.push(s);S.cur=s.id;}save();closeDlg();render();toast('저장됨');}
 function delSite(id){const ii=instsOf(id).map(i=>i.id);if(!confirm(`현장과 계측기 ${ii.length}개, 측정기록 전체를 삭제할까요? 되돌릴 수 없습니다.`))return;
-  S.sites=S.sites.filter(s=>s.id!==id);S.instruments=S.instruments.filter(i=>i.siteId!==id);S.readings=S.readings.filter(r=>!ii.includes(r.instId));if(S.cur===id)S.cur=null;save();closeDlg();render();}
+  S.sites=S.sites.filter(s=>s.id!==id);S.instruments=S.instruments.filter(i=>i.siteId!==id);S.readings=S.readings.filter(r=>!ii.includes(r.instId));if(S.cur===id)S.cur=null;(S.delSites=S.delSites||[]).push(id);save();closeDlg();render();}
 
 /* ---------- 계측항목 ---------- */
 function critSummary(t){
@@ -900,6 +901,10 @@ function vAdmin(){
      ${LAYOUT.map(([k,l])=>`<label style="display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid #eef1f4;font-size:14px"><input type="checkbox" ${LY(k)?'checked':''} onchange="S.layout['${k}']=this.checked;save()"> ${esc(l)}</label>`).join('')}
      <div class="row" style="margin-top:12px"><button class="btn" onclick="go('report')">보고서 미리보기 ›</button></div></div>`;
   }
+  if(sub==='backup')h+=`<div class="card"><h2>☁ 클라우드 동기화 (컴퓨터·휴대폰)</h2>
+   <p class="muted">현장관리 앱에 구글로 로그인되어 있으면 보고서의 모든 자료(현장·계측기·측정값·회차·소견·문구·사진)가 Firebase에 저장되고, 같은 계정으로 로그인한 다른 기기에서 자동으로 받아집니다. 저장하고 2~3초 뒤 올라가며, 화면을 열 때와 1분 30초마다 새 내용을 받아옵니다.</p>
+   <p>상태: <b>${!fbHost()?'현장관리 앱 안에서 열어야 동기화됩니다':!fbw()?'구글 로그인 필요 (현장관리 앱 › 전체 메뉴에서 로그인)':syState.st==='err'?'실패 — '+esc(syState.msg):syState.at?'정상 · 마지막 동기화 '+syState.at.toLocaleTimeString('ko-KR'):'대기'}</b></p>
+   <div class="row"><button class="btn pri" onclick="cloudSync({manual:true}).then(()=>vAdmin())">☁ 지금 동기화</button></div></div>`;
   if(sub==='backup')h+=`<div class="card"><h2>백업 · 복원</h2><p class="muted">데이터는 이 기기의 브라우저에 저장됩니다. 다른 기기로 옮기거나 분실에 대비해 주기적으로 백업 파일을 받아 두세요. (문구·구성·직인도 함께 백업됩니다)</p>
    <div class="row"><button class="btn pri" onclick="download('계측관리_백업_'+today()+'.json',JSON.stringify(S),'application/json')">⬇ 백업 파일 받기</button>
    <label class="btn">⬆ 백업 파일로 복원<input type="file" accept=".json" style="display:none" onchange="restore(this)"></label></div></div>
@@ -1307,7 +1312,7 @@ svg{margin:0 auto}.empty{color:#888;padding:10px;text-align:center}`;
 const EMBED=new URLSearchParams(location.search).get('embed')==='1';
 if(EMBED)document.documentElement.classList.add('embed');
 /* 앱이 이 화면을 다시 열 때 호출: 해당 현장으로 바꾸고 새 계측값을 가져옴 */
-window.msrOpen=function(name){try{if(name)appEntry(name);appSyncAll();}catch(e){console.warn(e);}render();window.scrollTo(0,0);};
+window.msrOpen=async function(name){try{await cloudSync({pullOnly:true,render:false});}catch(e){}try{if(name)appEntry(name);appSyncAll();}catch(e){console.warn(e);}render();window.scrollTo(0,0);cloudSync();};
 /* ================= 현장관리 앱 연동 =================
    같은 주소(사이트)의 현장관리 앱이 브라우저에 저장한 'hyunjang_v4'를 읽어
    현장·계측값을 가져옵니다. 현장관리 앱 쪽 데이터는 읽기만 하고 고치지 않습니다. */
@@ -1353,6 +1358,86 @@ function appEntry(name){if(name==null){const q=new URLSearchParams(location.sear
   if(!site){if(!appSites().some(x=>x.s.name===name))return;site={id:uid(),name,freq:7,plan:{}};S.sites.push(site);}
   site.link=name;delete site.closed;S.cur=site.id;S.tab='dash';appSync(site,true);save();}
 
+/* ================= ☁️ 클라우드 동기화 (Firebase) =================
+   현장관리 앱의 로그인(구글)을 그대로 사용. Firestore userdata 컬렉션에
+   - {ID}_msr              : 회사설정·계측항목·문구·구성 + 현장 목록(idx)
+   - {ID}_msr_s_{현장id}    : 현장 1곳의 정보·계측기·측정값 (크면 _p1,_p2… 로 나눔)
+   사진·도면·직인은 Firebase Storage에 올리고 주소만 저장. */
+const SYNC_KEY='msr_sync';let SY={};try{SY=JSON.parse(localStorage.getItem(SYNC_KEY)||'{}');}catch(e){}SY.h=SY.h||{};SY.at=SY.at||{};SY.img=SY.img||{};
+const sySave=()=>localStorage.setItem(SYNC_KEY,JSON.stringify(SY));
+const FSREST='https://firestore.googleapis.com/v1/projects/program-c8a24/databases/(default)/documents/userdata/';
+let syBusy=false,syQueued=false,syTimer=null,syState={st:'idle',msg:''};
+function fbw(){try{const w=window.parent&&window.parent!==window?window.parent:window;if(w.fbAuth&&w.fbAuth.currentUser)return w;}catch(e){}return null;}
+function fbHost(){try{const w=window.parent&&window.parent!==window?window.parent:window;return !!w.fbAuth;}catch(e){return false;}}
+function cloudUid(){try{const v=window.parent.eval('typeof CLOUD_USER_ID!=="undefined"?CLOUD_USER_ID:""');if(v)return v;}catch(e){}return 'ssenc8450';}
+const GID=()=>cloudUid()+'_msr',SID=id=>cloudUid()+'_msr_s_'+id;
+function hs(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36)+'_'+str.length.toString(36);}
+const noImg=(k,v)=>typeof v==='string'&&v.startsWith('data:image')?null:v;
+async function fsReq(id,opt){const w=fbw();if(!w)throw new Error('login');const t=await w.fbAuth.currentUser.getIdToken();
+  const r=await fetch(FSREST+encodeURIComponent(id),Object.assign({},opt,{headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'}}));
+  if(r.status===404&&!opt)return null;if(!r.ok)throw new Error(r.status===403?'권한 없음 (Firebase 규칙)':r.status===401?'로그인 만료':'클라우드 오류 '+r.status);return r.json();}
+async function fsGet(id){const j=await fsReq(id);if(!j)return null;const o={};Object.entries(j.fields||{}).forEach(([k,v])=>o[k]=v.stringValue!=null?v.stringValue:v.integerValue!=null?+v.integerValue:v.doubleValue!=null?v.doubleValue:null);return o;}
+async function fsSet(id,o){const fields={};Object.keys(o).forEach(k=>{const v=o[k];fields[k]=typeof v==='number'?{integerValue:String(Math.round(v))}:{stringValue:String(v)};});await fsReq(id,{method:'PATCH',body:JSON.stringify({fields})});}
+const PART=250000;
+async function bigSet(id,str,at){const n=Math.max(1,Math.ceil(str.length/PART));for(let k=1;k<n;k++)await fsSet(id+'_p'+k,{d:str.slice(k*PART,(k+1)*PART)});
+  await fsSet(id,{d:str.slice(0,PART),n,at,h:hs(str),dev:(navigator.userAgent.match(/\(([^;)]*)/)||[])[1]||''});}
+async function bigGet(id){const m=await fsGet(id);if(!m)return null;let s=m.d||'';for(let k=1;k<(m.n||1);k++){const p=await fsGet(id+'_p'+k);s+=p?p.d:'';}
+  if(m.h&&hs(s)!==m.h)throw new Error('클라우드 자료를 쓰는 중이라 잠시 후 다시 받습니다');return {at:m.at||0,data:JSON.parse(s)};}
+function gDoc(){return {ver:S.ver,settings:S.settings,types:S.types,texts:S.texts||{},layout:S.layout||{},order:S.sites.map(s=>s.id),del:S.delSites||[]};}
+function sFull(site){const ins=S.instruments.filter(i=>i.siteId===site.id),ids=new Set(ins.map(i=>i.id));return JSON.stringify({site,insts:ins,reads:S.readings.filter(r=>ids.has(r.instId))},noImg);}
+const gStr=()=>hs(JSON.stringify(gDoc(),noImg));const sStr=site=>hs(sFull(site));
+/* 사진(data:image) → Storage 업로드 후 주소로 바꿈 */
+async function upImages(){const w=fbw();if(!w||typeof w.fbUploadPhoto!=='function')return;const todo=[];
+  (function walk(o){if(!o||typeof o!=='object')return;Object.keys(o).forEach(k=>{const v=o[k];if(typeof v==='string'&&v.startsWith('data:image'))todo.push([o,k,v]);else if(v&&typeof v==='object')walk(v);});})({a:S.settings,b:S.sites,c:S.instruments});
+  for(const [o,k,v] of todo){const key=imgKey(v);let url=SY.img[key];if(!url){const r=await w.fbUploadPhoto(v);url=r.url;SY.img[key]=url;sySave();}if(o[k]===v)o[k]=url;}
+  if(todo.length)saveLocal();}
+function dropSiteLocal(id){const ii=new Set(S.instruments.filter(i=>i.siteId===id).map(i=>i.id));S.sites=S.sites.filter(s=>s.id!==id);S.instruments=S.instruments.filter(i=>i.siteId!==id);S.readings=S.readings.filter(r=>!ii.has(r.instId));if(S.cur===id)S.cur=null;}
+/* 같은 현장 안에서 합치기: 계측기는 id → 번호 순으로 같은 것 찾고, 측정값은 계측기+날짜로 중복 제거 */
+function mergeInto(siteId,insts,reads){const map={};
+  insts.forEach(ri=>{const li=S.instruments.filter(i=>i.siteId===siteId);if(li.some(x=>x.id===ri.id))return;const same=li.find(x=>normKey(x.no)===normKey(ri.no));
+    if(same){map[same.id]=ri.id;S.instruments=S.instruments.filter(x=>x!==same);}S.instruments.push(Object.assign(ri,{siteId}));});
+  S.readings.forEach(r=>{if(map[r.instId])r.instId=map[r.instId];});
+  const key=r=>r.instId+'|'+r.date,seen=new Set(),out=[];S.readings.forEach(r=>{const k=key(r);if(!seen.has(k)){seen.add(k);out.push(r);}});S.readings=out;
+  reads.forEach(r=>{const k=key(r);if(!seen.has(k)){seen.add(k);S.readings.push(r);}});}
+function applySite(d,merge){const id=d.site.id;
+  if(!merge){const loc=siteById(id);if(loc){Object.keys(loc).forEach(k=>delete loc[k]);Object.assign(loc,d.site);}else S.sites.push(d.site);
+    const old=new Set(S.instruments.filter(i=>i.siteId===id).map(i=>i.id));S.instruments=S.instruments.filter(i=>i.siteId!==id).concat(d.insts);S.readings=S.readings.filter(r=>!old.has(r.instId)).concat(d.reads);return;}
+  mergeInto(id,d.insts,d.reads);}
+async function cloudPull(){
+  const g=await bigGet(GID());if(!g)return false;let changed=false;const first=!SY.done;
+  if(g.at>(SY.at.g||0)&&(first||SY.h.g===gStr())){const d=g.data;S.settings=Object.assign(S.settings,d.settings);S.types=d.types||S.types;S.texts=d.texts||{};S.layout=d.layout||{};SY.at.g=g.at;SY.h.g=gStr();changed=true;}
+  const del=g.data.del||[];del.forEach(id=>{if(siteById(id)){dropSiteLocal(id);changed=true;}});S.delSites=[...new Set([...(S.delSites||[]),...del])];
+  const idx=g.data.idx||{};
+  for(const id of Object.keys(idx)){if(idx[id]<=(SY.at['s'+id]||0)&&siteById(id))continue;
+    const r=await bigGet(SID(id));if(!r)continue;const loc=siteById(id);const dirty=!!loc&&SY.h['s'+id]!==sStr(loc)&&!!SY.h['s'+id];
+    applySite(r.data,dirty);SY.at['s'+id]=r.at;if(!dirty)SY.h['s'+id]=sStr(siteById(id));changed=true;}
+  if(first){/* 처음 연결: 이 기기에만 있던 같은 이름 현장은 클라우드 현장에 합침 */
+    S.sites.filter(s=>!idx[s.id]).forEach(s=>{const tgt=S.sites.find(x=>x!==s&&idx[x.id]&&x.name===s.name);if(!tgt)return;
+      const li=S.instruments.filter(i=>i.siteId===s.id),ids=new Set(li.map(i=>i.id));const rd=S.readings.filter(r=>ids.has(r.instId));
+      S.instruments=S.instruments.filter(i=>i.siteId!==s.id);S.readings=S.readings.filter(r=>!ids.has(r.instId));S.sites=S.sites.filter(x=>x!==s);
+      if(!tgt.link&&s.link)tgt.link=s.link;mergeInto(tgt.id,li,rd);if(S.cur===s.id)S.cur=tgt.id;changed=true;});}
+  const ord=g.data.order||[];S.sites.sort((a,b)=>{const x=ord.indexOf(a.id),y=ord.indexOf(b.id);return (x<0?1e9:x)-(y<0?1e9:y);});
+  SY.idx=idx;SY.done=1;sySave();if(changed)saveLocal();return changed;}
+async function cloudPush(){const idx=Object.assign({},SY.idx||{});let changed=false;
+  for(const s of S.sites){const full=sFull(s),str=hs(full);if(SY.h['s'+s.id]!==str||!idx[s.id]){const at=Date.now();await bigSet(SID(s.id),full,at);SY.h['s'+s.id]=str;SY.at['s'+s.id]=at;idx[s.id]=at;changed=true;}}
+  (S.delSites||[]).forEach(id=>delete idx[id]);Object.keys(idx).forEach(id=>{if(!siteById(id))delete idx[id];});
+  const gs=gStr();if(changed||SY.h.g!==gs){const at=Date.now();await bigSet(GID(),JSON.stringify(Object.assign(gDoc(),{idx}),noImg),at);SY.h.g=gs;SY.at.g=at;}
+  SY.idx=idx;sySave();}
+function syUI(st,msg){syState={st,msg,at:st==='ok'?new Date():syState.at};const el=$('#syncSt');if(!el)return;
+  el.textContent=st==='ok'?'☁ 동기화됨 '+syState.at.toTimeString().slice(0,5):st==='busy'?'☁ 동기화 중…':st==='login'?'☁ 로그인 필요':st==='err'?'⚠ 동기화 실패':st==='off'?'':'☁';
+  el.title=msg||'';el.style.color=st==='err'||st==='login'?'#f59e0b':'';}
+async function cloudSync(opt){opt=opt||{};
+  if(!fbHost()){syUI('off');return;}
+  if(!fbw()){syUI('login','현장관리 앱에서 구글 로그인을 하면 컴퓨터·휴대폰이 같은 자료를 씁니다.');return;}
+  if(syBusy){syQueued=true;return;}syBusy=true;syUI('busy');
+  try{await upImages();const changed=await cloudPull();if(!opt.pullOnly)await cloudPush();syUI('ok');
+    if(changed&&opt.render!==false){const a=document.activeElement;if(!($('#dlg').open||(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.closest('#main'))))render();else toast('다른 기기에서 바뀐 내용을 받았습니다');}
+  }catch(e){console.warn('동기화',e);syUI('err',e.message);if(opt.manual)alert('동기화 실패: '+e.message);}
+  finally{syBusy=false;if(syQueued){syQueued=false;setTimeout(()=>cloudSync(),500);}}}
+function syncSoon(){clearTimeout(syTimer);syTimer=setTimeout(()=>cloudSync(),2500);}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')cloudSync();else if(syTimer){clearTimeout(syTimer);cloudSync({render:false});}});
+setInterval(()=>{if(document.visibilityState==='visible')cloudSync();},90000);
+
 /* ================= 예시 데이터 ================= */
 function loadSample(){
   let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
@@ -1376,7 +1461,10 @@ function loadSample(){
   save();S.tab='dash';render();toast('예시 현장을 추가했습니다');
 }
 
-idbInit().then(()=>{load();save();setTimeout(idbPrune,3000);try{appEntry();appSyncAll();}catch(e){console.warn('앱 연동',e);}render();});
+idbInit().then(async()=>{load();saveLocal();setTimeout(idbPrune,3000);render();
+  /* 다른 기기 자료를 먼저 받고 나서 현장관리 앱 계측값을 붙여야 현장이 두 번 생기지 않음 */
+  try{await cloudSync({pullOnly:true,render:false});}catch(e){}
+  try{appEntry();appSyncAll();}catch(e){console.warn('앱 연동',e);}render();cloudSync();});
 </script>
 </body>
 </html>
