@@ -1173,6 +1173,8 @@ function profileTable(ser,full){
    ds.map(d=>`<tr><td class="c">${d}</td>${show.map(s=>{const p=s.pts.find(q=>q[0]===d);return `<td class="n">${p?fmt(p[1],2):''}</td>`;}).join('')}</tr>`).join('')+'</table>';
 }
 
+/* 문단 끝 두 어절은 붙여서(“협조를 / 부탁드립니다.”처럼 끊기지 않게) */
+const keepEnd=h=>h.split(/(<br\s*\/?>)/i).map(seg=>/^<br/i.test(seg)?seg:seg.replace(/(\S+)\s+(\S+)\s*$/,'<span style="white-space:nowrap">$1 $2</span>')).join('');
 function buildReport(site){
   const r=rcfg(site),insts=instsOf(site.id),sts=insts.map(i=>statusOf(i,r.end)),st=S.settings,co=st.company||'',title=st.title||'계측주간보고서';
   const types=S.types.filter(t=>insts.some(i=>i.typeId===t.id));
@@ -1183,10 +1185,10 @@ function buildReport(site){
   /* 표지 */
   let b=`<section class="cover"><div class="cv-box"><div class="bar"></div><div class="cv-site">${esc(ttl(site))}</div><div class="cv-title">${esc(title)}(${r.round}회)</div><div class="bar"></div></div>
    <div class="cv-per">계측기간 : ${kdot(r.start)} ~ ${kdot(r.end)}</div>
-   <div class="cv-bot"><div class="cv-date">${kdot(r.date)}</div><div class="cv-co">${esc(co)}</div></div></section>`;
+   <div class="cv-date">${kdot(r.date)}</div><div class="cv-bot"><div class="cv-co">${esc(co)}</div></div></section>`;
   /* 제출문 */
   b+=`<section class="pg submit"><div class="sub-t">提 &nbsp; 出 &nbsp; 文</div>
-   <p class="body">${cellH(T('submit'))}</p>
+   <p class="body">${keepEnd(cellH(T('submit')))}</p>
    <table class="sinfo"><tr><th>공 사 명</th><td>${esc(ttl(site))}</td></tr><tr><th>보고 회차</th><td>제 ${r.round} 회</td></tr><tr><th>계측 기간</th><td>${kdot(r.start)} ~ ${kdot(r.end)}</td></tr>${site.client?`<tr><th>발 주 처</th><td>${esc(site.client)}</td></tr>`:''}${site.builder?`<tr><th>시 공 사</th><td>${esc(site.builder)}</td></tr>`:''}</table>
    <div class="sdate">${kdot(r.date)}</div>
    <div class="sco">${st.addr?`<div class="addr">${esc(st.addr)}</div>`:''}<div class="cname">${esc(co.split('').join(' '))}${st.ceo?`<span class="ceo">대표 ${esc(st.ceo)}</span>`:''}${st.stamp?`<img class="stamp" src="${st.stamp}">`:''}</div></div></section>`;
@@ -1271,14 +1273,14 @@ img{max-width:100%}
 .cv-box{width:78%;margin-top:42mm}.bar{height:9px;background:linear-gradient(90deg,#4a4f57,#7d838c);border-radius:1px}
 .cv-site{font-size:15pt;margin:20px 0 6px;color:#222;word-break:keep-all}.cv-title{font-size:30pt;font-weight:800;letter-spacing:1px;margin:0 0 20px;color:#0d1b2a}
 .cv-per{margin-top:14mm;font-size:11pt;color:#555}
-.cv-bot{margin-top:auto;margin-bottom:28mm}.cv-date{font-size:13pt;font-weight:700;margin-bottom:22mm}.cv-co{font-size:19pt;font-weight:800;letter-spacing:2px}
+.cv-bot{margin-bottom:28mm}.cv-date{font-size:13pt;font-weight:700;margin:auto 0}.cv-co{font-size:19pt;font-weight:800;letter-spacing:2px}
 /* 제출문 */
 .submit{display:flex;flex-direction:column;min-height:257mm}
 .sub-t{margin:22mm auto 16mm;font-size:22pt;font-weight:800;letter-spacing:6px;border-top:2.5px solid #333;border-bottom:2.5px solid #333;padding:8px 46px;color:#0d1b2a}
 .submit .body{font-size:12pt;line-height:2.1;text-indent:1em;word-break:keep-all;margin:0 6mm}
 table.sinfo{margin:14mm auto 0;border-collapse:collapse;font-size:11pt;min-width:70%}table.sinfo th{text-align:left;padding:6px 18px;color:#444;font-weight:600;border-bottom:1px solid #ddd;white-space:nowrap}table.sinfo td{padding:6px 18px;border-bottom:1px solid #ddd}
-.sdate{text-align:center;font-size:13pt;margin:20mm 0 0;font-weight:700}
-.sco{margin-top:auto;margin-bottom:16mm;text-align:center}.sco .addr{font-size:11pt;color:#333;margin-bottom:8px}
+.sdate{text-align:center;font-size:13pt;margin:auto 0;padding-top:10mm;font-weight:700}
+.sco{margin-bottom:16mm;text-align:center}.sco .addr{font-size:11pt;color:#333;margin-bottom:8px}
 .sco .cname{font-size:20pt;font-weight:800;position:relative;display:inline-block;padding:4px 50px}.sco .ceo{display:block;font-size:11pt;font-weight:600;margin-top:4px;letter-spacing:0}
 .sco .stamp{position:absolute;right:-28px;top:-18px;width:78px;height:78px;object-fit:contain;mix-blend-mode:multiply;opacity:.92}
 /* 목차 */
