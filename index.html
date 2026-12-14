@@ -1152,7 +1152,7 @@ html.theme-dark .leaflet-tile-pane img, html.theme-dark .leaflet-marker-pane img
       <div class="card">
         <div style="display:flex; align-items:center; gap:8px; margin-bottom:2px;">
           <div id="currentSiteTitle" style="font-size:18px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1;">현장명</div>
-          <button onclick="openMsrReport(true)" title="계측관리 보고서 만들기" style="width:auto; padding:4px 9px; background:#e8f0fe; border:1px solid #bfdbfe; border-radius:8px; color:#1e40af; cursor:pointer; font-size:12px; font-weight:800; flex-shrink:0;">📑 계측보고서</button>
+          <button onclick="openMsrReport(true)" title="계측관리 보고서 만들기" style="width:auto; padding:4px 9px; background:#e8f0fe; border:1px solid #bfdbfe; border-radius:8px; color:#1e40af; cursor:pointer; font-size:12px; font-weight:800; flex-shrink:0;">📑 보고서</button>
           <button onclick="openSiteReport()" style="width:auto; padding:4px 9px; background:#fee500; border:none; border-radius:8px; color:#191919; cursor:pointer; font-size:12px; font-weight:800; flex-shrink:0;">💬 보고</button>
           <button id="editSiteNameBtn" style="width:auto; padding:4px 8px; background:none; border:1px solid var(--border); border-radius:8px; color:var(--text-sub); cursor:pointer; font-size:12px; display:flex; align-items:center; gap:3px; flex-shrink:0;">
             <i data-lucide="pencil" size="12"></i> 수정
@@ -22873,15 +22873,17 @@ window.yearEndExport = function(){
     <input id="amSearch" type="search" placeholder="🔍 기능 찾기 (예: 선급금, 백업, 종료)" oninput="amFilter(this.value)" style="width:100%;box-sizing:border-box;margin:6px 0 2px;padding:11px 14px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:14px;font-family:'Noto Sans KR',sans-serif;background:#fff;outline:none;"/>
     <div id="amNoHit" style="display:none;text-align:center;color:#94a3b8;font-size:13px;padding:20px 0;">찾는 기능이 없어요</div>
     <div class="am-sec">자주 쓰는 메뉴</div>
-    <div class="am-grid">
+    <div class="am-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
       <button class="am-tile" onclick="amGo('menu')"><span>🏠</span>홈</button>
       <button class="am-tile" onclick="amGo('site')"><span>🏗️</span>현장 관리</button>
+      <button class="am-tile" onclick="amRun('openMsrReport')"><span>📑</span>계측보고서</button>
       <button class="am-tile" onclick="amGo('quote')"><span>📋</span>견적서</button>
       <button class="am-tile" onclick="amGo('giseong')"><span>📊</span>기성</button>
       <button class="am-tile" onclick="amGo('calendar')"><span>📅</span>일정·달력</button>
     </div>
     <div class="am-sec">바로 가기 <span style="font-weight:500;color:#94a3b8;">(화면 안쪽 기능)</span></div>
     <div class="am-list am-card">
+      <button onclick="amRun('openMsrReport')">📑 계측 보고서 작성 (주간 계측관리보고서)</button>
       <button onclick="amDeep('quote')">📝 새 견적서 쓰기</button>
       <button onclick="amDeep('giseong',function(){gsTab('claim');})">📄 새 기성청구 등록</button>
       <button onclick="amDeep('giseong',function(){gsTab('claim');var d=document.getElementById('gc-adv-reg');if(d){d.open=true;d.scrollIntoView({block:'center'});}})">💳 선급금(계약금) 등록</button>
