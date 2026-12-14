@@ -1063,6 +1063,17 @@ html.theme-dark .leaflet-tile-pane img, html.theme-dark .leaflet-marker-pane img
 </div>
 
 <!-- 현장관리 앱 -->
+<!-- 📑 계측 보고서 화면 -->
+<div id="msrApp" style="display:none;position:fixed;inset:0;z-index:999998;background:#f0f4f8;flex-direction:column;font-family:'Noto Sans KR',sans-serif;">
+  <div style="flex-shrink:0;background:#0d1b2a;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;display:flex;align-items:center;gap:10px;">
+    <button onclick="closeMsrApp()" aria-label="뒤로" style="width:40px;height:40px;border:none;border-radius:12px;background:rgba(255,255,255,0.1);color:#fff;font-size:20px;cursor:pointer;flex-shrink:0;">←</button>
+    <div style="flex:1;min-width:0;">
+      <div style="color:#fff;font-size:16px;font-weight:900;">📑 계측 보고서</div>
+      <div style="color:#94a3b8;font-size:11px;">현장 계측값으로 주간 계측관리보고서 작성</div>
+    </div>
+  </div>
+  <iframe id="msrFrame" title="계측 보고서" style="flex:1;width:100%;border:0;background:#f0f4f8;"></iframe>
+</div>
 <div id="siteApp" style="display:none;">
   <div class="app-back-bar">
     <button class="app-back-btn" onclick="closeSiteOnly()">←</button>
@@ -1648,6 +1659,10 @@ var pendingApp = null;
 
 // ── 전역 뒤로가기 핸들러 ──
 window.addEventListener('popstate', function(e){
+  // 📑 계측 보고서 화면
+  if(window._msrSkipPop){ window._msrSkipPop = false; return; }
+  const _ms = document.getElementById('msrApp');
+  if(_ms && _ms.style.display !== 'none'){ closeMsrApp(true); return; }
   // 🏧 현금인출 창이 열려 있으면 그 창만 닫기
   const _cm = document.getElementById('cashModal');
   if(_cm && _cm.style.display !== 'none'){ _cm.style.display = 'none'; try{ csOnHidden(); }catch(_){ } return; }
@@ -3755,17 +3770,34 @@ function doQuickLogin(){
 }
 
 window._appNavStack = window._appNavStack || [];
-// 📑 계측관리 보고서 프로그램(monitoring/)으로 이동 — 같은 저장소(localStorage)를 읽어 현장·계측값을 자동으로 가져감
+// 📑 계측 보고서 — 현장관리 앱 안의 한 화면(msrApp)으로 열림. 내용은 monitoring/ 화면을 그대로 넣어 씀
+// (같은 저장소를 쓰므로 현장·계측값을 자동으로 읽어 감)
 function openMsrReport(curSite){
-  try { if(typeof saveState==='function') saveState(); } catch(e){}
-  try { if(window._pendingLocalChange && typeof autoSyncUpload==='function') autoSyncUpload(true); } catch(e){}
-  var url = 'monitoring/index.html';
-  try {
-    if(curSite){ var st = state.sites[state.selectedSiteIdx]; if(st && st.name) url += '?site=' + encodeURIComponent(st.name); }
-  } catch(e){}
-  setTimeout(function(){ location.href = url; }, 150);
+  // ⚠️ 여기서 saveState()를 부르면 안 됨: 현장관리 화면을 한 번도 안 열었으면 state가 비어 있어 저장된 현장을 덮어씀
+  var name = '';
+  try { if(curSite){ var st = state.sites[state.selectedSiteIdx]; if(st && st.name) name = st.name; } } catch(e){}
+  var box = document.getElementById('msrApp'), f = document.getElementById('msrFrame');
+  if(!box || !f) return;
+  box.style.display = 'flex';
+  try { var bn=document.getElementById('bottomNav'); if(bn) bn.style.visibility='hidden'; } catch(e){}
+  try { history.pushState({ssencMsr:1}, ''); } catch(e){}
+  if(f._ready && f.contentWindow && typeof f.contentWindow.msrOpen === 'function'){
+    f.contentWindow.msrOpen(name);
+  } else {
+    f.onload = function(){ f._ready = true; };
+    f.src = 'monitoring/index.html?embed=1' + (name ? '&site=' + encodeURIComponent(name) : '');
+  }
+  try { if(typeof logAction==='function') logAction('열기','계측보고서', name || '전체'); } catch(e){}
+}
+function closeMsrApp(fromPop){
+  var box = document.getElementById('msrApp');
+  if(!box || box.style.display === 'none') return;
+  box.style.display = 'none';
+  try { var bn=document.getElementById('bottomNav'); if(bn) bn.style.visibility='visible'; } catch(e){}
+  if(!fromPop){ window._msrSkipPop = true; try { history.back(); } catch(e){ window._msrSkipPop = false; } }
 }
 function openApp(type) {
+  if(type==='msr'){ openMsrReport(); return; }   // 📑 계측 보고서 화면
   if(type==='siteProfit'){ try{ openSiteProfit(); }catch(e){} return; }
   if(type==='annualReport'){ try{ openAnnualReport(); }catch(e){} return; }
   try {
@@ -20050,6 +20082,7 @@ function dashFullRender(targetId){
     + '<div style="font-size:11px;font-weight:700;color:#475569;white-space:nowrap;">' + label + '</div></div>';
   html += '<div style="display:flex;gap:8px;justify-content:space-between;padding:2px 0 4px;">'
        +  shortcut('🏗️','현장','site')
+       +  shortcut('📑','계측보고서','msr')
        +  shortcut('📄','견적','quote')
        +  shortcut('📊','기성','giseong')
        +  shortcut('💰','매출','maechul')
