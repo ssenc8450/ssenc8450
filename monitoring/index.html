@@ -1420,6 +1420,11 @@ function typeBullets(t,ss,site){
   const w=PW(site),u=vunit(t),act=ss.filter(s=>!s.state),meas=act.filter(s=>s.cur);
   const rg=(a,d)=>{const lo=Math.min(...a),hi=Math.max(...a);return lo===hi?`${fmt(lo,d)}${u}`:`${fmt(lo,d)}${u} ~ ${fmt(hi,d)}${u}`;};
   const ended=ss.filter(s=>s.state==='종료');
+  /* 모두 종료된 항목: 최종 변위량 범위만 */
+  if(ss.length&&ended.length===ss.length){const nm=t.basis==='value'?'최대값':t.code==='SG'?(sgForce(t)?'축력 변화량':'응력 변화량'):t.code==='L'?'하중 변화량':'변위량';
+    const v=ss.filter(s=>s.cur).map(s=>shownOf(s.inst,t,s.cur)).filter(x=>x!=null&&isFinite(x));
+    return [`${t.name} ${ss.length}개소는 계측이 모두 종료되었으며, ${t.basis==='value'?'최종 측정 '+nm:'초기치 대비 최종 '+nm}은 ${v.length?rg(v,t.dec):'-'}로 나타났다.`,
+      `계측 종료 : ${ss.map(s=>s.inst.no+(s.inst.endDate?`(${s.inst.endDate})`:'')).join(', ')}`];}
   const V={'항목':t.name,'개소':ended.length?`${ss.length}개소 중 ${ss.length-ended.length}`:ss.length,'측정개소':meas.length,'금주':w.c,'주간':w.w,'목적':t.goal||'계측 대상의 거동을'};
   if(meas.length){
     const vals=meas.map(s=>shownOf(s.inst,t,s.cur));V['범위']=rg(vals,t.dec);V['측정범위']=rg(meas.map(s=>mval(t,+s.cur.value)),t.dec);
@@ -1545,6 +1550,17 @@ function ch5Table(t,ss,site){
   const critStr=s=>s.c?s.c.map(v=>critCell(t,v,s.inst)):(s.rc?s.rc.map(v=>t.rateDays==1?`${fmt(v,d)}${u}/<br>day`:`${fmt(v,d)}${u}<br>(${t.rateDays}일)`):['-','-','-']);
   const cs=ss.map(s=>critStr(s).join('|'));const merge=cs.every(x=>x===cs[0]);
   const vh=ratio?(t.code==='SG'?(sgForce(t)?'축력':'응력'):u==='MPa'?'응력':'측정값'):(t.basis==='value'?'최대값':'변위량');
+  /* 이 항목의 계측기가 모두 종료되면: 초기치 · 최종값 · 최종 변위량 표 */
+  if(ss.length&&ss.every(s=>s.state==='종료')){const nm=t.basis==='value'?'최대값':t.code==='SG'?(sgForce(t)?'축력':'응력'):t.code==='L'?'하중':'변위량';
+    let h=`<table class="g r5"><thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${t.basis==='value'?'':`<th rowspan="2">초기치<br>(${u})</th>`}${t.basis==='value'?'':`<th rowspan="2">최종값<br>(${u})</th>`}${prof?'<th rowspan="2">깊이</th>':''}<th rowspan="2">${t.basis==='value'?'최대값':'최종 '+nm}<br>(${u})</th><th rowspan="2">종료일</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr><tr><th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
+    ss.forEach((s,j)=>{const i=s.inst,lv=s.cur?shownOf(i,t,s.cur):null;
+      const iv=prof?0:t.basis==='ratio'?mval(t,base0(i)):base0(i),fv=s.cur?(prof?lv:t.basis==='ratio'?mval(t,+s.cur.value):+s.cur.value):null;
+      h+=`<tr><td class="c"><b>${esc(i.no)}</b></td>${useH?`<td class="c">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}${t.basis==='value'?'':`<td class="n">${fmt(iv,d)}</td>`}${t.basis==='value'?'':`<td class="n">${fv==null?'-':fmt(fv,d)}</td>`}${prof?`<td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td>`:''}<td class="n">${lv==null?'-':t.basis==='value'?fmt(lv,d):sgn(lv,d)}</td><td class="c">${esc(i.endDate||'-')}</td>`;
+      if(!merge)h+=critStr(s).map(x=>`<td class="c">${x}</td>`).join('');else if(j===0)h+=critStr(s).map(x=>`<td class="c" rowspan="${ss.length}">${x}</td>`).join('');
+      h+=`<td class="c"><b>종료</b></td></tr>`;});
+    h+='</table>'+(t.basis==='value'?'':'<p class="note">※ 계측 종료 : 최종 '+nm+' = 최종값 − 초기치</p>');
+    if(t.basis==='ratio')h+=`<p class="note">※ 관리기준치 = 허용치 × ${full3(t.levels)?t.levels.map(v=>+(v/100).toFixed(2)).join(' / '):'-'} (1차/2차/3차, 3차 = 허용치) — 초기치 대비 변화량에 적용</p>`;
+    return h;}
   let h=`<table class="g r5"><thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${init?`<th rowspan="2">초기치<br>(${u})</th>`:''}
    <th colspan="${prof?2:1}">${w.p} ${vh}</th><th colspan="${prof?2:1}">${w.c} ${vh}</th><th rowspan="2">${w.w}<br>변화량<br>(${u})</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr>
    <tr>${prof?`<th>변위<br>(${u})</th><th>깊이</th><th>변위<br>(${u})</th><th>깊이</th>`:`<th>(${u})</th><th>(${u})</th>`}<th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
@@ -2290,7 +2306,7 @@ table.xs{font-size:8pt}table.xs td,table.xs th{padding:1.5px 5px}
 table.g small{color:#666;font-size:7.6pt}tr.hl td{background:#fff4e6}tr.ini td{background:#f4f6f8;color:#555}tr.tot td{background:#eef1f5;font-weight:700}
 table.half{width:70%;margin-left:auto;margin-right:auto}table.dir th{width:20%;background:#5b6470;color:#fff;letter-spacing:1px}
 table.crit td{font-size:9pt}table.r5{font-size:8.8pt}table.r5 th{font-size:8.4pt;line-height:1.3}
-.st-cell{color:#a11d1e;font-weight:700;background:#f7f7f7}
+.st-cell{color:#a11d1e;font-weight:700;background:#f7f7f7}.r5 .lb{display:block;font-size:6.4pt;line-height:1.1;color:#666;font-weight:400}
 .jd{font-weight:800}.jd0{color:#0a7d1a}.jd1{color:#a86f00}.jd2{color:#c2541d}.jd3{color:#c0282a}
 table.act4 td{font-size:8.8pt;vertical-align:top}table.act4 td.c{vertical-align:middle}
 .role{margin-top:10px}.role-h{font-weight:800;font-size:11pt;padding:6px 12px;border:1.5px solid #333;border-bottom:0;margin-top:14px}
