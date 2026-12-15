@@ -200,7 +200,7 @@ function load(obj){
   }
 }
 function save(){saveLocal();if(typeof syncSoon==='function')syncSoon();}
-function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S,(k,v)=>{if(IDB&&typeof v==='string'&&v.startsWith('data:image')){const r=imgKey(v);if(!IMGC[r]){IMGC[r]=v;idbPut(r,v);}return r;}return v;}));}catch(e){alert('저장 공간이 부족합니다. 사진 수를 줄이거나 백업 후 오래된 현장을 정리하세요.');}}
+function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S,(k,v)=>{if(IDB&&typeof v==='string'&&(v.startsWith('data:image')||v.startsWith('data:application/vnd.openxml'))){const r=imgKey(v);if(!IMGC[r]){IMGC[r]=v;idbPut(r,v);}return r;}return v;}));}catch(e){alert('저장 공간이 부족합니다. 사진 수를 줄이거나 백업 후 오래된 현장을 정리하세요.');}}
 const typeById=id=>S.types.find(t=>t.id===id);
 const siteById=id=>S.sites.find(s=>s.id===id);
 const curSite=()=>siteById(S.cur);
@@ -422,9 +422,10 @@ function tmplDepth(id){const i=S.instruments.find(x=>x.id===id);const ta=documen
   if(ta.value.trim()&&!confirm('입력된 내용을 지우고 심도 칸을 새로 만들까요?'))return;
   const L=[];for(let d=st;d<=D+1e-9;d+=st)L.push(+d.toFixed(2)+' ');ta.value=L.join('\n');ta.focus();}
 function parseProfile(txt){const pts=[];txt.split(/\r?\n/).forEach(l=>{const a=l.trim().split(/[\s,\t]+/);if(a.length<2)return;const d=num(a[0]),v=num(a[1]);if(d!=null&&v!=null)pts.push([d,v]);});return pts.sort((a,b)=>a[0]-b[0]);}
-function upsert(instId,date,value,profile){
+function upsert(instId,date,value,profile,x){
   let r=S.readings.find(x=>x.instId===instId&&x.date===date);
   if(!r){r={id:uid(),instId,date};S.readings.push(r);}
+  if(x)r.x=x;else if(r.x&&r.value!==value)delete r.x; /* 값을 손으로 고치면 엑셀 원자료(A·B, Hz 등)는 더 이상 맞지 않으므로 버림 */
   r.value=value;if(profile){r.profile=profile;r.depth=profileSummary(profile)[0];}
 }
 function saveInput(){
@@ -521,16 +522,20 @@ function knownSheet(sh){
     for(let r=0;r<Math.min(rows.length,20);r++){const row=R(r);const dcs=[];for(let c=1;c<Math.min(row.length,17);c++)if(cellDate2(row[c]))dcs.push(c);if(!dcs.length||num2(R(r+1)[0])==null)continue;
       let last=-1;for(let q=r+1;q<rows.length;q++){const z=num2(R(q)[0]);if(z==null||Math.abs(z)<=last)break;last=Math.abs(z);dcs.forEach(c=>{const v=num2(R(q)[c]);if(v!=null)rd.push({no,date:cellDate2(row[c]),depth:Math.abs(z),value:v});});}break;}}
   else if(f.code==='W'){let no=cleanNo(lab(/설치위치|Location|계측기번호|관리번호/i));if(!idLike(no))no='WL-'+sh.name;out.nos=[no];
-    const h=hdr(/^(Date|날짜|측정일|계측일)$/i);if(h)R(h[0]).forEach((v,c)=>{if(!/^(Date|날짜|측정일|계측일)$/i.test(dsp(v)))return;rowsFrom(h[0]+1,c,(row,d)=>{const x=num2(row[c+1]);if(x!=null)rd.push({no,date:d,value:x});});});}
+    const h=hdr(/^(Date|날짜|측정일|계측일)$/i);if(h)R(h[0]).forEach((v,c)=>{if(!/^(Date|날짜|측정일|계측일)$/i.test(dsp(v)))return;let d0=h[0]+1;while(d0<rows.length&&d0<h[0]+6&&!cellDate2(R(d0)[c]))d0++;
+      const xc=[c+1,c+2,c+3,c+4];rowsFrom(h[0]+1,c,(row,d)=>{const x=num2(row[c+1]);if(x!=null)rd.push({no,date:d,value:x,x:rawRow(rows,h[0],d0,row,xc)});});});}
   else if(f.code==='SE'||f.code==='L'){const h=hdr(/^날짜$|^Date$/i,0);if(h){const hr=R(h[0]);let end=hr.length;hr.forEach((v,c)=>{if(c>0&&/^비고/.test(dsp(v))&&c<end)end=c;});
       const cols=[];for(let c=1;c<end;c++)if(idLike(String(hr[c]==null?'':hr[c])))cols.push(c);out.nos=cols.map(c=>cleanNo(hr[c]));
-      cols.forEach((c,k)=>{const vc=f.code==='L'?c+1:c;rowsFrom(h[0]+1,0,(row,d)=>{const x=num2(row[vc]);if(x!=null)rd.push({no:out.nos[k],date:d,value:x});});});
+      cols.forEach((c,k)=>{const vc=f.code==='L'?c+1:c;rowsFrom(h[0]+1,0,(row,d)=>{const x=num2(row[vc]);if(x==null)return;const o={no:out.nos[k],date:d,value:x};if(f.code==='L'&&num2(row[c])!=null)o.x={'@0':num2(row[c])};rd.push(o);});});
       if(f.code==='L')out.unitFrom='ton';}}
   else{const no=cleanNo(lab(f.code==='T'||f.code==='C'?/관리번호/:/계측기번호|관리번호/));out.nos=[no];
     const h=hdr(/^(계측일자|계측일|날짜|측정일|Date)$/i,0);if(h){let vc={T:4,C:2,V:4,SG:4}[f.code];
       for(let r=h[0];r<h[0]+3;r++)R(r).forEach((v,c)=>{const t=dsp(v);if(f.code==='T'&&/\(A-B\)\/2/i.test(t))vc=c;if(f.code==='C'&&/InstrumentReading/i.test(t))vc=c;if(f.code==='V'&&/PVS|PPV/i.test(t))vc=c;if(f.code==='SG'&&/응력/.test(t))vc=c;});
-      const day={};rowsFrom(h[0]+1,0,(row,d)=>{const x=num2(row[vc]);if(x==null)return;if(f.code==='V'){if(day[d]==null||Math.abs(x)>Math.abs(day[d]))day[d]=x;}else rd.push({no,date:d,value:x});});
-      if(f.code==='V')Object.keys(day).sort().forEach(d=>rd.push({no,date:d,value:day[d]}));
+      /* 원래 행의 값(측정 원자료 A·B, Hz 등)도 머리글 이름으로 보관 → 엑셀 틀에 그대로 되돌려 씀 */
+      let d0=h[0]+1;while(d0<rows.length&&d0<h[0]+6&&!cellDate2(R(d0)[0]))d0++;let lastC=Math.min(14,Math.max(...rows.slice(h[0],d0).map(r=>(r||[]).length)));R(h[0]).forEach((v,c)=>{if(c>0&&/^비고/.test(dsp(v))&&c<lastC)lastC=c;});
+      const xc=[];for(let c=1;c<lastC;c++)xc.push(c);const raw=row=>rawRow(rows,h[0],d0,row,xc);
+      const day={},dx={};rowsFrom(h[0]+1,0,(row,d)=>{const x=num2(row[vc]);if(x==null)return;if(f.code==='V'){if(day[d]==null||Math.abs(x)>Math.abs(day[d])){day[d]=x;dx[d]=raw(row);}}else rd.push({no,date:d,value:x,x:raw(row)});});
+      if(f.code==='V')Object.keys(day).sort().forEach(d=>rd.push({no,date:d,value:day[d],x:dx[d]}));
       if(f.code==='C'){const ini=num2(lab(/^초기치/));if(ini!=null)out.initial=ini;}}}
   out.nos=(out.nos||[]).filter(Boolean);return rd.length?out:null;
 }
@@ -646,7 +651,7 @@ function fileHtml(){
 function impRun(){
   const site=curSite();let n=0,over=0,made=0;const skip=[];
   const km={};instsOf(site.id).forEach(i=>km[normKey(i.no)]=i);
-  const seen=new Set(),byT={};const put=(inst,date,value,profile)=>{const key=inst.id+'|'+date;if(!seen.has(key)){seen.add(key);if(S.readings.some(x=>x.instId===inst.id&&x.date===date))over++;n++;const tn=typeById(inst.typeId).name;byT[tn]=(byT[tn]||0)+1;}upsert(inst.id,date,value,profile);};
+  const seen=new Set(),byT={};const put=(inst,date,value,profile,x)=>{const key=inst.id+'|'+date;if(!seen.has(key)){seen.add(key);if(S.readings.some(x=>x.instId===inst.id&&x.date===date))over++;n++;const tn=typeById(inst.typeId).name;byT[tn]=(byT[tn]||0)+1;}upsert(inst.id,date,value,profile,x);};
   IMP.sheets.forEach(s=>{if(!s.use||!s.n)return;
     if(s.layout==='profile'){const inst=S.instruments.find(i=>i.id===s.target);if(!inst){skip.push(s.name+' (지중경사계 미선택)');return;}
       Object.keys(s.profile).forEach(d=>{const pts=s.profile[d].sort((a,b)=>a[0]-b[0]);put(inst,d,profileSummary(pts)[1],pts);});return;}
@@ -654,7 +659,7 @@ function impRun(){
     const prof={};
     s.readings.forEach(r=>{const inst=km[normKey(r.no)];if(!inst)return;const t=typeById(inst.typeId);
       if(t.mode==='profile'){if(r.depth==null)return;const k=inst.id+'|'+r.date;(prof[k]=prof[k]||[]).push([r.depth,r.value]);return;}
-      let v=r.value;if(IMP.kind==='disp'&&t.basis==='change'&&s.layout!=='fmt')v=(+inst.initial||0)+v;put(inst,r.date,v);});
+      let v=r.value;if(IMP.kind==='disp'&&t.basis==='change'&&s.layout!=='fmt')v=(+inst.initial||0)+v;put(inst,r.date,v,null,r.x);});
     Object.keys(prof).forEach(k=>{const [id,d]=k.split('|');const pts=prof[k].sort((a,b)=>a[0]-b[0]);put(S.instruments.find(i=>i.id===id),d,profileSummary(pts)[1],pts);});
   });
   instsOf(site.id).forEach(i=>{const f=readsOf(i.id)[0];if(f&&(!i.installDate||i.installDate>f.date))i.installDate=f.date;});
@@ -776,7 +781,7 @@ function addRead1(id){const d=$('#nrD').value,v=num($('#nrV').value);if(!d||v==n
   if(ex){if(!confirm(`${d}에 이미 값(${ex.value})이 있습니다. 바꿀까요?`))return;ex.value=v;}else S.readings.push({id:uid(),instId:id,date:d,value:v});
   if((i.initial===''||i.initial==null)&&typeById(i.typeId).basis==='change'&&confirm('초기치가 비어 있습니다. 이 값을 초기치로 할까요?'))i.initial=v;
   save();render();toast('저장됨');setTimeout(()=>$('#nrV')&&$('#nrV').focus(),50);}
-function editRead(rid,v){const r=S.readings.find(x=>x.id===rid),n=num(v);if(!r||n==null)return;r.value=n;save();render();toast('수정됨');}
+function editRead(rid,v){const r=S.readings.find(x=>x.id===rid),n=num(v);if(!r||n==null)return;if(r.x&&r.value!==n)delete r.x;r.value=n;save();render();toast('수정됨');}
 function delRead(rid){if(!confirm('이 측정 기록을 삭제할까요?'))return;S.readings=S.readings.filter(r=>r.id!==rid);save();render();}
 function addLog(id){const i=S.instruments.find(x=>x.id===id),t=$('#lgT').value.trim();if(!t)return;(i.log=i.log||[]).push({id:uid(),date:$('#lgD').value||today(),text:t});save();render();}
 function delLog(id,lid){const i=S.instruments.find(x=>x.id===id);if(!confirm('이 이력을 지울까요?'))return;i.log=(i.log||[]).filter(l=>l.id!==lid);save();render();}
@@ -984,9 +989,10 @@ function vAdmin(){
   const st=S.settings;
   if(st.pin&&!adminOK){$('#main').innerHTML=`<div class="card" style="max-width:360px;margin:40px auto;text-align:center"><h2>🔒 관리자 모드</h2><p class="muted">관리자 비밀번호를 입력하세요</p><input type="password" id="pinIn" inputmode="numeric" style="width:160px;text-align:center" onkeydown="if(event.key==='Enter')pinCheck()"> <button class="btn pri" onclick="pinCheck()">확인</button></div>`;setTimeout(()=>$('#pinIn')&&$('#pinIn').focus(),50);return;}
   S.sub=S.sub||{};const sub=S.sub.admin||'co';
-  const subs=[['co','회사 정보'],['text','보고서 문구'],['layout','보고서 구성'],['types','계측항목·관리기준'],['backup','백업·보안']];
+  const subs=[['co','회사 정보'],['text','보고서 문구'],['layout','보고서 구성'],['types','계측항목·관리기준'],['xtpl','엑셀 틀'],['backup','백업·보안']];
   const nav=`<div class="subnav">${subs.map(([k,v])=>`<button class="${sub===k?'on':''}" onclick="S.sub.admin='${k}';save();vAdmin()">${v}</button>`).join('')}</div>`;
   if(sub==='types'){vTypes(nav);return;}
+  if(sub==='xtpl'){$('#main').innerHTML=nav+xtplView();return;}
   let h=nav;
   if(sub==='co')h+=`<div class="card"><h2>회사 정보 (표지·제출문·쪽 아래)</h2><div class="grid2">
    <label>회사명<input id="cfgCo" value="${esc(st.company)}"></label><label>보고서 제목 (표지·머리말)<input id="cfgTitle" value="${esc(st.title||'계측주간보고서')}"></label>
@@ -1311,11 +1317,299 @@ async function dsXlsx(site,b,until){await loadXLSX();const wb=XLSX.utils.book_ne
       summ.push([i.no,t.name,t.mode==='profile'?'':r2(i.initial,t.dec),cur?(t.mode==='profile'?r2(st.m,2):r2(cur.value,t.dec)):null,cur?cur.date:'',t.basis==='change'?r2(st.m,t.dec):'',cur&&prev&&t.mode!=='profile'?r2(cur.value-prev.value,t.dec):'',st.state||(st.level<9?ST[st.level].k:'-')]);});});
   add('보고서',summ,8,false);
   return XLSX.write(wb,{type:'array',bookType:'xlsx'});}
+/* ================= 엑셀 틀 채우기 — 회사 엑셀 파일을 그대로 틀로 써서 테두리·서식·그래프·수식을 살리고 값만 바꿈 =================
+   · 관리자 › 엑셀 틀에서 항목별 .xlsx를 올려 두면 (S.settings.xtpl[코드] = data URL)
+   · 내려받을 때 틀 안의 그 항목 시트(원형)를 계측기 수만큼 복제해 값을 채우고, 원래 들어 있던 그 현장 시트는 지움
+   · 데이터 행 수가 다르면 원형 행의 서식·수식을 복사해 늘리거나, 남는 행은 비움. 그래프 범위도 같이 맞춤 */
+const TPL_KINDS=[['INC','지중경사계'],['W','지하수위계'],['SE','지표침하계'],['TC','건물경사계·균열측정계'],['V','진동계'],['SG','변형률계'],['L','하중계']];
+const tplKeyOf=b=>b.key==='TC'?'TC':b.types[0].code;
+const XL_NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main',XR_NS='http://schemas.openxmlformats.org/officeDocument/2006/relationships',PR_NS='http://schemas.openxmlformats.org/package/2006/relationships',CT_NS='http://schemas.openxmlformats.org/package/2006/content-types';
+const ymdSerial=d=>{const a=String(d).slice(0,10).split('-');return (Date.UTC(+a[0],+a[1]-1,+a[2])-Date.UTC(1899,11,30))/864e5;};
+const colNum=s=>s.split('').reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;
+const A1=(c,r)=>colName(c)+(r+1);
+const b64buf=d=>{const s=atob(d.slice(d.indexOf(',')+1));const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;};
+/* ---- zip ---- */
+function zOpen(u8){const z=XLSX.CFB.read(u8,{type:'array'});return {z,
+  has:p=>z.FullPaths.indexOf('Root Entry/'+p)>=0,
+  get:p=>{const i=z.FullPaths.indexOf('Root Entry/'+p);return i<0?null:new TextDecoder().decode(new Uint8Array(z.FileIndex[i].content));},
+  raw:p=>{const i=z.FullPaths.indexOf('Root Entry/'+p);return i<0?null:new Uint8Array(z.FileIndex[i].content);},
+  set(p,data){const u=typeof data==='string'?new TextEncoder().encode(data):data;const i=z.FullPaths.indexOf('Root Entry/'+p);if(i>=0)z.FileIndex[i].content=u;else XLSX.CFB.utils.cfb_add(z,'/'+p,u);},
+  del(p){if(z.FullPaths.indexOf('Root Entry/'+p)>=0)XLSX.CFB.utils.cfb_del(z,'/'+p);},
+  list:()=>z.FullPaths.filter(p=>!/\/$/.test(p)).map(p=>p.replace(/^Root Entry\//,'')).filter(p=>!/Sh33tJ5/.test(p)),
+  out:()=>XLSX.CFB.write(z,{fileType:'zip',type:'array',compression:true})};}
+const xparse=s=>new DOMParser().parseFromString(s,'application/xml');
+const xstr=d=>{let s=new XMLSerializer().serializeToString(d);if(!/^<\?xml/.test(s))s='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+s;return s;};
+const relPath=(base,t)=>{if(t.startsWith('/'))return t.slice(1);const parts=base.split('/');parts.pop();t.split('/').forEach(x=>{if(x==='..')parts.pop();else if(x!=='.')parts.push(x);});return parts.join('/');};
+const relsOf=p=>{const a=p.split('/');const f=a.pop();return a.concat(['_rels',f+'.rels']).join('/');};
+const relTo=(from,to)=>{const a=from.split('/');a.pop();const b=to.split('/');while(a.length&&b.length&&a[0]===b[0]){a.shift();b.shift();}return a.map(()=>'..').concat(b).join('/');};
+/* ---- 수식 안의 셀 주소 바꾸기 (문자열·함수 이름은 건드리지 않음) ----
+   fn({sheet,colAbs,col,rowAbs,row,end,start}) → {col,row} 또는 undefined(그대로) */
+function mapRefs(f,fn){let out='',i=0;const n=f.length;
+  const RE=/(?:('(?:[^']|'')+'|[A-Za-z0-9_.\u3131-\uD79D]+)!)?(\$?)([A-Z]{1,3})(\$?)([0-9]+)(?![A-Za-z0-9_(])/y;
+  let prevRef=null;
+  while(i<n){const ch=f[i];
+    if(ch==='"'){let j=i+1;while(j<n){if(f[j]==='"'){if(f[j+1]==='"'){j+=2;continue;}break;}j++;}out+=f.slice(i,j+1);i=j+1;prevRef=null;continue;}
+    const pc=i>0?f[i-1]:'';
+    if(!/[A-Za-z0-9_.$\u3131-\uD79D]/.test(pc)){RE.lastIndex=i;const m=RE.exec(f);
+      if(m){const isEnd=pc===':'&&prevRef;const ref={sheet:m[1]?m[1].replace(/^'|'$/g,'').replace(/''/g,"'"):(isEnd?prevRef.sheet:null),colAbs:!!m[2],col:colNum(m[3]),rowAbs:!!m[4],row:+m[5]-1,end:!!isEnd,start:isEnd?prevRef:null};
+        const r=fn(ref)||{};const col=r.col!=null?r.col:ref.col,row=r.row!=null?r.row:ref.row;
+        out+=(m[1]?m[1]+'!':'')+(ref.colAbs?'$':'')+colName(Math.max(0,col))+(ref.rowAbs?'$':'')+(Math.max(0,row)+1);
+        prevRef=Object.assign({},ref,{row:ref.row});i=RE.lastIndex;continue;}}
+    if(ch!==':')prevRef=ch===' '?prevRef:null;out+=ch;i++;}
+  return out;}
+const shiftRel=(f,dr,dc)=>mapRefs(f,r=>({col:r.colAbs?r.col:r.col+dc,row:r.rowAbs?r.row:r.row+dr}));
+const sheetRefRe=n=>new RegExp("(^|[^A-Za-z0-9_.'\\u3131-\\uD79D])(?:'"+n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/'/g,"''")+"'"+(/^[A-Za-z_\u3131-\uD79D][A-Za-z0-9_.\u3131-\uD79D]*$/.test(n)?'|'+n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'):'')+")!(\\$?[A-Z]{1,3}\\$?\\d+(?::\\$?[A-Z]{1,3}\\$?\\d+)?)?",'g');
+const renameSheetRefs=(f,from,to)=>{const q=s=>/^[A-Za-z_][A-Za-z0-9_.]*$/.test(s)&&!/^[A-Z]{1,3}\d+$/.test(s)?s:"'"+s.replace(/'/g,"''")+"'";
+  return f.split(/("(?:[^"]|"")*")/).map((seg,k)=>k%2?seg:seg.replace(new RegExp("(^|[^A-Za-z0-9_.'\\u3131-\\uD79D])(?:'"+from.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/'/g,"''")+"'|"+(/^[A-Za-z_][A-Za-z0-9_.]*$/.test(from)?from.replace(/\./g,'\\.'):'\\u0000')+")!",'g'),(m0,a)=>a+q(to)+'!')).join('');};
+/* ---- 워크시트 DOM 도우미 ---- */
+function wsOpen(xml){const d=xparse(xml);const sd=d.getElementsByTagNameNS(XL_NS,'sheetData')[0];const rows=new Map();
+  [...sd.getElementsByTagNameNS(XL_NS,'row')].forEach(r=>rows.set(+r.getAttribute('r')-1,r));
+  const W={d,sd,rows,
+    row(r,make){let el=rows.get(r);if(el||!make)return el;el=d.createElementNS(XL_NS,'row');el.setAttribute('r',r+1);let next=null;for(const [k,v] of rows)if(k>r&&(!next||k<+next.getAttribute('r')-1))next=v;sd.insertBefore(el,next);rows.set(r,el);return el;},
+    cell(r,c,make){const row=W.row(r,make);if(!row)return null;const ref=A1(c,r);let next=null;for(const el of row.children){if(el.localName!=='c')continue;const cc=colNum(el.getAttribute('r').replace(/\d+/g,''));if(cc===c)return el;if(cc>c&&!next)next=el;}
+      if(!make)return null;const el=d.createElementNS(XL_NS,'c');el.setAttribute('r',ref);
+      /* 같은 열 위·아래 셀의 서식 빌려오기 */
+      row.insertBefore(el,next);return el;},
+    hasF(r,c){const el=W.cell(r,c);return !!(el&&el.getElementsByTagNameNS(XL_NS,'f')[0]);},
+    clear(el,keepF){[...el.childNodes].forEach(x=>{if(keepF&&x.localName==='f')return;if(['v','is','f'].includes(x.localName))el.removeChild(x);});if(!keepF||!el.getElementsByTagNameNS(XL_NS,'f')[0])el.removeAttribute('t');else el.removeAttribute('t');},
+    set(r,c,v){const el=W.cell(r,c,true);W.clear(el);if(v==null||v==='')return;
+      if(typeof v==='number'&&isFinite(v)){const x=d.createElementNS(XL_NS,'v');x.textContent=String(v);el.appendChild(x);}
+      else{el.setAttribute('t','inlineStr');const is=d.createElementNS(XL_NS,'is'),t=d.createElementNS(XL_NS,'t');t.textContent=String(v);if(/^\s|\s$/.test(t.textContent))t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');is.appendChild(t);el.appendChild(is);}},
+    keepFormula(r,c){const el=W.cell(r,c);if(el)W.clear(el,true);},
+    formulas(){return [...d.getElementsByTagNameNS(XL_NS,'f')];}};
+  /* 공유 수식 풀기: 각 셀이 자기 수식을 갖게 (행 복사·이동이 쉬워짐) */
+  const master={};W.formulas().forEach(f=>{if(f.getAttribute('t')==='shared'&&f.textContent){const c=f.parentNode.getAttribute('r');master[f.getAttribute('si')]={f:f.textContent,c:colNum(c.replace(/\d+/g,'')),r:+c.replace(/[A-Z]+/g,'')-1};}});
+  W.formulas().forEach(f=>{if(f.getAttribute('t')!=='shared')return;const m=master[f.getAttribute('si')];if(!m)return;const c=f.parentNode.getAttribute('r');
+    const txt=f.textContent||shiftRel(m.f,+c.replace(/[A-Z]+/g,'')-1-m.r,colNum(c.replace(/\d+/g,''))-m.c);f.removeAttribute('t');f.removeAttribute('si');f.removeAttribute('ref');f.textContent=txt;});
+  W.formulas().forEach(f=>{if(f.getAttribute('t')==='array')return;const v=f.parentNode.getElementsByTagNameNS(XL_NS,'v')[0];if(v)f.parentNode.removeChild(v);f.parentNode.removeAttribute('t');});
+  return W;}
+/* 행 늘리기: at 행 앞에 k행 끼워 넣고 아래를 밀어냄 (이 시트 수식·병합·그림 위치 함께) */
+function wsInsert(W,at,k,sheetName,also){if(k<=0)return;
+  [...W.rows.entries()].sort((a,b)=>b[0]-a[0]).forEach(([r,el])=>{if(r<at)return;W.rows.delete(r);W.rows.set(r+k,el);el.setAttribute('r',r+k+1);[...el.children].forEach(c=>{if(c.localName==='c')c.setAttribute('r',c.getAttribute('r').replace(/\d+$/,String(r+k+1)));});});
+  const mv=f=>mapRefs(f,ref=>(ref.sheet==null||ref.sheet===sheetName)&&ref.row>=at?{row:ref.row+k}:undefined);
+  W.formulas().forEach(f=>{f.textContent=mv(f.textContent);});
+  [...W.d.getElementsByTagNameNS(XL_NS,'mergeCell')].forEach(m=>m.setAttribute('ref',mv(m.getAttribute('ref'))));
+  ['conditionalFormatting','dataValidation'].forEach(tag=>[...W.d.getElementsByTagNameNS(XL_NS,tag)].forEach(e=>{const s=e.getAttribute('sqref');if(s)e.setAttribute('sqref',s.split(' ').map(mv).join(' '));}));
+  if(also)also(mv);}
+/* ---- 틀 시트의 모양 알아내기 (값 쓰는 자리) ---- */
+const HK=(rows,hr,d0,c)=>{let s='';for(let r=hr;r<d0;r++)s+=dsp((rows[r]||[])[c]);return s;};
+function tplLayout(rows,code){const R=r=>rows[r]||[];const L={code,labels:[]};
+  const lab=(role,re)=>{for(let r=0;r<Math.min(rows.length,14);r++){const row=R(r);for(let c=0;c<row.length;c++){const sv=String(row[c]==null?'':row[c]);if(!re.test(dsp(sv)))continue;
+      const m=sv.match(/^(.*?[:：])\s*(.*)$/);if(m&&m[2].trim()){L.labels.push({role,r,c,inline:m[1]});return;}
+      let d=c+1;while(d<row.length&&(row[d]==null||String(row[d]).trim()===''||/^[:：]$/.test(String(row[d]).trim())))d++;L.labels.push({role,r,c:d<Math.max(row.length,c+2)?d:c+1});return;}}};
+  lab('site',/현장명/);
+  if(code==='INC')lab('no',/계측기No|관리번호|계측기번호/i);else if(code==='W')lab('no',/설치위치|Location/i);else if(code!=='SE'&&code!=='L')lab('no',code==='T'||code==='C'?/관리번호/:/계측기번호|관리번호/);
+  if(code==='SE'||code==='L')lab('nos',/계측기번호/);
+  lab('init',/초기측정일|초기치날짜|초기치일자|초기날짜/);if(code==='C')lab('initv',/^초기치/);
+  if(code==='INC'){for(let r=0;r<Math.min(rows.length,25);r++){const row=R(r);const dcs=[];for(let c=1;c<Math.min(row.length,17);c++)if(cellDate2(row[c]))dcs.push(c);if(!dcs.length||num2(R(r+1)[0])==null)continue;
+      L.hr=r;L.dateCols=dcs;L.d0=r+1;let q=r+1,last=-1;while(q<rows.length){const z=num2(R(q)[0]);if(z==null||Math.abs(z)<=last)break;last=Math.abs(z);q++;}L.end=q-1;L.neg=num2(R(r+1)[0])<0;
+      L.helper=[];const lastC=dcs[dcs.length-1];for(let c=lastC+1;c<30;c++){for(let q2=L.d0;q2<=L.end;q2++)if(num2(R(q2)[c])!=null&&c>lastC+1){L.helper.push(c);break;}}break;}
+    return L.hr==null?null:L;}
+  let h=null;for(let r=0;r<Math.min(rows.length,25)&&!h;r++){const row=R(r);for(let c=0;c<row.length;c++)if(/^(Date|날짜|측정일|계측일|계측일자)$/i.test(dsp(row[c]))&&(code==='W'||c===0)){h=[r,c];break;}}
+  if(!h)return null;L.hr=h[0];L.dateCol=h[1];
+  let d0=null,end=null,gap=0;for(let r=L.hr+1;r<rows.length;r++){if(cellDate2(R(r)[L.dateCol])){if(d0==null)d0=r;end=r;gap=0;}else if(d0!=null&&++gap>3)break;else if(d0==null&&r>L.hr+400)break;}
+  if(d0==null){d0=L.hr+1;end=d0;}L.d0=d0;L.end=end;
+  const hr=R(L.hr);let lastC=hr.length;hr.forEach((v,c)=>{if(c>L.dateCol&&/^비고/.test(dsp(v))&&c<lastC)lastC=c;});L.lastC=lastC;
+  if(code==='SE'||code==='L'){L.inst=[];for(let c=1;c<lastC;c++)if(idLike(String(hr[c]==null?'':hr[c])))L.inst.push(c);L.width=code==='L'?4:2;L.note=hr.findIndex(v=>/^비고/.test(dsp(v)));}
+  else{L.cols=[];const maxC=Math.max(...rows.slice(L.hr,L.d0+1).map(r=>(r||[]).length),0);
+    for(let c=0;c<maxC;c++){if(c===L.dateCol)continue;const k=HK(rows,L.hr,L.d0,c);if(!k&&!rows.slice(L.d0,L.end+1).some(r=>r&&r[c]!=null))continue;L.cols.push({c,key:k,role:colRole(code,k)});}
+    if(code==='W'){const cut=L.cols.findIndex(x=>x.c>L.dateCol+4);if(cut>=0)L.cols=L.cols.slice(0,cut);}}
+  return L;}
+function colRole(code,k){
+  const V={W:/측정치/,T:/\(A-B\)\/2/,C:/InstrumentReading/,V:/PVS|PPV/,SG:/응력/}[code];
+  if(V&&V.test(k))return 'value';if(/경과일/.test(k))return 'days';if(/일일|ChangeRate/i.test(k))return 'rate';if(/전회|주간/.test(k))return 'prev';
+  if(/수위차|초기대비|CrackDispl/i.test(k)||(/변화량/.test(k)))return 'change';if(/안전율/.test(k))return 'safety';if(/비고/.test(k))return 'note';return '';}
+/* 가져올 때 원래 행의 값 보관 (틀에 그대로 되돌려 쓰기 위해): 열 머리글 → 값 */
+function rawRow(rows,hr,d0,row,cols){const x={};cols.forEach(c=>{const v=row[c];if(v==null||v==='')return;x[HK(rows,hr,d0,c)]=v;});return Object.keys(x).length?x:null;}
+/* ---- 틀 분석: 어떤 시트가 어떤 항목인지 ---- */
+async function tplScan(u8){await loadXLSX();const sheets=(await readXlsx(u8.buffer.slice(u8.byteOffset,u8.byteOffset+u8.byteLength)));const res=sheets.map(sh=>{const k=knownSheet(sh);return {name:sh.name,code:k?k.code:null,site:k?k.site:'',rows:sh.rows};});
+  const cnt={};res.forEach(x=>{if(x.code&&x.site)cnt[normKey(x.site)]=(cnt[normKey(x.site)]||0)+1;});const main=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
+  res.forEach(x=>{x.mine=!!x.code&&(!x.site||!main||normKey(x.site)===main);});return res;}
+/* ---- 채우기 ---- */
+async function tplFill(dataUrl,site,b,until){await loadXLSX();const u8=b64buf(dataUrl);const Z=zOpen(u8);const scan=await tplScan(u8);
+  const wbP='xl/workbook.xml',wb=xparse(Z.get(wbP)),wbRelsP=relsOf(wbP),wbRels=xparse(Z.get(wbRelsP)),ct=xparse(Z.get('[Content_Types].xml'));
+  const rels=[...wbRels.getElementsByTagNameNS(PR_NS,'Relationship')];const relById=id=>rels.find(r=>r.getAttribute('Id')===id);
+  const sheetsEl=wb.getElementsByTagNameNS(XL_NS,'sheets')[0];const sheetEls=[...sheetsEl.getElementsByTagNameNS(XL_NS,'sheet')];
+  const info=sheetEls.map((el,idx)=>{const rel=relById(el.getAttributeNS(XR_NS,'id'));return {el,idx,name:el.getAttribute('name'),path:rel?relPath(wbP,rel.getAttribute('Target')):null,rel,scan:scan.find(s=>s.name===el.getAttribute('name'))};});
+  const ctType=p=>{const o=[...ct.getElementsByTagNameNS(CT_NS,'Override')].find(x=>x.getAttribute('PartName')==='/'+p);return o?o.getAttribute('ContentType'):null;};
+  const ctAdd=(p,type)=>{if(!type||[...ct.getElementsByTagNameNS(CT_NS,'Override')].some(x=>x.getAttribute('PartName')==='/'+p))return;const o=ct.createElementNS(CT_NS,'Override');o.setAttribute('PartName','/'+p);o.setAttribute('ContentType',type);ct.documentElement.appendChild(o);};
+  const ctDel=p=>[...ct.getElementsByTagNameNS(CT_NS,'Override')].forEach(o=>{if(o.getAttribute('PartName')==='/'+p)o.parentNode.removeChild(o);});
+  const files=Z.list();const freeName=(dir,base,ext)=>{let n=1;while(files.includes(`${dir}/${base}${n}.${ext}`))n++;const p=`${dir}/${base}${n}.${ext}`;files.push(p);return p;};
+  /* 시트에 딸린 파일(그림·그래프) 모으기 */
+  const partsOf=p=>{const out=[];const walk=q=>{const rp=relsOf(q);const x=Z.get(rp);if(!x)return;xparse(x).getElementsByTagNameNS(PR_NS,'Relationship').length;[...xparse(x).getElementsByTagNameNS(PR_NS,'Relationship')].forEach(r=>{if(r.getAttribute('TargetMode')==='External')return;const t=relPath(q,r.getAttribute('Target'));if(!out.includes(t)&&Z.has(t)){out.push(t);if(/drawings\/|charts\//.test(t))walk(t);}});};walk(p);return out;};
+  const codes=b.types.map(t=>t.code);const kindOf=s=>s&&s.scan&&s.scan.mine&&codes.includes(s.scan.code)?s.scan.code:null;
+  const protos={};info.forEach(s=>{const k=kindOf(s);if(k&&!protos[k]&&s.path){const L=tplLayout(s.scan.rows,k);if(L)protos[k]={s,L,xml:Z.get(s.path),rels:Z.get(relsOf(s.path)),parts:partsOf(s.path).map(p=>({p,xml:Z.raw(p),rels:Z.get(relsOf(p)),type:ctType(p)})),type:ctType(s.path)};}});
+  const miss=codes.filter(c=>!protos[c]);
+  /* 원래 들어 있던 이 항목 시트 지우기 */
+  const removed=info.filter(s=>kindOf(s));const firstPos=removed.length?Math.min(...removed.map(s=>s.idx)):sheetEls.length;
+  const oldNames=removed.map(s=>s.name);
+  const dn=wb.getElementsByTagNameNS(XL_NS,'definedNames')[0];const dnList=dn?[...dn.getElementsByTagNameNS(XL_NS,'definedName')]:[];
+  const protoPrint={};dnList.forEach(x=>{const ls=x.getAttribute('localSheetId');if(ls==null)return;const s=info[+ls];if(!s)return;const k=kindOf(s);if(k&&protos[k]&&protos[k].s===s)(protoPrint[k]=protoPrint[k]||[]).push({name:x.getAttribute('name'),f:x.textContent,hidden:x.getAttribute('hidden')});});
+  const keepOrder=info.filter(s=>!kindOf(s)||!protos[s.scan.code]);
+  removed.filter(s=>protos[s.scan.code]).forEach(s=>{sheetsEl.removeChild(s.el);if(s.rel)s.rel.parentNode.removeChild(s.rel);
+    const shared=new Set(info.filter(x=>x!==s&&!removed.includes(x)&&x.path).flatMap(x=>partsOf(x.path)));
+    [s.path].concat(partsOf(s.path)).forEach(p=>{if(shared.has(p))return;Z.del(p);Z.del(relsOf(p));ctDel(p);});});
+  /* 만들 시트 목록 (지중경사계 지난 기록 시트는 원래 파일처럼 맨 뒤로) */
+  const targets=[],hist=[];
+  b.types.forEach(t=>{const P=protos[t.code];if(!P)return;const li=instsOf(site.id).filter(i=>i.typeId===t.id).sort((a,c)=>String(a.no).localeCompare(String(c.no),undefined,{numeric:true}));const L=P.L;
+    if(t.code==='SE'||t.code==='L'){const cap=Math.max(1,L.inst.length);
+      let groups=[];if(t.code==='SE'){const gs=dsGroups(li,3);let cur=[];gs.forEach(g=>{if(cur.length+g.l.length>cap&&cur.length){groups.push(cur);cur=[];}cur=cur.concat(g.l);while(cur.length>cap){groups.push(cur.slice(0,cap));cur=cur.slice(cap);}});if(cur.length)groups.push(cur);}
+      else dsGroups(li,99).forEach(g=>{for(let k=0;k<g.l.length;k+=cap)groups.push(g.l.slice(k,k+cap));});
+      groups.forEach(g=>{if(!g.some(i=>readsOf(i.id,until).length))return;const nums=[...new Set(g.map(i=>(String(i.no).match(/^[A-Za-z]+-?(\d+)/)||[])[1]).filter(Boolean))];
+        targets.push({t,P,insts:g,name:t.code==='SE'?nums.join(','):g.map(i=>dsNum(i.no)).join(',').replace(/^(\d+)-(\d+),\1-(\d+)$/,'$1-$2,$3')});});}
+    else if(t.mode==='profile'){li.forEach(i=>{const rs=readsOf(i.id,until).filter(x=>x.profile&&x.profile.length);if(!rs.length)return;const per=L.dateCols.length;const ch=[];for(let k=0;k<rs.length;k+=per)ch.push(rs.slice(k,k+per));
+        targets.push({t,P,insts:[i],reads:ch[ch.length-1],name:dsNum(i.no)});ch.slice(0,-1).forEach((c,ci)=>hist.push({t,P,insts:[i],reads:c,name:`${dsNum(i.no)}-${ci+1}`,atEnd:true}));});}
+    else li.forEach(i=>{if(readsOf(i.id,until).length)targets.push({t,P,insts:[i],name:t.code==='C'?i.no:dsNum(i.no)});});});
+  targets.push(...hist);
+  const used=new Set(keepOrder.map(s=>s.name));targets.forEach(x=>{let n=String(x.name).replace(/[\\\/\?\*\[\]:]/g,'-').slice(0,31)||'Sheet',m=n,q=2;while(used.has(m))m=n.slice(0,27)+'('+(q++)+')';used.add(m);x.name=m;});
+  /* 시트 복제 + 채우기 */
+  let maxId=Math.max(0,...sheetEls.map(e=>+e.getAttribute('sheetId')||0));let maxRid=Math.max(0,...rels.map(r=>+(r.getAttribute('Id')||'').replace(/\D/g,'')||0));
+  const anchorAfter=keepOrder.filter(s=>s.idx<firstPos).pop();let insertBefore=anchorAfter?anchorAfter.el.nextSibling:sheetsEl.firstChild;
+  const newSheets=[];
+  targets.forEach(T=>{const P=T.P,oldName=P.s.name;
+    const sp=freeName('xl/worksheets','sheet','xml');const map={};map[P.s.path]=sp;
+    P.parts.forEach(x=>{const m=x.p.match(/^(.*)\/([A-Za-z]+?)(\d*)\.(\w+)$/);map[x.p]=m?freeName(m[1],m[2],m[4]):x.p+'_'+targets.indexOf(T);});
+    const W=wsOpen(P.xml);
+    /* 그래프·그림 안 수식(범위)은 시트 이름 바꾸고 나중에 행도 맞춤 */
+    const chartDocs=P.parts.filter(x=>/charts\/chart\d*\.xml$/.test(x.p)).map(x=>({p:map[x.p],d:xparse(new TextDecoder().decode(x.xml))}));
+    const drawDocs=P.parts.filter(x=>/drawings\/drawing\d*\.xml$/.test(x.p)).map(x=>({p:map[x.p],d:xparse(new TextDecoder().decode(x.xml))}));
+    const chartF=fn=>chartDocs.forEach(cd=>[...cd.d.getElementsByTagName('*')].forEach(e=>{if(e.localName==='f'&&e.namespaceURI&&/chart/.test(e.namespaceURI))e.textContent=fn(e.textContent);}));
+    chartF(f=>renameSheetRefs(f,oldName,T.name));W.formulas().forEach(f=>{f.textContent=renameSheetRefs(f.textContent,oldName,T.name);});
+    const moveAnchors=(at,k)=>drawDocs.forEach(dd=>[...dd.d.getElementsByTagName('*')].forEach(e=>{if((e.localName==='from'||e.localName==='to')){const rEl=[...e.children].find(x=>x.localName==='row');if(rEl&&+rEl.textContent>=at)rEl.textContent=String(+rEl.textContent+k);}}));
+    tplWrite(W,T,site,until,T.name,{chartF,moveAnchors});
+    Z.set(sp,xstr(W.d));ctAdd(sp,P.type||'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml');
+    const fixRels=(src,dst,xml)=>{if(!xml)return;const d=xparse(xml);[...d.getElementsByTagNameNS(PR_NS,'Relationship')].forEach(r=>{if(r.getAttribute('TargetMode')==='External')return;const t=relPath(src,r.getAttribute('Target'));if(map[t])r.setAttribute('Target',relTo(dst,map[t]));});Z.set(relsOf(dst),xstr(d));};
+    fixRels(P.s.path,sp,P.rels);
+    P.parts.forEach(x=>{const dst=map[x.p];const cd=chartDocs.find(c=>c.p===dst)||drawDocs.find(c=>c.p===dst);Z.set(dst,cd?xstr(cd.d):x.xml);fixRels(x.p,dst,x.rels);ctAdd(dst,x.type);});
+    maxId++;maxRid++;const rid='rId'+maxRid;const rel=wbRels.createElementNS(PR_NS,'Relationship');rel.setAttribute('Id',rid);rel.setAttribute('Type','http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet');rel.setAttribute('Target',relTo(wbP,sp));wbRels.documentElement.appendChild(rel);
+    const el=wb.createElementNS(XL_NS,'sheet');el.setAttribute('name',T.name);el.setAttribute('sheetId',maxId);el.setAttributeNS(XR_NS,'r:id',rid);sheetsEl.insertBefore(el,T.atEnd?null:insertBefore);newSheets.push({el,T});});
+  /* 이름 정의(인쇄 영역 등) 다시 맞추기 */
+  if(dn){const order=[...sheetsEl.getElementsByTagNameNS(XL_NS,'sheet')];const nameAt=i=>info[i]&&info[i].name;
+    const finalNames=new Set([...sheetsEl.getElementsByTagNameNS(XL_NS,'sheet')].map(e=>e.getAttribute('name')));
+    dnList.forEach(x=>{const ls=x.getAttribute('localSheetId');let bad=oldNames.some(n=>{const re=sheetRefRe(n);return re.test(x.textContent);});
+      if(ls!=null){const nm=nameAt(+ls);const ni=order.findIndex(e=>e.getAttribute('name')===nm&&!newSheets.some(ns=>ns.el===e));if(ni<0)bad=true;else x.setAttribute('localSheetId',ni);}
+      if(bad)dn.removeChild(x);});
+    newSheets.forEach(({el,T})=>{(protoPrint[T.t.code]||[]).forEach(p=>{const x=wb.createElementNS(XL_NS,'definedName');x.setAttribute('name',p.name);if(p.hidden)x.setAttribute('hidden',p.hidden);x.setAttribute('localSheetId',[...sheetsEl.getElementsByTagNameNS(XL_NS,'sheet')].indexOf(el));const f2=renameSheetRefs(p.f,T.P.s.name,T.name);x.textContent=T.ext?T.ext(f2):f2;dn.appendChild(x);});});
+    if(!dn.getElementsByTagNameNS(XL_NS,'definedName').length)dn.parentNode.removeChild(dn);}
+  /* 첫 시트만 선택, 다시 계산하게 */
+  const bv=wb.getElementsByTagNameNS(XL_NS,'workbookView')[0];if(bv){bv.setAttribute('activeTab','0');bv.setAttribute('firstSheet','0');}
+  Z.list().filter(p=>/^xl\/worksheets\/sheet\d+\.xml$/.test(p)).forEach(p=>{const x=Z.get(p);if(/tabSelected="1"/.test(x))Z.set(p,x.replace(/ tabSelected="1"/g,''));});
+  let cp=wb.getElementsByTagNameNS(XL_NS,'calcPr')[0];if(!cp){cp=wb.createElementNS(XL_NS,'calcPr');wb.documentElement.appendChild(cp);}cp.setAttribute('fullCalcOnLoad','1');
+  if(Z.has('xl/calcChain.xml')){Z.del('xl/calcChain.xml');ctDel('xl/calcChain.xml');[...wbRels.getElementsByTagNameNS(PR_NS,'Relationship')].forEach(r=>{if(/calcChain/.test(r.getAttribute('Target')))r.parentNode.removeChild(r);});}
+  /* 남겨 둔 시트(보고서 등)의 수식이 이제 없는 시트를 가리키면 #REF! 로 (엑셀이 '외부 연결'로 오해하지 않게) */
+  {const fin=new Set([...sheetsEl.getElementsByTagNameNS(XL_NS,'sheet')].map(e=>e.getAttribute('name')));const gone=oldNames.filter(n=>!fin.has(n));
+    if(gone.length)keepOrder.forEach(s=>{if(!s.path||!Z.has(s.path))return;let x=Z.get(s.path);const x0=x;
+      x=x.replace(/(<f(?: [^>]*)?>)([^<]*)(<\/f>)/g,(m,a,f,b)=>{let g=f;gone.forEach(n=>{const n2=n.replace(/&/g,'&amp;').replace(/'/g,"&apos;");g=g.replace(sheetRefRe(n),(mm,pre)=>pre+'#REF!').replace(sheetRefRe(n2),(mm,pre)=>pre+'#REF!');});return a+g.replace(/#REF!#REF!/g,'#REF!')+b;});
+      if(x!==x0)Z.set(s.path,x);});}
+  /* 다른 시트(보고서 등) 수식의 캐시 값 지우기 → 열 때 다시 계산 */
+  Z.list().filter(p=>/^xl\/worksheets\/sheet\d+\.xml$/.test(p)).forEach(p=>{const x=Z.get(p);if(/<f[ >]/.test(x)&&!newSheets.length)return;Z.set(p,x.replace(/(<c [^>]*?)( t="(?:str|e|b|n)")?(>(?:<f[^>]*>[^<]*<\/f>|<f[^>]*\/>))<v>[^<]*<\/v>/g,'$1$3'));});
+  Z.set(wbP,xstr(wb));Z.set(wbRelsP,xstr(wbRels));Z.set('[Content_Types].xml',xstr(ct));
+  /* app.xml 의 시트 목록은 엑셀이 다시 만듦 → 어긋나지 않게 지움 */
+  if(Z.has('docProps/app.xml')){const a=Z.get('docProps/app.xml').replace(/<HeadingPairs>[\s\S]*?<\/HeadingPairs>/,'').replace(/<TitlesOfParts>[\s\S]*?<\/TitlesOfParts>/,'');Z.set('docProps/app.xml',a);}
+  return {buf:Z.out(),miss,count:targets.length};}
+/* 시트 하나에 값 쓰기
+   한 행에서: 실제 값이 있는 열(날짜·측정값·원자료) = D. 수식은 그 수식이 쓰는 칸이 모두 D(또는 살아남은 수식)일 때만 남기고,
+   아니면(원자료가 없어 계산이 깨질 때) 프로그램이 계산한 값을 직접 씀. 틀에 남아 있던 옛 값은 지움 */
+function tplWrite(W,T,site,until,sheetName,X){const t=T.t,L=T.P.L,i0=T.insts[0],sname=ttl(site);
+  const setLabel=(role,v)=>L.labels.filter(x=>x.role===role).forEach(x=>{if(x.inline!=null){W.set(x.r,x.c,x.inline+' '+(v==null?'':v));return;}W.set(x.r,x.c,role==='init'&&/^\d{4}-\d\d-\d\d$/.test(v)?ymdSerial(v):v);});
+  const ini=i=>i.initial===''||i.initial==null?null:+i.initial;
+  setLabel('site',sname);
+  const blockLen=L.end-L.d0+1;let newEnd=L.end;
+  /* 행 수 맞추기 */
+  const fitRows=n=>{n=Math.max(1,n);const extra=n-blockLen;
+    if(extra>0){const proto=L.end;wsInsert(W,L.end+1,extra,sheetName,mv=>{X.chartF(mv);X.moveAnchors(L.end+1,extra);T.mv=mv;});
+      const pr=W.row(proto);for(let k=1;k<=extra;k++){const nr=W.row(proto+k,true);['ht','customHeight','s','customFormat'].forEach(a=>{if(pr.hasAttribute(a))nr.setAttribute(a,pr.getAttribute(a));});
+        [...pr.children].forEach(c=>{if(c.localName!=='c')return;const col=colNum(c.getAttribute('r').replace(/\d+/g,''));const el=W.cell(proto+k,col,true);if(c.hasAttribute('s'))el.setAttribute('s',c.getAttribute('s'));
+          const f=c.getElementsByTagNameNS(XL_NS,'f')[0];if(f&&!f.getAttribute('t')){const nf=W.d.createElementNS(XL_NS,'f');nf.textContent=shiftRel(f.textContent,k,0);el.appendChild(nf);}});}}
+    newEnd=L.d0+n-1;const tailMax=L.end+Math.max(0,extra)+12;
+    T.ext=f=>rangeFit(f,sheetName,L,newEnd,tailMax);
+    X.chartF(T.ext);W.formulas().forEach(f=>{const c=f.parentNode.getAttribute('r');const r=+c.replace(/[A-Z]+/g,'')-1;if(r>=L.d0&&r<=newEnd)return;f.textContent=T.ext(f.textContent);});
+    return newEnd;};
+  const rowCols=r=>{const row=W.row(r);return row?[...row.children].filter(c=>c.localName==='c').map(c=>colNum(c.getAttribute('r').replace(/\d+/g,''))):[];};
+  const fillRow=(r,vals)=>{const D=new Set();vals.forEach((o,c)=>{if(o.data)D.add(c);});const F=new Map();
+    rowCols(r).forEach(c=>{const el=W.cell(r,c);const f=el&&el.getElementsByTagNameNS(XL_NS,'f')[0];if(f&&f.getAttribute('t')!=='array')F.set(c,f.textContent);});
+    const deps=new Map();F.forEach((f,c)=>{const l=[];mapRefs(f,ref=>{if(ref.sheet==null||ref.sheet===sheetName)l.push(ref);});deps.set(c,l);});
+    const K=new Set(F.keys());let ch=true;while(ch){ch=false;K.forEach(c=>{const dat=vals.get(c)&&vals.get(c).data;const ok=deps.get(c).every(d=>(d.row<L.d0&&!dat)||(d.row>=L.d0&&d.row<=newEnd&&!(d.col===c&&d.row===r)&&(D.has(d.col)||K.has(d.col))));if(!ok){K.delete(c);ch=true;}});}
+    new Set([...rowCols(r),...vals.keys()]).forEach(c=>{if(K.has(c)){W.keepFormula(r,c);return;}const o=vals.get(c);if(o&&o.v!=null&&o.v!==''){W.set(r,c,o.v);return;}const el=W.cell(r,c);if(el)W.clear(el);});};
+  /* 남는 행: 비우되 테두리는 남김. 아주 많이 남고(진동계 원자료 수만 행 등) 아래에 다른 내용이 없으면 행째 지움 */
+  const clearRest=()=>{const below=[...W.rows.keys()].some(r=>r>L.end+1&&W.row(r).getElementsByTagNameNS(XL_NS,'c').length);
+    const cut=!below&&L.end-newEnd>60?newEnd+6:L.end+1;
+    for(let r=newEnd+1;r<=L.end;r++){if(r>=cut){const el=W.rows.get(r);if(el){el.parentNode.removeChild(el);W.rows.delete(r);}continue;}rowCols(r).forEach(c=>{const el=W.cell(r,c);if(el)W.clear(el);});}
+    if(cut<=L.end){const dim=W.d.getElementsByTagNameNS(XL_NS,'dimension')[0];if(dim)dim.setAttribute('ref',dim.getAttribute('ref').replace(/(\d+)$/,m=>String(Math.min(+m,cut))));
+      [...W.d.getElementsByTagNameNS(XL_NS,'mergeCell')].forEach(m=>{const r=+(m.getAttribute('ref').match(/(\d+)/)||[0,0])[1]-1;if(r>=cut)m.parentNode.removeChild(m);});}};
+  const num=v=>v==null||v===''||!isFinite(+v)?null:+(+v).toFixed(6);
+  if(t.mode==='profile'){setLabel('no',i0.no);const all=readsOf(i0.id,until).filter(x=>x.profile&&x.profile.length);setLabel('init',all.length?all[0].date:'');
+    const rs=T.reads;const depths=[...new Set(rs.flatMap(x=>x.profile.map(p=>+p[0])))].sort((a,b)=>a-b);fitRows(depths.length);
+    L.dateCols.forEach((c,k)=>W.set(L.hr,c,rs[k]?ymdSerial(rs[k].date):null));
+    depths.forEach((z,j)=>{const m=new Map([[0,{v:L.neg?-z:z,data:true}]]);L.dateCols.forEach((c,k)=>{const p=rs[k]&&rs[k].profile.find(q=>+q[0]===z);m.set(c,{v:p?num(p[1]):null,data:!!p});});fillRow(L.d0+j,m);});
+    clearRest();return;}
+  if(t.code==='SE'||t.code==='L'){setLabel('nos',T.insts.map(i=>i.no).join(','));const firsts=T.insts.map(i=>(readsOf(i.id,until)[0]||{}).date).filter(Boolean).sort();setLabel('init',firsts[0]||'');
+    const dates=[...new Set(T.insts.flatMap(i=>readsOf(i.id,until).map(x=>x.date)))].sort();fitRows(dates.length);
+    L.inst.forEach((c,k)=>{const i=T.insts[k];W.set(L.hr,c,i?i.no:null);});
+    const R=T.insts.map(i=>readsOf(i.id,until));
+    dates.forEach((dd,j)=>{const m=new Map([[L.dateCol,{v:ymdSerial(dd),data:true}]]);
+      L.inst.forEach((c,k)=>{const i=T.insts[k];if(!i)return;const rs=R[k];const q=rs.findIndex(x=>x.date===dd);const x=rs[q];if(!x)return;const s0=ini(i)??rs[0].value;
+        if(t.code==='SE'){m.set(c,{v:num(x.value),data:true});m.set(c+1,{v:num(x.value-s0)});}
+        else{const raw=x.x||{};const ton=/kN/i.test(t.unit)?x.value/9.80665:x.value;if(raw['@0']!=null)m.set(c,{v:num(raw['@0']),data:true});m.set(c+1,{v:+ton.toFixed(4),data:true});
+          const pt=q?(/kN/i.test(t.unit)?rs[q-1].value/9.80665:rs[q-1].value):ton;const st=/kN/i.test(t.unit)?s0/9.80665:s0;m.set(c+2,{v:num(ton-pt)});m.set(c+3,{v:num(ton-st)});}});
+      if(L.note>0)m.set(L.note,{v:j?null:'초기치'});fillRow(L.d0+j,m);});
+    clearRest();return;}
+  /* 계측기 하나짜리 시트 */
+  const rs=readsOf(i0.id,until);setLabel('no',i0.no);setLabel('init',rs.length?rs[0].date:'');const s0=ini(i0)??(rs[0]||{}).value;setLabel('initv',s0);
+  fitRows(rs.length);
+  rs.forEach((x,j)=>{const r=L.d0+j,p=rs[j-1];const m=new Map([[L.dateCol,{v:ymdSerial(x.date),data:true}]]);const raw=x.x||{};
+    L.cols.forEach(col=>{const c=col.c;
+      if(col.role==='value'){m.set(c,{v:num(x.value),data:true});return;}
+      if(col.key&&col.key in raw){const v=raw[col.key];m.set(c,{v:typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)?ymdSerial(v):v,data:true});return;}
+      let v=null;switch(col.role){case 'value':m.set(c,{v:num(x.value),data:true});return;case 'days':v=daysBetween(rs[0].date,x.date);break;case 'change':v=x.value-s0;break;case 'prev':v=p?x.value-p.value:0;break;
+        case 'rate':v=p?(t.code==='W'?(x.value-p.value)/Math.max(1,daysBetween(p.date,x.date)):x.value-p.value):0;break;
+        case 'safety':{const c2=x.value-s0;v=Math.abs(c2)<1e-9?null:Math.round(1/Math.tan(Math.abs(c2)*Math.PI/180));break;}
+        case 'note':v=raw[col.key]!=null?raw[col.key]:(j?null:'초기치');break;}
+      m.set(c,{v:typeof v==='number'?num(v):v});});
+    fillRow(r,m);});
+  clearRest();
+}
+/* 범위 맞추기: 같은 시트의 A1:B9 꼴 범위 중 끝이 표 끝 근처인 것 → 끝을 새 끝으로, 시작이 중간이면(최근 구간) 길이 유지 */
+function rangeFit(f,sheetName,L,newEnd,tailMax){
+  return f.replace(/((?:'(?:[^']|'')+'|[A-Za-z0-9_.ㄱ-힝]+)!)?(\$?[A-Z]{1,3}\$?)(\d+):(\$?[A-Z]{1,3}\$?)(\d+)(?![0-9(])/g,(m,sh,c1,r1,c2,r2s)=>{
+    const sn=sh?sh.slice(0,-1).replace(/^'|'$/g,'').replace(/''/g,"'"):null;if(sn!=null&&sn!==sheetName)return m;
+    const s0=+r1-1,e0=+r2s-1;if(s0<L.hr||e0>tailMax)return m;if(e0<L.end-2&&!(s0>L.d0+1&&s0>newEnd))return m;
+    const ns=s0<=L.d0+1?s0:Math.max(L.d0,newEnd-(e0-s0));return (sh||'')+c1+(ns+1)+':'+c2+(newEnd+1);});}
+
+/* ---- 관리자 › 엑셀 틀 ---- */
+function xtplView(){const X=S.settings.xtpl||{};
+  return `<div class="card"><h2>엑셀 틀 (회사 엑셀 파일을 그대로 틀로 사용)</h2>
+   <p class="muted">평소 쓰시는 항목별 엑셀 파일을 한 번 올려 두면, <b>보고서 › 📊 엑셀 데이터시트</b>에서 받을 때 그 파일의 <b>테두리·글꼴·칸 크기·그래프·수식·인쇄 영역</b>을 그대로 두고 값만 이번 회차 자료로 바꿔 넣습니다.
+   계측기 수가 다르면 첫 계측기 시트를 복사해 늘리고, 측정 횟수가 늘면 표 줄과 그래프 범위도 같이 늘어납니다. '보고서'·'참조' 같은 다른 시트는 그대로 둡니다.</p>
+   <p class="muted">· <b>.xlsx</b> 파일만 됩니다. .xls 파일은 엑셀에서 <b>다른 이름으로 저장 › Excel 통합 문서(.xlsx)</b>로 바꿔 올려 주세요.<br>· 틀은 클라우드에도 저장되어 컴퓨터·휴대폰 어디서나 같이 씁니다.</p>
+   <table class="tbl"><tr><th>항목</th><th>올린 틀</th><th></th></tr>
+   ${TPL_KINDS.map(([k,n])=>{const x=X[k];return `<tr><td><b>${n}</b></td><td>${x?`${esc(x.name)}<div class="muted" style="font-size:12px">${esc(x.info||'')} · ${String(x.at||'').slice(0,10)}</div>`:'<span class="muted">없음 — 기본 양식으로 만듭니다</span>'}</td>
+     <td style="white-space:nowrap"><button class="btn sm" onclick="xtplPick('${k}')">${x?'바꾸기':'올리기'}</button>${x?` <button class="btn sm dan" onclick="if(confirm('이 틀을 지울까요?')){delete S.settings.xtpl['${k}'];save();vAdmin();}">삭제</button>`:''}</td></tr>`;}).join('')}</table>
+   <div class="row" style="margin-top:10px"><button class="btn pri" onclick="xtplPick()">📂 엑셀 파일 올리기 (여러 개 가능, 항목 자동 인식)</button></div></div>`;}
+function xtplPick(want){const inp=document.createElement('input');inp.type='file';inp.accept='.xlsx,.xls';inp.multiple=!want;
+  inp.onchange=async()=>{const msgs=[];for(const f of inp.files){try{msgs.push(await xtplAdd(f,want));}catch(e){msgs.push(`✖ ${f.name}: ${e.message}`);}}vAdmin();alert(msgs.join('\n'));};inp.click();}
+async function xtplAdd(f,want){const buf=new Uint8Array(await f.arrayBuffer());
+  if(!(buf[0]===0x50&&buf[1]===0x4B))throw new Error('.xlsx 파일이 아닙니다. 엑셀에서 "다른 이름으로 저장 › Excel 통합 문서(.xlsx)"로 바꿔 올려 주세요.');
+  const scan=await tplScan(buf);const mine=scan.filter(x=>x.mine);if(!mine.length)throw new Error('계측 데이터 시트(지중경사계·지하수위계… DATA)를 찾지 못했습니다.');
+  const codes=[...new Set(mine.map(x=>x.code))];const key=want||(codes.some(c=>c==='T'||c==='C')?'TC':codes[0]);
+  if(want&&!(want==='TC'?codes.some(c=>c==='T'||c==='C'):codes.includes(want)))throw new Error(`이 파일에서 ${TPL_KINDS.find(x=>x[0]===want)[1]} 시트를 찾지 못했습니다 (찾은 항목: ${codes.join(', ')}).`);
+  const bad=codes.filter(c=>{const s=mine.find(x=>x.code===c);return !tplLayout(s.rows,c);});if(bad.length)throw new Error(`${bad.join(', ')} 시트의 표 위치를 알아내지 못했습니다.`);
+  let bin='';for(let i=0;i<buf.length;i+=0x8000)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000));
+  const others=scan.filter(x=>!x.mine).map(x=>x.name);
+  S.settings.xtpl=S.settings.xtpl||{};const durl='data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,'+btoa(bin);S.settings.xtpl[key]={name:f.name,h:hs(durl),at:new Date().toISOString(),info:`계측 시트 ${mine.length}개${others.length?` · 그대로 두는 시트: ${others.slice(0,4).join(', ')}${others.length>4?' 외':''}`:''}`,data:durl};save();
+  return `✔ ${f.name} → ${TPL_KINDS.find(x=>x[0]===key)[1]} 틀로 저장 (원형: '${mine.find(x=>key==='TC'?x.code==='T'||x.code==='C':x.code===key).name}' 시트)`;}
+
 async function dsDownload(k){rSave();const site=curSite(),r=rcfg(site),books=dsBooks(site,r.end);const list=k==null?books:[books[k]];
-  try{for(const b of list){download(b.name,await dsXlsx(site,b,r.end),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');await new Promise(ok=>setTimeout(ok,500));}toast(`엑셀 ${list.length}개 저장`);}catch(e){alert('엑셀을 만들지 못했습니다: '+e.message);}}
+  const X=S.settings.xtpl||{},note=[];
+  try{for(const b of list){const tp=X[tplKeyOf(b)];let data=null;
+      if(tp){try{const res=await tplFill(tp.data,site,b,r.end);if(res.count){data=res.buf;if(res.miss.length)note.push(`${b.name}: 틀에 ${res.miss.join(',')} 시트가 없어 그 항목은 빠졌습니다`);}}catch(e){console.error(e);note.push(`${b.name}: 엑셀 틀을 채우지 못해 기본 양식으로 만들었습니다 (${e.message})`);}}
+      if(!data)data=await dsXlsx(site,b,r.end);
+      download(b.name,data,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');await new Promise(ok=>setTimeout(ok,500));}
+    toast(`엑셀 ${list.length}개 저장`);if(note.length)alert(note.join('\n'));}catch(e){alert('엑셀을 만들지 못했습니다: '+e.message);}}
 function dsDialog(){rSave();const site=curSite(),r=rcfg(site),books=dsBooks(site,r.end);
-  openDlg('📊 엑셀 데이터시트',`<p class="muted">보내주신 회사 엑셀 양식(지중경사계 누적 변위량 DATA SHEET, 지하수위계 DATA, 지표침하계, TILTMETER, CRACK GAUGE, 진동측정계, 변형률계, 하중계) 그대로, ${r.end}까지의 측정값으로 항목별 엑셀 파일을 만듭니다. 파일마다 마지막에 '보고서' 요약 시트가 들어갑니다.</p>
-   ${books.map((b,k)=>`<div class="row" style="justify-content:space-between;align-items:center;border-bottom:1px solid #eee;padding:8px 0"><span><b>${esc(b.name)}</b></span><button class="btn sm" onclick="dsDownload(${k})">⬇ 받기</button></div>`).join('')||'<p>계측기가 없습니다.</p>'}
+  openDlg('📊 엑셀 데이터시트',`<p class="muted">보내주신 회사 엑셀 양식(지중경사계 누적 변위량 DATA SHEET, 지하수위계 DATA, 지표침하계, TILTMETER, CRACK GAUGE, 진동측정계, 변형률계, 하중계) 그대로, ${r.end}까지의 측정값으로 항목별 엑셀 파일을 만듭니다. <b>📎 올린 엑셀 틀</b>이 있는 항목은 그 파일의 테두리·그래프·수식을 그대로 두고 값만 바꿔 넣습니다.</p>
+   ${books.map((b,k)=>`<div class="row" style="justify-content:space-between;align-items:center;border-bottom:1px solid #eee;padding:8px 0"><span><b>${esc(b.name)}</b> <span style="font-size:11px;background:#eef3fb;color:#2b5797;border-radius:10px;padding:2px 8px;margin-left:6px">${(S.settings.xtpl||{})[tplKeyOf(b)]?'📎 올린 엑셀 틀':'기본 양식'}</span></span><button class="btn sm" onclick="dsDownload(${k})">⬇ 받기</button></div>`).join('')||'<p>계측기가 없습니다.</p>'}
+   <p class="muted" style="font-size:12px">회사 엑셀 파일을 틀로 올려 두면 테두리·그래프까지 그대로 나옵니다 → <a href="#" onclick="event.preventDefault();closeDlg&&closeDlg();rSave();S.sub=S.sub||{};S.sub.admin='xtpl';go('admin')">⚙ 관리자 › 엑셀 틀</a></p>
    ${books.length>1?`<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn pri" onclick="dsDownload()">⬇ 모두 받기 (${books.length}개)</button></div>`:''}`);}
 function dataSheet(t,li,r){
   const site=S.sites.find(x=>x.id===(li[0]||{}).siteId)||curSite();let h='';
@@ -1575,7 +1869,9 @@ async function bigSet(id,str,at){const n=Math.max(1,Math.ceil(str.length/PART));
   await fsSet(id,{d:str.slice(0,PART),n,at,h:hs(str),dev:(navigator.userAgent.match(/\(([^;)]*)/)||[])[1]||''});}
 async function bigGet(id){const m=await fsGet(id);if(!m)return null;let s=m.d||'';for(let k=1;k<(m.n||1);k++){const p=await fsGet(id+'_p'+k);s+=p?p.d:'';}
   if(m.h&&hs(s)!==m.h)throw new Error('클라우드 자료를 쓰는 중이라 잠시 후 다시 받습니다');return {at:m.at||0,data:JSON.parse(s)};}
-function gDoc(){return {ver:S.ver,settings:S.settings,types:S.types,texts:S.texts||{},layout:S.layout||{},order:S.sites.map(s=>s.id),del:S.delSites||[]};}
+/* 엑셀 틀 파일은 커서 따로 저장: 공통 문서에는 이름·지문(h)만 */
+const xMeta=()=>{const X=S.settings.xtpl;if(!X)return S.settings;const m={};Object.keys(X).forEach(k=>{const x=X[k];m[k]={name:x.name,at:x.at,info:x.info,h:x.h||(x.h=hs(x.data||''))};});return Object.assign({},S.settings,{xtpl:m});};
+function gDoc(){return {ver:S.ver,settings:xMeta(),types:S.types,texts:S.texts||{},layout:S.layout||{},order:S.sites.map(s=>s.id),del:S.delSites||[]};}
 function sFull(site){const ins=S.instruments.filter(i=>i.siteId===site.id),ids=new Set(ins.map(i=>i.id));return JSON.stringify({site,insts:ins,reads:S.readings.filter(r=>ids.has(r.instId))},noImg);}
 const gStr=()=>hs(JSON.stringify(gDoc(),noImg));const sStr=site=>hs(sFull(site));
 /* 사진(data:image) → Storage 업로드 후 주소로 바꿈 */
@@ -1597,7 +1893,9 @@ function applySite(d,merge){const id=d.site.id;
   mergeInto(id,d.insts,d.reads);}
 async function cloudPull(){
   const g=await bigGet(GID());if(!g)return false;let changed=false;const first=!SY.done;
-  if(g.at>(SY.at.g||0)&&(first||SY.h.g===gStr())){const d=g.data;S.settings=Object.assign(S.settings,d.settings);S.types=d.types||S.types;S.texts=d.texts||{};S.layout=d.layout||{};SY.at.g=g.at;SY.h.g=gStr();changed=true;}
+  if(g.at>(SY.at.g||0)&&(first||SY.h.g===gStr())){const d=g.data;const oldX=S.settings.xtpl||{};S.settings=Object.assign(S.settings,d.settings);
+    if(d.settings&&d.settings.xtpl){const nx={};for(const k of Object.keys(d.settings.xtpl)){const m=d.settings.xtpl[k];if(oldX[k]&&oldX[k].data&&(oldX[k].h||hs(oldX[k].data))===m.h){nx[k]=Object.assign({},m,{data:oldX[k].data});continue;}
+        try{const r=await bigGet(GID()+'_x_'+k);if(r&&typeof r.data==='string')nx[k]=Object.assign({},m,{data:r.data});}catch(e){if(oldX[k])nx[k]=oldX[k];}}S.settings.xtpl=nx;}else S.settings.xtpl=oldX;S.types=d.types||S.types;S.texts=d.texts||{};S.layout=d.layout||{};SY.at.g=g.at;SY.h.g=gStr();changed=true;}
   const del=g.data.del||[];del.forEach(id=>{if(siteById(id)){dropSiteLocal(id);changed=true;}});S.delSites=[...new Set([...(S.delSites||[]),...del])];
   const idx=g.data.idx||{};
   for(const id of Object.keys(idx)){if(idx[id]<=(SY.at['s'+id]||0)&&siteById(id))continue;
@@ -1613,6 +1911,7 @@ async function cloudPull(){
 async function cloudPush(){const idx=Object.assign({},SY.idx||{});let changed=false;
   for(const s of S.sites){const full=sFull(s),str=hs(full);if(SY.h['s'+s.id]!==str||!idx[s.id]){const at=Date.now();await bigSet(SID(s.id),full,at);SY.h['s'+s.id]=str;SY.at['s'+s.id]=at;idx[s.id]=at;changed=true;}}
   (S.delSites||[]).forEach(id=>delete idx[id]);Object.keys(idx).forEach(id=>{if(!siteById(id))delete idx[id];});
+  const X=S.settings.xtpl||{};for(const k of Object.keys(X)){const x=X[k];if(!x.data||String(x.data).startsWith('idb:'))continue;x.h=x.h||hs(x.data);if(SY.h['x'+k]!==x.h){await bigSet(GID()+'_x_'+k,JSON.stringify(x.data),Date.now());SY.h['x'+k]=x.h;}}
   const gs=gStr();if(changed||SY.h.g!==gs){const at=Date.now();await bigSet(GID(),JSON.stringify(Object.assign(gDoc(),{idx}),noImg),at);SY.h.g=gs;SY.at.g=at;}
   SY.idx=idx;sySave();}
 function syUI(st,msg){syState={st,msg,at:st==='ok'?new Date():syState.at};const el=$('#syncSt');if(!el)return;
