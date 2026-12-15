@@ -1662,7 +1662,8 @@ function buildReport(site){
    <p class="body">${keepEnd(cellH(T('submit')))}</p>
    <table class="sinfo"><tr><th>공 사 명</th><td>${esc(ttl(site))}</td></tr><tr><th>보고 회차</th><td>제 ${r.round} 회</td></tr><tr><th>계측 기간</th><td>${kdot(r.start)} ~ ${kdot(r.end)}</td></tr>${site.client?`<tr><th>발 주 처</th><td>${esc(site.client)}</td></tr>`:''}${site.builder?`<tr><th>시 공 사</th><td>${esc(site.builder)}</td></tr>`:''}</table>
    <div class="sdate">${kdot(r.date)}</div>
-   <div class="sco">${st.addr?`<div class="addr">${esc(st.addr)}</div>`:''}<div class="cname">${(()=>{const ch=co.split('');const last=ch.pop()||'';return esc(ch.join(' '))+(ch.length?' ':'')+`<span class="slast">${esc(last)}${st.stamp?`<img class="stamp" src="${st.stamp}">`:''}</span>`;})()}${st.ceo?`<span class="ceo">대표 ${esc(st.ceo)}</span>`:''}</div></div></section>`;
+   <div class="sco"><div class="sbox">${st.addr?`<div class="addr">${(()=>{const a=String(st.addr).trim();const m=a.match(/^(.*?\d+(?:-\d+)?(?:번길)?)\s+(\S.*)$/);return (m&&a.length>20?[m[1],m[2]]:a.split(/\n/)).map(x=>`<div>${esc(x)}</div>`).join('');})()}</div>`:''}
+     <div class="cname">${(()=>{const ch=[...co.replace(/\s+/g,'')];const last=ch.pop()||'';return ch.map(c=>`<span>${esc(c)}</span>`).join('')+`<span class="slast">${esc(last)}${st.stamp?`<img class="stamp" src="${st.stamp}">`:''}</span>`;})()}</div>${st.ceo?`<div class="ceo">대표 ${esc(st.ceo)}</div>`:''}</div></div></section>`;
   /* 목차 */
   const c5=CN.ch5;
   const toc=[[CN.ch1,'ch1',['1.1 과업배경 및 범위','1.2 과업구간']],[CN.ch2,'ch2',[`${CN.ch2}.1 계측관리 기본방향`,`${CN.ch2}.2 계측관리 기준`]],[CN.ch3,'ch3',[`${CN.ch3}.1 계측기 설치수량`]]];
@@ -1750,9 +1751,12 @@ img{max-width:100%}
 .submit .body{font-size:12pt;line-height:2.1;text-indent:1em;word-break:keep-all;margin:0 6mm}
 table.sinfo{margin:14mm auto 0;border-collapse:collapse;font-size:11pt;min-width:70%}table.sinfo th{text-align:left;padding:6px 18px;color:#444;font-weight:600;border-bottom:1px solid #ddd;white-space:nowrap}table.sinfo td{padding:6px 18px;border-bottom:1px solid #ddd}
 .sdate{text-align:center;font-size:13pt;margin:auto 0;padding-top:10mm;font-weight:700}
-.sco{margin-bottom:16mm;text-align:center}.sco .addr{font-size:11pt;color:#333;margin-bottom:8px}
-.sco .cname{font-size:20pt;font-weight:800;position:relative;display:inline-block;padding:4px 50px}.sco .ceo{display:block;font-size:11pt;font-weight:600;margin-top:4px;letter-spacing:0}
-.sco .slast{position:relative;display:inline-block}.sco .stamp{position:absolute;left:50%;top:50%;width:24mm;height:24mm;max-width:none;transform:translate(-50%,-50%);object-fit:contain;mix-blend-mode:multiply;opacity:.95;pointer-events:none}
+.sco{margin-bottom:16mm;text-align:center}.sco .sbox{display:inline-block;text-align:left;min-width:118mm}
+.sco .addr{font-size:12pt;font-weight:700;letter-spacing:.32em;line-height:2.1;margin-bottom:6mm;white-space:nowrap}
+.sco .cname{font-size:18pt;font-weight:800;display:flex;justify-content:space-between;align-items:center}.sco .cname>span:first-child{font-size:15pt}
+.sco .ceo{font-size:11pt;font-weight:600;margin-top:4px;text-align:right}
+/* 직인: 오른쪽 끝 '씨' 위에, 글자보다 크게 겹쳐 찍음 (빨간 인주만, 나머지 투명) */
+.sco .slast{position:relative;display:inline-block}.sco .stamp{position:absolute;left:50%;top:50%;width:36mm;height:36mm;max-width:none;transform:translate(-50%,-58%);object-fit:contain;mix-blend-mode:multiply;opacity:.95;pointer-events:none}
 /* 목차 */
 .toc-t{text-align:center;font-size:22pt;font-weight:800;letter-spacing:4px;margin:16mm 0 14mm;color:#0d1b2a}
 .toc .t1{font-size:13pt;font-weight:700;margin:14px 0 6px 10mm;padding-bottom:4px;border-bottom:1px solid #c9ced6}.toc .t1 span{display:inline-block;min-width:22mm;color:#0d1b2a}
