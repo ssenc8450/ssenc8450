@@ -226,16 +226,21 @@ const rateOf=type=>full3(type.rate)?type.rate.map(Number):null;
 function metricOf(inst,type,r){
   if(!r)return null;
   if(type.basis==='change')return r.value-(type.mode==='profile'?0:(+inst.initial||0));
-  if(type.basis==='ratio'){const d=+inst.design,v=mval(type,r.value);return d&&v!=null?v/d*100:null;}
+  if(type.basis==='ratio'){const d=+inst.design,v=mval(type,r.value-base0(inst));return d&&v!=null?v/d*100:null;}
   return r.value;
 }
+/* 초기치: 계측기에 적은 초기치, 없으면 첫 측정값 — 관리기준은 초기 대비 총 변화량에 적용 */
+const B0C=new Map();
+function base0(inst){if(inst.initial!==''&&inst.initial!=null&&isFinite(+inst.initial))return +inst.initial;
+  const k=inst.id,c=B0C.get(k),n=S.readings.length;if(c&&c.n===n&&c.r===S.readings)return c.v;
+  let f=null;S.readings.forEach(r=>{if(r.instId===k&&(!f||r.date<f.date))f=r;});const v=f?+f.value||0:0;B0C.set(k,{n,r:S.readings,v});return v;}
 /* 변형률계 관리 데이터(관리자 선택): 응력(MPa) 또는 축력(kN = 응력 × 단면적 / 10). 측정값은 항상 응력으로 저장 */
 const sgForce=t=>!!t&&t.code==='SG'&&t.sgBasis==='force';
 const sgKN=(t,v)=>v==null||!isFinite(v)||!sgA(t)?null:+(v*sgA(t)/10).toFixed(2);
 const mval=(t,v)=>sgForce(t)?sgKN(t,v):v;
 const vunit=t=>sgForce(t)?'kN':t.unit;
 /* 표에 보여줄 값 : 변위량(변화 기준) 또는 측정값 */
-const shownOf=(inst,type,r)=>r?(type.basis==='change'?metricOf(inst,type,r):mval(type,r.value)):null;
+const shownOf=(inst,type,r)=>r?(type.basis==='change'?metricOf(inst,type,r):type.basis==='ratio'?mval(type,r.value-base0(inst)):mval(type,r.value)):null;
 function levelOf(m,c){if(m==null)return 9;if(!c)return 0;const a=Math.abs(m)+1e-12;return a>c[2]?3:a>c[1]?2:a>c[0]?1:0;}
 const munit=t=>t.basis==='ratio'?'%':t.unit;
 const mdec=t=>t.basis==='ratio'?1:t.dec;
@@ -1405,11 +1410,11 @@ const DEF_OP={
  T:'터파기(굴착공사) 시 인접 구조물에 발생되는 변위량(각변위)을 확인하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, 초기치 대비 변위량은 {범위}로 {판정}',
  C:'터파기(굴착공사) 시 인접 구조물에 발생된 균열의 변위량을 확인하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, 초기치 대비 변위량은 {범위}로 {판정}',
  V:'터파기(굴착공사) 시 발생되는 진동을 확인하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, {금주} 최대 진동속도는 {최대}로 {판정}',
- SG:'STRUT에 작용하는 응력을 검토하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, 측정 응력은 {범위}로 {판정}\n현장담당자는 굴착 진행에 따른 STRUT 등 지보재의 변형·손상 여부에 대한 지속적인 육안 관찰이 필요한 것으로 사료된다.',
- L:'흙막이 지지구조(STRUT·어스앵커)에 작용하는 축력을 검토하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, 측정 하중은 {범위}로 {판정}',
+ SG:'STRUT에 작용하는 응력을 검토하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, 초기치 대비 응력 변화량은 {범위}로 {판정}\n현장담당자는 굴착 진행에 따른 STRUT 등 지보재의 변형·손상 여부에 대한 지속적인 육안 관찰이 필요한 것으로 사료된다.',
+ L:'흙막이 지지구조(STRUT·어스앵커)에 작용하는 축력을 검토하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, 초기치 대비 하중 변화량은 {범위}로 {판정}',
  _:'터파기(굴착공사) 시 {목적} 확인하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석하였다.\n측정값은 {범위}로 나타났으며, {판정}'};
 const OP_VARS='{항목} 계측기 이름 · {개소} 설치 개소 · {측정개소} 금회 측정 개소 · {범위} 판정값 범위(예: 3.03mm ~ 6.88mm) · {측정범위} 측정값 그대로의 범위 · {최대} 최대값(계측기 번호) · {허용비} 허용치 대비 최대 % · {기준비} 1차 관리기준치 대비 최대 % · {판정} 관리기준 판정 문장 · {금주}/{주간} 보고 주기에 맞춘 말 · {목적} 소견 문구';
-const sgFix=(t,x)=>{if(!t||t.code!=='SG')return x;x=String(x).replace(/초기치\s*대비\s*변위량은/g,'측정 응력은');if(sgForce(t))x=x.replace(/작용하는 응력을/g,'작용하는 축력을').replace(/측정 응력은/g,'측정 축력은');return x;};
+const sgFix=(t,x)=>{if(!t||t.code!=='SG')return x;x=String(x).replace(/초기치\s*대비\s*변위량은/g,'초기치 대비 응력 변화량은').replace(/측정 응력은/g,'초기치 대비 응력 변화량은');if(sgForce(t))x=x.replace(/작용하는 응력을/g,'작용하는 축력을').replace(/응력 변화량은/g,'축력 변화량은');return x;};
 const opTpl=t=>sgFix(t,(t.op&&t.op.trim())||DEF_OP[t.code]||DEF_OP._);
 function typeBullets(t,ss,site){
   const w=PW(site),u=vunit(t),act=ss.filter(s=>!s.state),meas=act.filter(s=>s.cur);
@@ -1555,7 +1560,7 @@ function ch5Table(t,ss,site){
     h+=`<td class="c">${s.state==='종료'?'<b>종료</b>':s.state?'-':s.level===9?'미측정':`<b class="jd jd${s.level}">${ST[s.level].k}</b>`}</td></tr>`;});
   h+='</table>';
   if(!prof&&ss.some(s=>!s.state&&s.cur&&s.cur.date<rcfg(site).start))h+='<p class="note">※ * 표시는 금회 계측 기간 이전의 마지막 측정값</p>';
-  if(t.basis==='ratio')h+=`<p class="note">※ 관리기준치 = 허용치 × ${full3(t.levels)?t.levels.map(v=>+(v/100).toFixed(2)).join(' / '):'-'} (1차/2차/3차, 3차 = 허용치)</p>`;
+  if(t.basis==='ratio')h+=`<p class="note">※ 관리기준치 = 허용치 × ${full3(t.levels)?t.levels.map(v=>+(v/100).toFixed(2)).join(' / '):'-'} (1차/2차/3차, 3차 = 허용치) — 초기치 대비 변화량에 적용</p>`;
   if(full3(t.rate)&&anyAbs)h+=`<p class="note">※ 변화속도 기준 : ${t.rate.map((v,k)=>`${k+1}차 δ=${v}${u}(${t.rateDays==1?'1일':t.rateDays+'일간'})`).join(', ')} — 절대치와 변화속도 중 높은 단계로 판정</p>`;
   return h;
 }
@@ -1587,10 +1592,10 @@ function dsSheets(t,li,site,until,full){
   case 'V':li.forEach(i=>per(i,rs=>out.push({inst:i,name:dsNum(i.no),title:'진동측정계',info:[['현 장 명',sname],['설치위치',loc(i)],['계측기 번호',i.no],['초기치 날짜',rs[0].date]],
       head:[['날짜','X-Axis','Y-Axis','Z-Axis','PVS(mm/s)','비고']],rows:rs.map(x=>[x.date,r2(rawGet(x,'#X'),2),r2(rawGet(x,'#Y'),2),r2(rawGet(x,'#Z'),2),r2(x.value,d),'일 최대값']),dec:[null,2,2,2,d]})));break;
   case 'SG':li.forEach(i=>per(i,rs=>{/* 회사 엑셀(변형률계 DATA SHEET) 그대로: GAUGE Strain = Hz²×10⁻³×4.062, 변형률 = Strain − 초기 Strain, 응력 = 변형률×탄성계수/10⁶, 축력(kN) = 응력×단면적/10 (엑셀의 Ton 대신 kN) */
-      const gs=x=>{const h=rawGet(x,'#HZ');return h==null||h===''||!isFinite(+h)?null:(+h)*(+h)*1e-3*SG_K;};const b=rs.find(x=>gs(x)!=null);const g0=b?gs(b):null;const A=sgA(t);
+      const gs=x=>{const h=rawGet(x,'#HZ');return h==null||h===''||!isFinite(+h)?null:(+h)*(+h)*1e-3*SG_K;};const b=rs.find(x=>gs(x)!=null);const g0=b?gs(b):null;const A=sgA(t),b0=base0(i);/* 응력·축력은 초기치 대비 */
       out.push({inst:i,name:dsNum(i.no),title:'변형률계 (Strain Gauge Data Sheet)',info:[['현 장 명',sname],['설치위치',loc(i)],['계측기 번호',i.no],['탄성계수',sgE(t)+' MPa'],['단면적',A?A+' cm²':'-']],sub:'( - : 압축 ,  + : 인장 )',
       head:[['계측일','Reading(Hz)','GAUGE Strain','변형률',`응력(${t.unit})`,'축력(kN)','비고']],
-      rows:rs.map((x,k)=>{const g=gs(x),dv=g!=null&&g0!=null?g-g0:null;const v=x.value==null?null:+x.value;return [x.date,r2(rawGet(x,'#HZ'),4),g==null?null:r2(g,2),dv==null?null:r2(dv,2),r2(v,2),A&&v!=null?r2(Math.round(v*A/10*100)/100,2):null,k?'':'초기치'];}),dec:[null,null,2,2,2,2]});}));break;
+      rows:rs.map((x,k)=>{const g=gs(x),dv=g!=null&&g0!=null?g-g0:null;const v=x.value==null?null:+(+x.value-b0).toFixed(4);return [x.date,r2(rawGet(x,'#HZ'),4),g==null?null:r2(g,2),dv==null?null:r2(dv,2),r2(v,2),A&&v!=null?r2(Math.round(v*A/10*100)/100,2):null,k?'':'초기치'];}),dec:[null,null,2,2,2,2]});}));break;
   case 'L':for(let g=0;g<li.length;g+=2){const L=li.slice(g,g+2);const dates=[...new Set(L.flatMap(i=>R(i).map(x=>x.date)))].sort();if(!dates.length)continue;
       out.push({insts:L,name:L.map(i=>dsNum(i.no)).join(',').replace(/^(\d+)-(\d+),\1-(\d+)$/,'$1-$2,$3'),title:'하중계(LOAD CELL)',info:[['현 장 명',sname],['설치위치','도면 참조'],['계측기 번호',L.map(i=>i.no).join(', ')]],
         head:[['날짜',...L.flatMap(i=>[`${i.no} 계측값(10³Hz²)`,`하중(${t.unit})`,'전회 변화량','초기대비 변화량']),'비고']],
@@ -2088,7 +2093,7 @@ const sgRange=(L,t,unit)=>{unit=unit||sgChartU(t);const l3=full3(t.levels)?+t.le
 const sgStep=(unit,M)=>unit==='MPa'?25:niceStep(2*M,16);
 function dsChart(s,t,until,H){const L=s.insts||(s.inst?[s.inst]:[]);if(!L.length)return '';
   /* 변형률계: 관리자에서 고른 단위(응력 MPa / 축력 kN), 축 ±3차 관리기준치, 응력은 눈금 25 */
-  if(t.code==='SG'){const U=sgChartU(t),cv=v=>U==='kN'?sgKN(t,v):v;const series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:readsOf(i.id,until).map(r=>[r.date,cv(r.value)]).filter(p=>p[1]!=null&&isFinite(p[1]))}));
+  if(t.code==='SG'){const U=sgChartU(t),cv=v=>U==='kN'?sgKN(t,v):v;const series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:readsOf(i.id,until).map(r=>[r.date,cv(r.value-base0(i))]).filter(p=>p[1]!=null&&isFinite(p[1]))}));
     const ds=L.map(i=>+i.design||0),lv=full3(t.levels)?t.levels.map(Number):null;const crit=ds[0]&&ds.every(d=>d===ds[0])&&lv?lv.map(v=>sgConv(t,ds[0]*v/100,U)):null;const M=sgRange(L,t,U);
     return `<div class="dsp-c">${L.length>1?legend(series,null):''}${timeChart({series,crit:crit&&crit.every(x=>x!=null)?crit:null,signed:true,fix:[-M,M,sgStep(U,M)],yTitle:U==='kN'?'축력 (kN)':`응력 (${t.unit})`,unit:U,dec:t.dec,W:700,H})}</div>`;}
   let series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:readsOf(i.id,until).map(r=>[r.date,metricOf(i,t,r)]).filter(p=>p[1]!=null)}));
