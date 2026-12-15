@@ -1543,6 +1543,8 @@ function critRows(t){ // 2.2.2 관리기준표 행
 function photoGrid(ph){const a=(ph||[]).filter(p=>p&&p.img);if(!a.length)return '';
   return `<table class="pg2">${[0,2].map(k=>a[k]?`<tr>${[a[k],a[k+1]].map(p=>p?`<td><div class="pimg"><img src="${p.img}"></div><div class="pc">${esc(p.cap||'')}</div></td>`:'<td></td>').join('')}</tr>`:'').join('')}</table>`;}
 
+/* 5장 결과표 열 너비: 관리번호 13% · 판정 9% 는 모든 표 같게, 나머지는 똑같이 나눔 */
+const r5Cols=n=>`<colgroup><col style="width:13%">${Array.from({length:n-2},()=>`<col style="width:${(78/(n-2)).toFixed(3)}%">`).join('')}<col style="width:9%"></colgroup>`;
 function ch5Table(t,ss,site){
   const w=PW(site),prof=t.mode==='profile',useH=!!t.hCoef,init=t.basis==='change'&&!prof,ratio=t.basis==='ratio';
   const d=t.dec,u=vunit(t);
@@ -1552,16 +1554,18 @@ function ch5Table(t,ss,site){
   const vh=ratio?(t.code==='SG'?(sgForce(t)?'축력':'응력'):u==='MPa'?'응력':'측정값'):(t.basis==='value'?'최대값':'변위량');
   /* 이 항목의 계측기가 모두 종료되면: 초기치 · 최종값 · 최종 변위량 표 */
   if(ss.length&&ss.every(s=>s.state==='종료')){const nm=t.basis==='value'?'최대값':t.code==='SG'?(sgForce(t)?'축력':'응력'):t.code==='L'?'하중':'변위량';
-    let h=`<table class="g r5"><thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${t.basis==='value'?'':`<th rowspan="2">초기치<br>(${u})</th>`}${t.basis==='value'?'':`<th rowspan="2">최종값<br>(${u})</th>`}${prof?'<th rowspan="2">깊이</th>':''}<th rowspan="2">${t.basis==='value'?'최대값':'최종 '+nm}<br>(${u})</th><th rowspan="2">종료일</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr><tr><th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
+    const nc=1+(useH?1:0)+(t.basis==='value'?0:2)+(prof?1:0)+2+3+1;
+    let h=`<table class="g r5">${r5Cols(nc)}<thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${t.basis==='value'?'':`<th rowspan="2">초기치<br>(${u})</th>`}${t.basis==='value'?'':`<th rowspan="2">최종값<br>(${u})</th>`}${prof?'<th rowspan="2">깊이</th>':''}<th rowspan="2">${t.basis==='value'?'최대값':'최종 '+nm}<br>(${u})</th><th rowspan="2">종료일</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr><tr><th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
     ss.forEach((s,j)=>{const i=s.inst,lv=s.cur?shownOf(i,t,s.cur):null;
       const iv=prof?0:t.basis==='ratio'?mval(t,base0(i)):base0(i),fv=s.cur?(prof?lv:t.basis==='ratio'?mval(t,+s.cur.value):+s.cur.value):null;
-      h+=`<tr><td class="c"><b>${esc(i.no)}</b></td>${useH?`<td class="c">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}${t.basis==='value'?'':`<td class="n">${fmt(iv,d)}</td>`}${t.basis==='value'?'':`<td class="n">${fv==null?'-':fmt(fv,d)}</td>`}${prof?`<td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td>`:''}<td class="n">${lv==null?'-':t.basis==='value'?fmt(lv,d):sgn(lv,d)}</td><td class="c">${esc(i.endDate||'-')}</td>`;
+      h+=`<tr><td class="c"><b>${esc(i.no)}</b></td>${useH?`<td class="c">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}${t.basis==='value'?'':`<td class="n">${fmt(iv,d)}</td>`}${t.basis==='value'?'':`<td class="n">${fv==null?'-':fmt(fv,d)}</td>`}${prof?`<td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td>`:''}<td class="n">${lv==null?'-':t.basis==='value'?fmt(lv,d):sgn(lv,d)}</td><td class="c ed">${esc(i.endDate||'-')}</td>`;
       if(!merge)h+=critStr(s).map(x=>`<td class="c">${x}</td>`).join('');else if(j===0)h+=critStr(s).map(x=>`<td class="c" rowspan="${ss.length}">${x}</td>`).join('');
       h+=`<td class="c"><b>종료</b></td></tr>`;});
     h+='</table>'+(t.basis==='value'?'':'<p class="note">※ 계측 종료 : 최종 '+nm+' = 최종값 − 초기치</p>');
     if(t.basis==='ratio')h+=`<p class="note">※ 관리기준치 = 허용치 × ${full3(t.levels)?t.levels.map(v=>+(v/100).toFixed(2)).join(' / '):'-'} (1차/2차/3차, 3차 = 허용치) — 초기치 대비 변화량에 적용</p>`;
     return h;}
-  let h=`<table class="g r5"><thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${init?`<th rowspan="2">초기치<br>(${u})</th>`:''}
+  const nc=1+(useH?1:0)+(init?1:0)+(prof?4:2)+1+3+1;
+  let h=`<table class="g r5">${r5Cols(nc)}<thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${init?`<th rowspan="2">초기치<br>(${u})</th>`:''}
    <th colspan="${prof?2:1}">${w.p} ${vh}</th><th colspan="${prof?2:1}">${w.c} ${vh}</th><th rowspan="2">${w.w}<br>변화량<br>(${u})</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr>
    <tr>${prof?`<th>변위<br>(${u})</th><th>깊이</th><th>변위<br>(${u})</th><th>깊이</th>`:`<th>(${u})</th><th>(${u})</th>`}<th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
   ss.forEach((s,j)=>{const i=s.inst;
@@ -2305,8 +2309,8 @@ table.g tr{break-inside:avoid}thead{display:table-header-group}table.sm{font-siz
 table.xs{font-size:8pt}table.xs td,table.xs th{padding:1.5px 5px}
 table.g small{color:#666;font-size:7.6pt}tr.hl td{background:#fff4e6}tr.ini td{background:#f4f6f8;color:#555}tr.tot td{background:#eef1f5;font-weight:700}
 table.half{width:70%;margin-left:auto;margin-right:auto}table.dir th{width:20%;background:#5b6470;color:#fff;letter-spacing:1px}
-table.crit td{font-size:9pt}table.r5{font-size:8.8pt}table.r5 th{font-size:8.4pt;line-height:1.3}
-.st-cell{color:#a11d1e;font-weight:700;background:#f7f7f7}.r5 .lb{display:block;font-size:6.4pt;line-height:1.1;color:#666;font-weight:400}
+table.crit td{font-size:9pt}table.r5{font-size:8.8pt;table-layout:fixed;width:100%}table.r5 th{font-size:8.4pt;line-height:1.3}
+.st-cell{color:#a11d1e;font-weight:700;background:#f7f7f7}.r5 .lb{display:block;font-size:6.4pt;line-height:1.1;color:#666;font-weight:400}.r5 td.ed{white-space:nowrap;font-size:7.6pt;letter-spacing:-.2px}
 .jd{font-weight:800}.jd0{color:#0a7d1a}.jd1{color:#a86f00}.jd2{color:#c2541d}.jd3{color:#c0282a}
 table.act4 td{font-size:8.8pt;vertical-align:top}table.act4 td.c{vertical-align:middle}
 .role{margin-top:10px}.role-h{font-weight:800;font-size:11pt;padding:6px 12px;border:1.5px solid #333;border-bottom:0;margin-top:14px}
