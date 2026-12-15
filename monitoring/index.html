@@ -564,7 +564,9 @@ const RAW={
   SG:[{k:'#HZ',h:'Reading(Hz)'},{k:'#v',h:'응력(MPa)',opt:1}],
   L:[{k:'@0',h:'계측값(10³Hz²)',opt:1},{k:'#v',h:'하중',main:1}]};
 /* 변형률계: 회사 엑셀 수식 — 게이지 변형 = Hz²×10⁻³×4.062, 응력(MPa) = ROUND((변형 − 초기 변형)×2.1, 1)/10 */
-const SG_K=4.062,SG_E=0.21;
+const SG_K=4.062;
+/* 변형률계 고정값(관리자 › 계측항목에서 변경): 탄성계수 MPa, 단면적 cm² — 회사 엑셀 기본값 */
+const sgE=t=>t&&+t.sgE>0?+t.sgE:210000,sgA=t=>t&&t.sgA!=null&&t.sgA!==''?(+t.sgA>0?+t.sgA:null):119.8;
 const rawSpec=t=>RAW[t.code]||[{k:'#v',h:`측정값(${t.unit})`,main:1}];
 /* 원자료 칸 찾기: 수기 입력('#A' 등) 또는 엑셀에서 가져온 머리글 */
 const RAWRE={'#A':/Instrument"?A"?|^A\(|측정치A/i,'#B':/Instrument"?B"?|^B\(/i,'#HZ':/Reading\(Hz\)|^Hz|\(Hz\)/i,'#X':/^X-?Axis/i,'#Y':/^Y-?Axis/i,'#Z':/^Z-?Axis/i};
@@ -573,7 +575,7 @@ function rawCalc(t,i,x,first){const n=k=>x[k]==null||x[k]===''?null:+x[k];
   switch(t.code){
     case 'T':return n('#v')!=null?n('#v'):n('#A')!=null&&n('#B')!=null?+((n('#A')-n('#B'))/2).toFixed(4):null;
     case 'V':return n('#v')!=null?n('#v'):(n('#X')!=null||n('#Y')!=null||n('#Z')!=null?+Math.sqrt((n('#X')||0)**2+(n('#Y')||0)**2+(n('#Z')||0)**2).toFixed(3):null);
-    case 'SG':{if(n('#v')!=null||n('#HZ')==null)return n('#v');const f0=first!=null?first:n('#HZ');const st=h=>h*h*1e-3*SG_K;return +(Math.round((st(n('#HZ'))-st(f0))*SG_E*100)/100).toFixed(2);}
+    case 'SG':{if(n('#v')!=null||n('#HZ')==null)return n('#v');const f0=first!=null?first:n('#HZ');const st=h=>h*h*1e-3*SG_K;return +(Math.round((st(n('#HZ'))-st(f0))*sgE(t)/1e5*10)/100).toFixed(2);}
     default:return n('#v');}}
 let MAN=null;
 /* 보정계수: 직접 잰 값 × 계수 = 보고서·엑셀에 쓰는 값. 원래 잰 값('#R' 또는 원자료)과 계수('#K')는 같이 보관 */
@@ -1239,6 +1241,7 @@ function editType(id){
    <fieldset class="fs full"><legend>① 절대치 관리기준 (1차 ≤ 2차 ≤ 3차, 허용치 대비는 %)</legend><span class="row"><input type="number" step="any" id="tL1" value="${v(L[0])}" placeholder="1차"><input type="number" step="any" id="tL2" value="${v(L[1])}" placeholder="2차"><input type="number" step="any" id="tL3" value="${v(L[2])}" placeholder="3차"></span></fieldset>
    <fieldset class="fs full"><legend>② 굴착고 비례 기준 (3차 = 계수 × H, 1차 = ×0.6, 2차 = ×0.8)</legend><span class="row"><label>계수<input type="number" step="any" id="tH" value="${v(t.hCoef)}" placeholder="예: 0.002"></label><span class="muted">계측기마다 굴착고 H(mm)를 입력하면 기준이 자동 계산됩니다.</span></span></fieldset>
    <fieldset class="fs full"><legend>③ 변화속도 기준 (기간 동안의 변화량)</legend><span class="row"><input type="number" step="any" id="tR1" value="${v(R[0])}" placeholder="1차"><input type="number" step="any" id="tR2" value="${v(R[1])}" placeholder="2차"><input type="number" step="any" id="tR3" value="${v(R[2])}" placeholder="3차"><label>기간(일)<input type="number" id="tRD" value="${v(t.rateDays||7)}" style="width:70px"></label></span></fieldset>
+   ${t.code==='SG'?`<fieldset class="fs full"><legend>변형률계 고정값 (회사 엑셀과 같은 계산: 응력 = 변형률 × 탄성계수 / 10⁶, 축력(Ton) = 응력 × 단면적 / 1000 × 10)</legend><span class="row"><label>탄성계수 (MPa)<input type="number" step="any" id="tSgE" value="${v(sgE(t))}"></label><label>단면적 (cm²)<input type="number" step="any" id="tSgA" value="${v(sgA(t))}"></label></span><span class="muted" style="font-size:12px">바꾸면 Reading(Hz)으로 계산된 응력이 모두 다시 계산됩니다. 직접 적은 응력은 그대로 둡니다.</span></fieldset>`:''}
    <label class="full">설치목적 및 기대효과 (보고서 2.1.2)<textarea id="tDesc" style="min-height:60px">${esc(t.desc)}</textarea></label>
    <label class="full">소견 문구 ("터파기 시 ○○ 확인하기 위해")<input id="tGoal" value="${esc(t.goal)}" placeholder="예: 발생하는 지반의 거동을"></label>
    <label class="full">관리기준표 비고<input id="tNote" value="${esc(t.note)}"></label>
@@ -1250,11 +1253,15 @@ function saveType(id){const g=k=>num($('#'+k).value);const L=[g('tL1'),g('tL2'),
   const o={name:$('#tName').value.trim(),code:$('#tCode').value.trim().toUpperCase(),unit:$('#tUnit').value.trim(),dec:Math.max(0,Math.min(4,+$('#tDec').value||0)),mode:$('#tMode').value,basis:$('#tBasis').value,
     levels:L,hCoef:g('tH'),rate:full3(R)?R:null,rateDays:Math.max(1,+$('#tRD').value||7),desc:$('#tDesc').value.trim(),goal:$('#tGoal').value.trim(),note:$('#tNote').value.trim()};
   {const v=$('#tOp').value.trim(),d=DEF_OP[o.code]||DEF_OP._;o.op=(v&&v!==d)?v:'';}
+  if($('#tSgE')){const e=num($('#tSgE').value),a=$('#tSgA').value.trim();if(!(e>0)){alert('탄성계수를 0보다 큰 숫자로 입력하세요');return;}o.sgE=e;o.sgA=a===''?'':num(a);}
   if(!o.name||!o.code){alert('항목명과 코드를 입력하세요');return;}
   const chk=a=>a.every(x=>x==null)||(full3(a)&&a[0]<=a[1]&&a[1]<=a[2]);
   if(!chk(L)||!chk(R)){alert('관리기준은 3개를 모두 1차 ≤ 2차 ≤ 3차 순서로 입력하거나 모두 비워 두세요');return;}
   if(!full3(L)&&!o.hCoef&&!o.rate&&!confirm('관리기준이 하나도 없습니다. 판정 없이 저장할까요?'))return;
-  if(id)Object.assign(typeById(id),o);else{const nt=Object.assign({id:uid()},o);S.types.push(nt);if(S.tab==='inst'&&curSite()){save();closeDlg();toast('새 계측 항목을 만들었습니다. 첫 계측기를 등록하세요');editInst('',nt.id);return;}}save();closeDlg();render();toast('저장됨');}
+  if(id){const t0=typeById(id),eOld=sgE(t0);Object.assign(t0,o);
+    if(t0.code==='SG'&&sgE(t0)!==eOld)/* 탄성계수가 바뀌면 Hz로 계산한 응력을 다시 계산 */S.instruments.filter(i=>i.typeId===id).forEach(i=>{const rs=readsOf(i.id);const b=rs.find(r=>rawGet(r,'#HZ')!=null);if(!b)return;const h0=rawGet(b,'#HZ');
+      rs.forEach(r=>{const hz=rawGet(r,'#HZ');if(hz!=null&&r.x&&r.x['#HZ']!=null&&r.x['#v']==null)r.value=kMul(rawCalc(t0,i,{'#HZ':hz},h0),kOf(r));});});}
+  else{const nt=Object.assign({id:uid()},o);S.types.push(nt);if(S.tab==='inst'&&curSite()){save();closeDlg();toast('새 계측 항목을 만들었습니다. 첫 계측기를 등록하세요');editInst('',nt.id);return;}}save();closeDlg();render();toast('저장됨');}
 function delType(id){if(S.instruments.some(i=>i.typeId===id)){alert('이 항목을 쓰는 계측기가 있어 삭제할 수 없습니다.');return;}if(!confirm('삭제할까요?'))return;S.types=S.types.filter(t=>t.id!==id);save();closeDlg();render();}
 
 /* ---------- 관리자 ---------- */
@@ -1570,8 +1577,11 @@ function dsSheets(t,li,site,until,full){
       head:[['계 측 일','경 과 일','Instrument Reading','Crack Displacement (mm)','Change Rate','비 고']],rows:rs.map((x,k)=>[x.date,daysBetween(rs[0].date,x.date),r2(x.value,d),r2(x.value-s0,d),k?r2(x.value-rs[k-1].value,d):0,k?'':'(초기치)']),dec:[null,0,d,d,d]});}));break;
   case 'V':li.forEach(i=>per(i,rs=>out.push({inst:i,name:dsNum(i.no),title:'진동측정계',info:[['현 장 명',sname],['설치위치',loc(i)],['계측기 번호',i.no],['초기치 날짜',rs[0].date]],
       head:[['날짜','X-Axis','Y-Axis','Z-Axis','PVS(mm/s)','비고']],rows:rs.map(x=>[x.date,r2(rawGet(x,'#X'),2),r2(rawGet(x,'#Y'),2),r2(rawGet(x,'#Z'),2),r2(x.value,d),'일 최대값']),dec:[null,2,2,2,d]})));break;
-  case 'SG':li.forEach(i=>per(i,rs=>{const ds=+i.design||null;out.push({inst:i,name:dsNum(i.no),title:'변형률계 (Strain Gauge Data)',info:[['현 장 명',sname],['설치위치',loc(i)],['계측기 번호',i.no]].concat(ds?[['허용응력',ds+' '+t.unit]]:[]),
-      head:[['계측일','Reading(Hz)',`응력(${t.unit})`,'전회 변화량'].concat(ds?['허용치 대비(%)']:[]).concat(['비고'])],rows:rs.map((x,k)=>[x.date,r2(rawGet(x,'#HZ'),2),r2(x.value,2),k?r2(x.value-rs[k-1].value,2):0].concat(ds?[r2(x.value/ds*100,1)]:[]).concat([k?'':'초기치'])),dec:[null,2,2,2,1]});}));break;
+  case 'SG':li.forEach(i=>per(i,rs=>{/* 회사 엑셀(변형률계 DATA SHEET) 그대로: GAUGE Strain = Hz²×10⁻³×4.062, 변형률 = Strain − 초기 Strain, 응력 = 변형률×탄성계수/10⁶, 축력(Ton) = 응력×단면적/1000×10 */
+      const gs=x=>{const h=rawGet(x,'#HZ');return h==null||h===''||!isFinite(+h)?null:(+h)*(+h)*1e-3*SG_K;};const b=rs.find(x=>gs(x)!=null);const g0=b?gs(b):null;const A=sgA(t);
+      out.push({inst:i,name:dsNum(i.no),title:'변형률계 (Strain Gauge Data Sheet)',info:[['현 장 명',sname],['설치위치',loc(i)],['계측기 번호',i.no],['탄성계수',sgE(t)+' MPa'],['단면적',A?A+' cm²':'-']],sub:'( - : 압축 ,  + : 인장 )',
+      head:[['계측일','Reading(Hz)','GAUGE Strain','변형률',`응력(${t.unit})`,'축력(Ton)','비고']],
+      rows:rs.map((x,k)=>{const g=gs(x),dv=g!=null&&g0!=null?g-g0:null;const v=x.value==null?null:+x.value;return [x.date,r2(rawGet(x,'#HZ'),4),g==null?null:r2(g,2),dv==null?null:r2(dv,2),r2(v,2),A&&v!=null?r2(Math.round(v*A/1000*10*100)/100,2):null,k?'':'초기치'];}),dec:[null,null,2,2,2,2]});}));break;
   case 'L':for(let g=0;g<li.length;g+=2){const L=li.slice(g,g+2);const dates=[...new Set(L.flatMap(i=>R(i).map(x=>x.date)))].sort();if(!dates.length)continue;
       out.push({insts:L,name:L.map(i=>dsNum(i.no)).join(',').replace(/^(\d+)-(\d+),\1-(\d+)$/,'$1-$2,$3'),title:'하중계(LOAD CELL)',info:[['현 장 명',sname],['설치위치','도면참조'],['계측기 번호',L.map(i=>i.no).join(', ')]],
         head:[['날짜',...L.flatMap(i=>[`${i.no} 계측값(10³Hz²)`,`하중(${t.unit})`,'전회 변화량','초기대비 변화량']),'비고']],
@@ -1591,11 +1601,24 @@ function dsBooks(site,until){const insts=instsOf(site.id);const types=S.types.fi
   types.slice().sort((a,b)=>{const x=order.indexOf(a.code==='C'?'T':a.code),y=order.indexOf(b.code==='C'?'T':b.code);return (x<0?99:x)-(y<0?99:y);}).forEach(t=>{
     const key=t.code==='C'||t.code==='T'?'TC':t.id;let b=books.find(x=>x.key===key);if(!b){b={key,types:[]};books.push(b);}b.types.push(t);});
   books.forEach((b,k)=>{b.name=`${k+1}.${b.types.map(t=>t.name).join('·')} ${until.slice(5)}.xlsx`;});return books;}
+/* 변형률계 엑셀: 회사 엑셀(Strain Gauge Data Sheet)과 같은 자리·같은 수식
+   B5 탄성계수, B6 단면적 · C = (Hz²×10⁻³)×4.062 · D = C − 초기 C · E = ROUND(D×B5/100000,1)/10 · F = ROUND(E×B6/1000×10,2) */
+function sgSheet(s,t){const E=sgE(t),A=sgA(t),H0=9;const aoa=[[s.title],['현 장 명 : ',s.info[0][1]],['설치위치 : ',s.info[1][1]],['계측기 번호 : ',s.info[2][1]],['탄성계수 : ',E,'MPa'],['단면적 : ',A==null?'':A,'cm²'],['  (  - : 압축 ,  + : 인장 )  '],[],
+    ['계측일',' Reading(Hz)','GAUGE Strain ','변형률','응력(Mpa)','축력(Ton)','비고']];
+  const cells={};const fc=(r,c,f,v)=>{cells[XLSX.utils.encode_cell({r,c})]={t:'n',f,v:v==null?0:v};};
+  const base=s.rows.findIndex(x=>x[1]!=null);
+  s.rows.forEach((x,k)=>{const r=H0+k,R=r+1,R0=H0+base+1;aoa.push([x[0],x[1],null,null,x[4],null,x[6]]);});
+  s.rows.forEach((x,k)=>{const r=H0+k,R=r+1,R0=H0+base+1;const hz=x[1]!=null;
+    if(hz){fc(r,2,`(B${R}^2*10^-3)*4.062`,x[2]);if(k===base){cells[XLSX.utils.encode_cell({r,c:3})]={t:'n',v:0};}else fc(r,3,`C${R}-$C$${R0}`,x[3]);
+      if(k===base)cells[XLSX.utils.encode_cell({r,c:4})]={t:'n',v:x[4]==null?0:x[4]};else fc(r,4,`ROUND((D${R})*$B$5/100000,1)/10`,x[4]);}
+    if(x[4]!=null&&A!=null){if(hz&&k===base&&!x[4])cells[XLSX.utils.encode_cell({r,c:5})]={t:'n',v:0};else fc(r,5,`ROUND((E${R}*$B$6)/1000*10,2)`,x[5]);}});
+  return {aoa,cells};}
 async function dsXlsx(site,b,until){await loadXLSX();const wb=XLSX.utils.book_new();const used=new Set();
   const add=(name,aoa,w,merge)=>{let n=String(name).replace(/[\\\/\?\*\[\]:]/g,'-').slice(0,31)||'Sheet';let m=n,q=2;while(used.has(m))m=(n.slice(0,28)+'('+(q++)+')');used.add(m);
     const ws=XLSX.utils.aoa_to_sheet(aoa);if(merge)ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:Math.max(0,w-1)}}];ws['!cols']=Array.from({length:w},(_,c)=>({wch:c===0?12:11}));XLSX.utils.book_append_sheet(wb,ws,m);};
   const summ=[['관리번호','계측항목','초기치','현재값','측정일','초기대비 변화량','전회 대비','판정']];
   b.types.forEach(t=>{const li=instsOf(site.id).filter(i=>i.typeId===t.id);
+    if(t.code==='SG'){dsSheets(t,li,site,until,true).forEach(s=>{const x=sgSheet(s,t);add(s.name,x.aoa,7,true);const ws=wb.Sheets[wb.SheetNames[wb.SheetNames.length-1]];Object.assign(ws,x.cells);});return;}
     dsSheets(t,li,site,until,true).forEach(s=>{const w=Math.max(...s.head.map(h=>h.length),2);const aoa=[[s.title],[]];s.info.forEach(([k,v])=>aoa.push([k,v]));aoa.push([]);if(s.sub)aoa.push(['',s.sub]);s.head.forEach(h=>aoa.push(h));s.rows.forEach(r=>aoa.push(r));add(s.name,aoa,w,true);});
     li.forEach(i=>{const st=statusOf(i,until);const rs=readsOf(i.id,until);const cur=rs[rs.length-1],prev=rs[rs.length-2];
       summ.push([i.no,t.name,t.mode==='profile'?'':r2(i.initial,t.dec),cur?(t.mode==='profile'?r2(st.m,2):r2(cur.value,t.dec)):null,cur?cur.date:'',t.basis==='change'?r2(st.m,t.dec):'',cur&&prev&&t.mode!=='profile'?r2(cur.value-prev.value,t.dec):'',st.state||(st.level<9?ST[st.level].k:'-')]);});});
@@ -1684,6 +1707,7 @@ function tplLayout(rows,code){const R=r=>rows[r]||[];const L={code,labels:[]};
   lab('site',/현장명/);
   if(code==='INC')lab('no',/계측기No|관리번호|계측기번호/i);else if(code==='W')lab('no',/설치위치|Location/i);else if(code!=='SE'&&code!=='L')lab('no',code==='T'||code==='C'?/관리번호/:/계측기번호|관리번호/);
   if(code==='SE'||code==='L')lab('nos',/계측기번호/);
+  if(code==='SG'){lab('sgE',/^탄성계수/);lab('sgA',/^단면적/);}
   lab('init',/초기측정일|초기치날짜|초기치일자|초기날짜/);if(code==='C')lab('initv',/^초기치/);
   if(code==='INC'){for(let r=0;r<Math.min(rows.length,25);r++){const row=R(r);const dcs=[];for(let c=1;c<Math.min(row.length,17);c++)if(cellDate2(row[c]))dcs.push(c);if(!dcs.length||num2(R(r+1)[0])==null)continue;
       L.hr=r;L.dateCols=dcs;L.d0=r+1;let q=r+1,last=-1;while(q<rows.length){const z=num2(R(q)[0]);if(z==null||Math.abs(z)<=last)break;last=Math.abs(z);q++;}L.end=q-1;L.neg=num2(R(r+1)[0])<0;
@@ -1981,11 +2005,12 @@ function tplWrite(W,T,site,until,sheetName,X){const t=T.t,L=T.P.L,i0=T.insts[0],
       if(L.note>0)m.set(L.note,{v:j?null:'초기치'});fillRow(L.d0+j,m);});
     clearRest();return;}
   /* 계측기 하나짜리 시트 */
+  if(t.code==='SG'){setLabel('sgE',sgE(t));if(sgA(t)!=null)setLabel('sgA',sgA(t));}
   const rs=readsOf(i0.id,until);setLabel('no',i0.no);setLabel('init',rs.length?rs[0].date:'');const s0=ini(i0)??(rs[0]||{}).value;setLabel('initv',s0);
   fitRows(rs.length);
   rs.forEach((x,j)=>{const r=L.d0+j,p=rs[j-1];const m=new Map([[L.dateCol,{v:ymdSerial(x.date),data:true}]]);const raw=Object.assign({},x.x||{});
     L.cols.forEach(col=>{const c=col.c;
-      if(col.role==='value'){m.set(c,{v:num(x.value),data:true,force:!!(x.x&&(x.x['#v']!=null||x.x['#K']!=null)&&!/^(W|SE|C|L)$/.test(t.code))});return;}
+      if(col.role==='value'){m.set(c,{v:num(x.value),data:true,force:!!(x.x&&(x.x['#v']!=null||x.x['#K']!=null||(t.code==='SG'&&sgE(t)!==210000))&&!/^(W|SE|C|L)$/.test(t.code))});return;}
       const rk=col.key&&!(col.key in raw)?Object.keys(RAWRE).find(k=>raw[k]!=null&&RAWRE[k].test(col.key)):null;if(rk)raw[col.key]=raw[rk];
       if(col.key&&col.key in raw){const v=raw[col.key];m.set(c,{v:typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)?ymdSerial(v):v,data:true});return;}
       let v=null;switch(col.role){case 'value':m.set(c,{v:num(x.value),data:true});return;case 'days':v=daysBetween(rs[0].date,x.date);break;case 'change':v=x.value-s0;break;case 'prev':v=p?x.value-p.value:0;break;
