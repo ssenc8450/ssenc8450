@@ -1818,7 +1818,7 @@ async function tplFill(dataUrl,site,b,until){await loadXLSX();const u8=b64buf(da
     const chartF=fn=>chartDocs.forEach(cd=>[...cd.d.getElementsByTagName('*')].forEach(e=>{if(e.localName==='f'&&e.namespaceURI&&/chart/.test(e.namespaceURI))e.textContent=fn(e.textContent);}));
     chartF(f=>renameSheetRefs(f,oldName,T.name));W.formulas().forEach(f=>{f.textContent=renameSheetRefs(f.textContent,oldName,T.name);});
     const moveAnchors=(at,k)=>drawDocs.forEach(dd=>[...dd.d.getElementsByTagName('*')].forEach(e=>{if((e.localName==='from'||e.localName==='to')){const rEl=[...e.children].find(x=>x.localName==='row');if(rEl&&+rEl.textContent>=at)rEl.textContent=String(+rEl.textContent+k);}}));
-    tplWrite(W,T,site,until,T.name,{chartF,moveAnchors});
+    tplWrite(W,T,site,until,T.name,{chartF,moveAnchors,chartDocs});
     Z.set(sp,xstr(W.d));ctAdd(sp,P.type||'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml');
     const fixRels=(src,dst,xml)=>{if(!xml)return;const d=xparse(xml);[...d.getElementsByTagNameNS(PR_NS,'Relationship')].forEach(r=>{if(r.getAttribute('TargetMode')==='External')return;const t=relPath(src,r.getAttribute('Target'));if(map[t])r.setAttribute('Target',relTo(dst,map[t]));});Z.set(relsOf(dst),xstr(d));};
     fixRels(P.s.path,sp,P.rels);
@@ -1884,7 +1884,12 @@ function tplWrite(W,T,site,until,sheetName,X){const t=T.t,L=T.P.L,i0=T.insts[0],
   if(t.mode==='profile'){setLabel('no',i0.no);const all=readsOf(i0.id,until).filter(x=>x.profile&&x.profile.length);setLabel('init',all.length?all[0].date:'');
     const rs=T.reads;const depths=[...new Set(rs.flatMap(x=>x.profile.map(p=>+p[0])))].sort((a,b)=>a-b);fitRows(depths.length);
     L.dateCols.forEach((c,k)=>W.set(L.hr,c,rs[k]?ymdSerial(rs[k].date):null));
-    depths.forEach((z,j)=>{const m=new Map([[0,{v:L.neg?-z:z,data:true}]]);L.dateCols.forEach((c,k)=>{const p=rs[k]&&rs[k].profile.find(q=>+q[0]===z);m.set(c,{v:p?num(p[1]):null,data:!!p,force:!!p});});fillRow(L.d0+j,m);});
+    depths.forEach((z,j)=>{const m=new Map([[0,{v:L.neg?-z:z,data:true}]]);L.dateCols.forEach((c,k)=>{const p=rs[k]&&rs[k].profile.find(q=>+q[0]===z);m.set(c,{v:p?num(p[1]):null,data:!!p,force:true});});fillRow(L.d0+j,m);});
+    /* 측정일이 틀의 날짜 열보다 적으면: 빈 날짜 열의 그래프 선(이름 없는 계열)을 뺌 */
+    const unused=new Set(L.dateCols.filter((c,k)=>!rs[k]).map(c=>colName(c)));
+    if(unused.size&&X&&X.chartDocs)X.chartDocs.forEach(cd=>[...cd.d.getElementsByTagName('*')].filter(e=>e.localName==='ser').forEach(ser=>{
+      const fs=[...ser.getElementsByTagName('*')].filter(e=>e.localName==='f').map(e=>e.textContent);
+      if(fs.some(f=>{const m=f.match(/!\$?([A-Z]{1,3})\$?\d+/);return m&&unused.has(m[1]);}))ser.parentNode.removeChild(ser);}));
     clearRest();return;}
   if(t.code==='SE'||t.code==='L'){setLabel('nos',T.insts.map(i=>i.no).join(','));const firsts=T.insts.map(i=>(readsOf(i.id,until)[0]||{}).date).filter(Boolean).sort();setLabel('init',firsts[0]||'');
     const dates=[...new Set(T.insts.flatMap(i=>readsOf(i.id,until).map(x=>x.date)))].sort();fitRows(dates.length);
