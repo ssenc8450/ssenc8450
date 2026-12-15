@@ -280,10 +280,11 @@ function timeChart(o){
   const ys=all.map(p=>p[1]);let lo=Math.min(0,...ys),hi=Math.max(0,...ys);
   const c=o.crit;
   if(c){if(hi>0||lo>=0)hi=Math.max(hi,c[0]*1.08);if(lo<0&&o.signed)lo=Math.min(lo,-c[0]*1.08);}
-  const tk=ticks(lo,hi,5),dd=stepDec(tk.step);
+  let tk=ticks(lo,hi,5);if(o.fix){const [a,b,st]=o.fix;const out=[];for(let v=Math.ceil(a/st-1e-9)*st;v<=b+st*1e-6;v+=st)out.push(+v.toFixed(10));tk={min:a,max:b,ticks:out,step:st};}const dd=stepDec(tk.step);
   const x=t=>L+(t-t0)/(t1-t0)*(W-L-R),y=v=>T+(tk.max-v)/(tk.max-tk.min)*(H-T-B);
+  const labEvery=(H-T-B)/Math.max(1,tk.ticks.length-1)<13?2:1;
   let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;display:block" xmlns="http://www.w3.org/2000/svg" font-family="Malgun Gothic,Apple SD Gothic Neo,sans-serif">`;
-  tk.ticks.forEach(v=>{s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="${Math.abs(v)<1e-12?'#9a9a9a':'#e8e8e8'}"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="#666">${fmt(v,dd)}</text>`;});
+  tk.ticks.forEach(v=>{s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="${Math.abs(v)<1e-12?'#9a9a9a':'#e8e8e8'}"/>${Math.round(v/tk.step)%labEvery?'':`<text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="#666">${fmt(v,dd)}</text>`}`;});
   const span=t1-t0,nx=Math.min(6,Math.max(2,Math.round(span/864e5)));
   for(let i=0;i<=nx;i++){const t=t0+span*i/nx,d=new Date(t);s+=`<text x="${x(t)}" y="${H-10}" text-anchor="middle" font-size="11" fill="#666">${String(d.getFullYear()).slice(2)}.${pad(d.getMonth()+1)}.${pad(d.getDate())}</text>`;}
   s+=`<line x1="${L}" x2="${L}" y1="${T}" y2="${H-B}" stroke="#ccc"/>`;
@@ -1348,7 +1349,7 @@ function vReport(){stampFix();setTimeout(mapFix,50);
    <h3>1.2.3 사진 대지 (현장 전경, 최대 4장)</h3><div class="imgs">
     ${[0,1,2,3].map(k=>{const p=r.photos[k]||{};return slot(p.img,p.cap,`pickImage(d=>{rSave();const r=rcfg(curSite());r.photos[${k}]=Object.assign(r.photos[${k}]||{},{img:d});save();vReport();})`,`rSave();rcfg(curSite()).photos[${k}]=null;save();vReport()`,'rCap'+k);}).join('')}</div></div>
    <div class="card"><h2>제5장 계측 결과 소견</h2><p class="muted">항목별 분석 소견(▪ 한 줄에 한 항목)은 <b>기본 문구</b>에 이번 측정값을 넣어 자동으로 채워집니다. 이번 회차만 고치려면 아래에서 바로 고치세요. 매번 쓰는 문구 자체를 바꾸려면 <a href="#" onclick="event.preventDefault();rSave();S.sub=S.sub||{};S.sub.admin='types';go('admin')">⚙ 관리자 › 계측항목·관리기준</a>에서 항목별로 고치고 저장하세요.</p>
-    ${types.map(t=>{const g=opGen(site,t),o=r.ops&&r.ops[t.id],ed=o!=null&&o.trim();return `<label style="display:block;margin-bottom:10px"><span class="row" style="justify-content:space-between"><b>${esc(t.name)} 분석 소견</b><span class="muted" id="opst_${t.id}">${ed?'✎ 이번 회차 직접 수정함':'기본 문구 자동'}</span></span><textarea data-op="${t.id}" data-gen="${esc(g)}" style="min-height:110px">${esc(ed?o:g)}</textarea>${ed?`<button class="btn sm" style="margin-top:4px" onclick="event.preventDefault();delete rcfg(curSite()).ops['${t.id}'];save();vReport()">↺ 기본 문구로 되돌리기</button>`:''}</label>`;}).join('')}
+    ${types.map(t=>{const g=opGen(site,t),o=r.ops&&r.ops[t.id],ed=o!=null&&o.trim();return `<label style="display:block;margin-bottom:10px"><span class="row" style="justify-content:space-between"><b>${esc(t.name)} 분석 소견</b><span class="muted" id="opst_${t.id}">${ed?'✎ 이번 회차 직접 수정함':'기본 문구 자동'}</span></span><textarea data-op="${t.id}" data-gen="${esc(g)}" style="min-height:110px">${esc(ed?sgFix(t,o):g)}</textarea>${ed?`<button class="btn sm" style="margin-top:4px" onclick="event.preventDefault();delete rcfg(curSite()).ops['${t.id}'];save();vReport()">↺ 기본 문구로 되돌리기</button>`:''}</label>`;}).join('')}
     <h3>종합 분석 소견</h3><textarea id="rOp" style="min-height:140px" placeholder="비워두면 자동 작성된 소견이 들어갑니다">${esc(opClean(r.opinion,site))}</textarea>
     <div class="row" style="margin-top:8px"><button class="btn" onclick="rSave();$('#rOp').value=autoOpinion(curSite());rSave();rPreview()">✨ 종합 소견 자동 작성</button></div></div>
    <div class="card"><div class="row"><button class="btn" onclick="rPreview()">↻ 미리보기</button><button class="btn pri" onclick="rPrint()">🖨 인쇄 / PDF</button><button class="btn" onclick="rHtml()">HTML 저장</button><button class="btn" onclick="dsDialog()">📊 엑셀 데이터시트 (회사 양식)</button><button class="btn" onclick="rCsv()">엑셀(CSV) 저장</button><span style="flex:1"></span><button class="btn" onclick="rNext()">다음 회차로 ›</button></div>
@@ -1388,11 +1389,12 @@ const DEF_OP={
  T:'터파기(굴착공사) 시 인접 구조물에 발생되는 변위량(각변위)을 확인하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, 초기치 대비 변위량은 {범위}로 {판정}',
  C:'터파기(굴착공사) 시 인접 구조물에 발생된 균열의 변위량을 확인하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, 초기치 대비 변위량은 {범위}로 {판정}',
  V:'터파기(굴착공사) 시 발생되는 진동을 확인하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, {금주} 최대 진동속도는 {최대}로 {판정}',
- SG:'STRUT에 작용하는 응력을 검토하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, 초기치 대비 변위량은 {범위}로 {판정}',
+ SG:'STRUT에 작용하는 응력을 검토하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, 측정 응력은 {범위}로 {판정}\n현장담당자는 굴착 진행에 따른 STRUT 등 지보재의 변형·손상 여부에 대한 지속적인 육안 관찰이 필요한 것으로 사료된다.',
  L:'흙막이 지지구조(STRUT·어스앵커)에 작용하는 축력을 검토하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, 측정 하중은 {범위}로 {판정}',
  _:'터파기(굴착공사) 시 {목적} 확인하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석하였다.\n측정값은 {범위}로 나타났으며, {판정}'};
 const OP_VARS='{항목} 계측기 이름 · {개소} 설치 개소 · {측정개소} 금회 측정 개소 · {범위} 판정값 범위(예: 3.03mm ~ 6.88mm) · {측정범위} 측정값 그대로의 범위 · {최대} 최대값(계측기 번호) · {허용비} 허용치 대비 최대 % · {기준비} 1차 관리기준치 대비 최대 % · {판정} 관리기준 판정 문장 · {금주}/{주간} 보고 주기에 맞춘 말 · {목적} 소견 문구';
-const opTpl=t=>(t.op&&t.op.trim())||DEF_OP[t.code]||DEF_OP._;
+const sgFix=(t,x)=>t&&t.code==='SG'?String(x).replace(/초기치\s*대비\s*변위량은/g,'측정 응력은'):x;
+const opTpl=t=>sgFix(t,(t.op&&t.op.trim())||DEF_OP[t.code]||DEF_OP._);
 function typeBullets(t,ss,site){
   const w=PW(site),u=t.unit,act=ss.filter(s=>!s.state),meas=act.filter(s=>s.cur);
   const rg=(a,d)=>{const lo=Math.min(...a),hi=Math.max(...a);return lo===hi?`${fmt(lo,d)}${u}`:`${fmt(lo,d)}${u} ~ ${fmt(hi,d)}${u}`;};
@@ -1418,7 +1420,7 @@ function typeBullets(t,ss,site){
 /* 이번 회차 보고서에 들어갈 항목 소견(직접 고친 것이 있으면 그것) */
 const typeSts=(site,t)=>{const r=rcfg(site);return instsOf(site.id).filter(i=>i.typeId===t.id).map(i=>statusOf(i,r.end));};
 const opGen=(site,t)=>{const r=rcfg(site);return typeBullets(t,typeSts(site,t),site).concat(String(r.notes[t.id]||'').split(/\n/).map(x=>x.trim().replace(/^▪\s*/,'')).filter(Boolean)).join('\n');};
-const opLines=(site,t)=>{const r=rcfg(site),o=r.ops&&r.ops[t.id];return (o!=null&&o.trim()?o:opGen(site,t)).split('\n').map(x=>x.trim().replace(/^▪\s*/,'')).filter(Boolean);};
+const opLines=(site,t)=>{const r=rcfg(site),o=r.ops&&r.ops[t.id];return (o!=null&&o.trim()?sgFix(t,o):opGen(site,t)).split('\n').map(x=>x.trim().replace(/^▪\s*/,'')).filter(Boolean);};
 /* 예전에 저장된 소견에서 '금회(제N회) 계측은 … 실시하였다.' 줄을 빼고 번호를 다시 매김 */
 function opClean(t,site){t=String(t||'');if(site){const nw={};autoOpinion(site).split('\n').forEach(l=>{const m=l.match(/^\s*-\s*(.+?)\s*:/);if(m)nw[m[1]]=l;});t=t.split('\n').map(l=>{const m=l.match(/^\s*-\s*(.+?)\s*:\s*최대/);return m&&nw[m[1]]?nw[m[1]]:l;}).join('\n');}t=t.replace(/\s*—\s*1차 관리기준\([^)\n]*\)의\s*[\d.,]+%\s*(?:수준|로 초과)/g,'');if(!/금회\(제\s*\d+\s*회\)\s*계측은[^\n]*실시하였다\./.test(t))return t;let k=1;
   return t.split('\n').filter(l=>!/^\s*\d+\.\s*금회\(제\s*\d+\s*회\)\s*계측은[^\n]*실시하였다\.\s*$/.test(l)).map(l=>l.replace(/^(\s*)\d+\.\s/,(m,sp)=>`${sp}${k++}. `)).join('\n');}
@@ -1522,12 +1524,12 @@ function ch5Table(t,ss,site){
   const critStr=s=>s.c?s.c.map(v=>critCell(t,v,s.inst)):(s.rc?s.rc.map(v=>t.rateDays==1?`${fmt(v,d)}${u}/<br>day`:`${fmt(v,d)}${u}<br>(${t.rateDays}일)`):['-','-','-']);
   const cs=ss.map(s=>critStr(s).join('|'));const merge=cs.every(x=>x===cs[0]);
   const vh=ratio?(u==='MPa'?'응력':'측정값'):(t.basis==='value'?'최대값':'변위량');
-  let h=`<table class="g r5"><thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${init?`<th rowspan="2">초기치<br>(${u})</th>`:''}${ratio?`<th rowspan="2">허용치<br>(${u})</th>`:''}
+  let h=`<table class="g r5"><thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${init?`<th rowspan="2">초기치<br>(${u})</th>`:''}
    <th colspan="${prof?2:1}">${w.p} ${vh}</th><th colspan="${prof?2:1}">${w.c} ${vh}</th><th rowspan="2">${w.w}<br>변화량<br>(${u})</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr>
    <tr>${prof?`<th>변위<br>(${u})</th><th>깊이</th><th>변위<br>(${u})</th><th>깊이</th>`:`<th>(${u})</th><th>(${u})</th>`}<th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
   ss.forEach((s,j)=>{const i=s.inst;
     const pv=s.prev?shownOf(i,t,s.prev):null,cv=s.cur?shownOf(i,t,s.cur):null;
-    h+=`<tr${s.level>=1&&s.level<9?' class="hl"':''}><td class="c"><b>${esc(i.no)}</b></td>${useH?`<td class="c">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}${init?`<td class="n">${i.initial===''||i.initial==null?'-':fmt(+i.initial,d)}</td>`:''}${ratio?`<td class="n">${+i.design?fmt(+i.design,d):'-'}</td>`:''}`;
+    h+=`<tr${s.level>=1&&s.level<9?' class="hl"':''}><td class="c"><b>${esc(i.no)}</b></td>${useH?`<td class="c">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}${init?`<td class="n">${i.initial===''||i.initial==null?'-':fmt(+i.initial,d)}</td>`:''}`;
     if(s.state==='종료'){const lv=s.cur?shownOf(i,t,s.cur):null;h+=prof?`<td class="n">${fmt(lv,d)}</td><td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td><td></td><td></td><td class="c">-</td>`:`<td class="n">${fmt(lv,d)}</td><td></td><td class="c">-</td>`;}
     else if(s.state)h+=`<td class="c st-cell" colspan="${prof?5:3}">${esc(s.state)}</td>`;
     else h+=prof?`<td class="n">${fmt(pv,d)}</td><td class="c">${s.prev?'-'+s.prev.depth+'m':'-'}</td><td class="n">${fmt(cv,d)}</td><td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td><td class="n">${s.cur&&s.prev?sgn(cv-pv,d):'-'}</td>`
@@ -1537,7 +1539,7 @@ function ch5Table(t,ss,site){
     h+=`<td class="c">${s.state==='종료'?'<b>종료</b>':s.state?'-':s.level===9?'미측정':`<b class="jd jd${s.level}">${ST[s.level].k}</b>`}</td></tr>`;});
   h+='</table>';
   if(!prof&&ss.some(s=>!s.state&&s.cur&&s.cur.date<rcfg(site).start))h+='<p class="note">※ * 표시는 금회 계측 기간 이전의 마지막 측정값</p>';
-  if(t.basis==='ratio')h+=`<p class="note">※ 관리기준치 = 허용치 × ${full3(t.levels)?t.levels.map(v=>+(v/100).toFixed(2)).join(' / '):'-'} (1차/2차/3차)</p>`;
+  if(t.basis==='ratio')h+=`<p class="note">※ 관리기준치 = 허용치 × ${full3(t.levels)?t.levels.map(v=>+(v/100).toFixed(2)).join(' / '):'-'} (1차/2차/3차, 3차 = 허용치)</p>`;
   if(full3(t.rate)&&anyAbs)h+=`<p class="note">※ 변화속도 기준 : ${t.rate.map((v,k)=>`${k+1}차 δ=${v}${u}(${t.rateDays==1?'1일':t.rateDays+'일간'})`).join(', ')} — 절대치와 변화속도 중 높은 단계로 판정</p>`;
   return h;
 }
@@ -1815,18 +1817,22 @@ function wbCalc(Z,wbDoc,wbRelsDoc,wbP){
 /* 틀 그래프 축을 실제 값에 맞춤: 고정된 최소·최대·눈금(예: ±100mm)을 데이터 범위로 다시 잡음.
    0을 가운데 둔 축(±)은 대칭 유지, 지중경사계 심도축은 설치 심도까지. */
 const axStep=x=>{if(!(x>0))return 1;const e=Math.pow(10,Math.floor(Math.log10(x)));for(const m of [1,2,2.5,5,10])if(m*e>=x-1e-12)return +(m*e).toPrecision(6);return 10*e;};
-function chartFit(Z,calc,sheetNames){const names=new Set(sheetNames.map(n=>String(n).toUpperCase()));
+function chartFit(Z,calc,sheetNames,fix){const names=new Set(sheetNames.map(n=>String(n).toUpperCase()));
   const refVals=f=>{const m=String(f).match(/^(?:'((?:[^']|'')+)'|([^!]+))!\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?$/);if(!m)return null;const sh=(m[1]!=null?m[1].replace(/''/g,"'"):m[2]);if(!names.has(sh.toUpperCase()))return null;
     const c1=colNum(m[3]),r1=+m[4]-1,c2=m[5]?colNum(m[5]):c1,r2=m[6]?+m[6]-1:r1;const out=[];for(let r=Math.min(r1,r2);r<=Math.max(r1,r2);r++)for(let c=Math.min(c1,c2);c<=Math.max(c1,c2);c++){const v=calc.num(sh,A1(c,r));if(v!=null)out.push(v);}return out;};
   Z.list().filter(p=>/^xl\/charts\/chart\d*\.xml$/.test(p)).forEach(p=>{const d=xparse(Z.get(p));let touched=false;const all=[...d.getElementsByTagName('*')];const by=n=>all.filter(e=>e.localName===n);
-    const data={};let mine=false;
+    const data={},yIds=new Set();let mine=false;
     all.filter(e=>/^(lineChart|scatterChart|barChart|areaChart)$/.test(e.localName)).forEach(ch=>{const ids=[...ch.children].filter(e=>e.localName==='axId').map(e=>e.getAttribute('val'));
       [...ch.children].filter(e=>e.localName==='ser').forEach(ser=>{const part=n=>{const el=[...ser.children].find(e=>e.localName===n);if(!el)return null;const f=[...el.getElementsByTagName('*')].find(e=>e.localName==='f');return f?refVals(f.textContent):null;};
         const add=(id,v)=>{if(!id||!v)return;mine=true;(data[id]=data[id]||[]).push(...v);};
-        if(ch.localName==='scatterChart'){add(ids[0],part('xVal'));add(ids[1],part('yVal'));}else add(ids[1],part('val'));});});
+        if(ch.localName==='scatterChart'){add(ids[0],part('xVal'));add(ids[1],part('yVal'));}else add(ids[1],part('val'));if(ids[1])yIds.add(ids[1]);});});
     if(!mine)return;
     by('valAx').forEach(ax=>{const id=([...ax.children].find(e=>e.localName==='axId')||{getAttribute:()=>null}).getAttribute('val');const v=data[id];if(!v||!v.length)return;
-      const sc=[...ax.children].find(e=>e.localName==='scaling');if(!sc)return;const g=n=>[...sc.children].find(e=>e.localName===n);const mnE=g('min'),mxE=g('max');if(!mnE&&!mxE)return;
+      const sc=[...ax.children].find(e=>e.localName==='scaling');if(!sc)return;const g=n=>[...sc.children].find(e=>e.localName===n);
+      if(fix&&yIds.has(id)){/* 정해진 축(변형률계 -200 ~ 200, 눈금 25) */const C_NS=sc.namespaceURI;const mk=(n,v)=>{let e=g(n);if(!e){e=d.createElementNS(C_NS,sc.prefix?sc.prefix+':'+n:n);const ref=n==='max'?(g('min')||null):null;sc.insertBefore(e,ref);}e.setAttribute('val',String(v));};
+        mk('max',fix[1]);mk('min',fix[0]);const mu=[...ax.children].find(e=>e.localName==='majorUnit');if(mu)mu.setAttribute('val',String(fix[2]));else{const e=d.createElementNS(C_NS,sc.prefix?sc.prefix+':majorUnit':'majorUnit');e.setAttribute('val',String(fix[2]));const after=[...ax.children].find(e=>/^(minorUnit|dispUnits|extLst)$/.test(e.localName));ax.insertBefore(e,after||null);}
+        const mi=[...ax.children].find(e=>e.localName==='minorUnit');if(mi)mi.setAttribute('val',String(fix[2]/5));touched=true;return;}
+      const mnE=g('min'),mxE=g('max');if(!mnE&&!mxE)return;
       const tmin=mnE?+mnE.getAttribute('val'):null,tmax=mxE?+mxE.getAttribute('val'):null;const lo=Math.min(0,...v),hi=Math.max(0,...v);let nmin,nmax;
       const depthAx=tmin!=null&&tmax==null&&tmin<0&&hi<=0;let fit=[false,false];
       if(depthAx){nmin=-Math.ceil(-lo);nmax=null;} /* 지중경사계 심도축: 0 ~ -설치심도 */
@@ -1917,7 +1923,7 @@ async function tplFill(dataUrl,site,b,until){await loadXLSX();const u8=b64buf(da
       if(x!==x0)Z.set(s.path,x);});}
   /* 다른 시트(보고서 등) 수식의 캐시 값 지우기 → 열 때 다시 계산 */
   Z.list().filter(p=>/^xl\/worksheets\/sheet\d+\.xml$/.test(p)).forEach(p=>{const x=Z.get(p);if(/<f[ >]/.test(x)&&!newSheets.length)return;Z.set(p,x.replace(/(<c [^>]*?)( t="(?:str|e|b|n)")?(>(?:<f[^>]*>[^<]*<\/f>|<f[^>]*\/>))<v>[^<]*<\/v>/g,'$1$3'));});
-  if(newSheets.length){try{const calc=wbCalc(Z,wb,wbRels,wbP);try{chartFit(Z,calc,newSheets.map(x=>x.T.name));}catch(e){console.warn('그래프 축 맞춤 생략',e);}}catch(e){console.warn('수식 미리 계산 생략',e);}}
+  if(newSheets.length){try{const calc=wbCalc(Z,wb,wbRels,wbP);try{chartFit(Z,calc,newSheets.map(x=>x.T.name),b&&b.types&&b.types.length&&b.types.every(t=>t.code==='SG')?(M=>(M=Math.ceil(M/25-1e-9)*25,[-M,M,25]))(sgRange(instsOf(site.id).filter(i=>i.typeId===b.types[0].id),b.types[0])):null);}catch(e){console.warn('그래프 축 맞춤 생략',e);}}catch(e){console.warn('수식 미리 계산 생략',e);}}
   Z.set(wbP,xstr(wb));Z.set(wbRelsP,xstr(wbRels));Z.set('[Content_Types].xml',xstr(ct));
   /* app.xml 의 시트 목록은 엑셀이 다시 만듦 → 어긋나지 않게 지움 */
   if(Z.has('docProps/app.xml')){const a=Z.get('docProps/app.xml').replace(/<HeadingPairs>[\s\S]*?<\/HeadingPairs>/,'').replace(/<TitlesOfParts>[\s\S]*?<\/TitlesOfParts>/,'');Z.set('docProps/app.xml',a);}
@@ -2036,7 +2042,13 @@ function dsDialog(){rSave();const site=curSite(),r=rcfg(site),books=dsBooks(site
    어두운 제목 띠 · '항목 : 값' 줄 · 그래프(경사계·균열계는 표 아래) · 어두운 머리줄의 표. 줄이 많으면 글자를 줄이고, 그래도 넘치면 다음 쪽에 이어 씀 */
 const PAGE_MM=252;
 const ymdS=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)?v.slice(0,4)+'/'+(+v.slice(5,7))+'/'+(+v.slice(8,10)):v;
+/* 변형률계 그래프 범위: ±3차 관리기준치(허용치 × 3차 비율), 허용치가 없으면 ±200 */
+const sgRange=(L,t)=>{const l3=full3(t.levels)?+t.levels[2]:100;const m=Math.max(0,...L.map(i=>{const c=full3(i.crit)?+i.crit[2]:(+i.design||0)*l3/100;return c||0;}));return m>0?m:200;};
 function dsChart(s,t,until,H){const L=s.insts||(s.inst?[s.inst]:[]);if(!L.length)return '';
+  /* 변형률계: 응력(MPa) 그대로, 축 -200 ~ 200 · 보조선 25 */
+  if(t.code==='SG'){const series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:readsOf(i.id,until).map(r=>[r.date,r.value]).filter(p=>p[1]!=null&&isFinite(p[1]))}));
+    const ds=L.map(i=>+i.design||0),lv=full3(t.levels)?t.levels.map(Number):null;const crit=ds[0]&&ds.every(d=>d===ds[0])&&lv?lv.map(v=>ds[0]*v/100):null;const M=sgRange(L,t);
+    return `<div class="dsp-c">${L.length>1?legend(series,null):''}${timeChart({series,crit,signed:true,fix:[-M,M,25],yTitle:`응력 (${t.unit})`,unit:t.unit,dec:t.dec,W:700,H})}</div>`;}
   let series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:readsOf(i.id,until).map(r=>[r.date,metricOf(i,t,r)]).filter(p=>p[1]!=null)}));
   /* 허용치(설계값)가 없어 비율을 못 내면 측정값 그대로 그림 */
   if(!series.some(x=>x.pts.length)){series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:readsOf(i.id,until).map(r=>[r.date,r.value])}));
@@ -2052,7 +2064,7 @@ function dsPages(s,t,until,first){
     :`<div class="dsp-i">${s.info.map(([k,v])=>`<div><b>${esc(k)}</b> : ${esc(ymdS(v==null?'':v))}</div>`).join('')}</div>`;
   const head=`<thead>${s.head.map(h=>`<tr>${h.map(x=>`<th>${esc(ymdS(x))}</th>`).join('')}</tr>`).join('')}</thead>`;
   /* 줄이 많으면 그래프를 낮춰 한 쪽에 들어가게 (원본 엑셀처럼) */
-  const many=s.rows.length>40,chartH=many?190:250,chartMM=hasChart?(many?52:66):0,infoMM=prof?s.info.length/2*6+3:s.info.length*4.6+3,headMM=s.head.length*(prof?9:6.5)+(s.sub?5:0);
+  const many=s.rows.length>40,sgc=t.code==='SG',chartH=sgc?(many?280:340):many?190:250,chartMM=hasChart?(sgc?(many?74:88):many?52:66):0,infoMM=prof?s.info.length/2*6+3:s.info.length*4.6+3,headMM=s.head.length*(prof?9:6.5)+(s.sub?5:0);
   const avail1=PAGE_MM-(first?16:0)-11-infoMM-chartMM-headMM,availN=PAGE_MM-11-headMM;
   const MIN=2.25,MAX=prof?4.6:5.4;let pages=[],rows=s.rows;
   if(rows.length*2.25<=avail1)pages=[rows];
@@ -2156,7 +2168,7 @@ function buildReport(site){
   /* 제5장 */
   m+=`<section class="pg">${CH(c5,esc(T('ch5')))}<p class="period">■ 계측기간 : ${kdot(r.start)} ~ ${kdot(r.end)} (제 ${r.round} 회)</p>`;
   types.forEach((t,k)=>{const ss=sts.filter(s=>s.type.id===t.id);const li=insts.filter(i=>i.typeId===t.id&&(!stAt(i,r.end)||stAt(i,r.end)==='부재'));
-    m+=`<div class="t5">${SEC(c5+'.'+(k+1),esc(t.name))}${ch5Table(t,ss,site)}${BOX(BUL(opLines(site,t).map(esc)))}${LY('charts5')&&li.length?typeCharts(t,li,r.end,{W:680,H:220,per:8,last:12}).map(c=>`<div class="fig">${c.html}</div>`).join(''):''}</div>`;});
+    m+=`<div class="t5">${SEC(c5+'.'+(k+1),esc(t.name))}${(x=>ss.length<=24?`<div class="kp">${x}</div>`:x)(ch5Table(t,ss,site)+BOX(BUL(opLines(site,t).map(esc))))}${LY('charts5')&&li.length?typeCharts(t,li,r.end,{W:680,H:220,per:8,last:12}).map(c=>`<div class="fig">${c.html}</div>`).join(''):''}</div>`;});
   m+=`<div class="t5">${SEC(c5+'.'+(types.length+1),'종합 분석 소견')}<div class="op">${esc(opinion)}</div></div></section>`;
   /* 부록 */
   if(LY('apx')){
@@ -2261,7 +2273,7 @@ svg{margin:0 auto}.empty{color:#888;padding:10px;text-align:center}
 /* 쪽 나눔: 상자·그림·표 한 줄은 쪽 끝에서 잘리지 않고 통째로 다음 쪽으로, 제목은 내용과 같은 쪽에 */
 .box,.op,.fig,.flow,.steps,.role,.note,.lg,figure,tr,img,svg{break-inside:avoid;page-break-inside:avoid}
 .sec,.h2s,.dash,.role-h,.dsh{break-after:avoid;page-break-after:avoid}
-.box,.op,.fig,.note{break-before:auto}`;
+.box,.op,.fig,.note{break-before:auto}.kp{break-inside:avoid;page-break-inside:avoid}`;
 
 /* 현장관리 앱 안에 한 화면으로 들어가 있을 때(embed=1): 자체 머리줄 대신 앱의 머리줄을 씀 */
 const EMBED=new URLSearchParams(location.search).get('embed')==='1';
