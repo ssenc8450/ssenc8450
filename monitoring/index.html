@@ -211,6 +211,8 @@ function load(obj){
     S.types.forEach(t=>{const d=DEFAULT_TYPES.find(x=>x.code===(map[t.code]||t.code));if(d)Object.assign(t,d);else{t.hCoef=t.hCoef||null;t.rate=t.rate||null;t.rateDays=t.rateDays||7;}});
     S.settings.title=S.settings.title||'계측주간보고서';S.ver=VER;
   }
+  /* 이력에 「계측 종료」만 적고 상태는 정상으로 남은 계측기 → 종료로 */
+  (S.instruments||[]).forEach(i=>{if(i.state&&i.state!=='정상')return;const g=(i.log||[]).filter(l=>/계측\s*종료/.test(l.text||'')).slice(-1)[0];if(g&&/^계측\s*종료$/.test(String(g.text).trim())){i.state='종료';i.endDate=g.date;}});
 }
 function save(){saveLocal();if(typeof syncSoon==='function')syncSoon();}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S,(k,v)=>{if(IDB&&typeof v==='string'&&(v.startsWith('data:image')||v.startsWith('data:application/vnd.openxml'))){const r=imgKey(v);if(!IMGC[r]){IMGC[r]=v;idbPut(r,v);}return r;}return v;}));}catch(e){alert('저장 공간이 부족합니다. 사진 수를 줄이거나 백업 후 오래된 현장을 정리하세요.');}}
@@ -1098,7 +1100,7 @@ function vInstPage(id){
    <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><div><h2 style="margin:0">${esc(i.no)} ${s.state?pill(9,s.state):pill(s.level)}</h2><div class="muted">${esc(t.name)} · ${esc(i.location||'위치 미입력')}</div></div>
     <div class="row"><button class="btn pri" onclick="S.sub=S.sub||{};S.sub.input='inst';MAN='${id}';MANP=null;go('input')">✍ 측정값 입력</button><button class="btn" onclick="instPrint(['${id}'])">🖨 개별표 출력</button><button class="btn" onclick="editInst('${id}')">정보 수정</button>${i.state==='종료'?`<button class="btn" onclick="instEnd('${id}',true)">↩ 종료 취소</button>`:`<button class="btn dan" onclick="instEnd('${id}')">⏹ 계측 종료</button>`}</div></div>${i.state==='종료'?`<div class="muted" style="margin-top:6px">계측 종료일 <b>${esc(i.endDate||'-')}</b> — 이 날짜 이후 보고서에서는 '종료'로 표시되고, 마지막 측정값은 전주 칸에, 금주 칸은 빈칸으로 나옵니다.</div>`:''}</div>
    <div class="tiles">${t.mode==='profile'?tile('설치 심도',i.depth?i.depth+' m':'-',`간격 ${i.interval||0.5} m`):tile('초기치',i.initial===''||i.initial==null?'-':t.code==='SG'?(+i.initial)+' Hz':fmt(+i.initial,t.dec)+' '+esc(t.unit),i.installDate?'설치 '+i.installDate:'')}
-    ${tile(t.mode==='profile'?'최대 변위':t.basis==='change'?'누적 변위량':'최근 측정값',v==null?'-':sgn(v,t.dec)+' '+esc(t.unit),s.cur?s.cur.date+(s.cur.depth!=null?` · GL-${s.cur.depth}m`:''):'미측정')}
+    ${tile(t.mode==='profile'?'최대 변위':t.basis==='change'?'누적 변위량':'최근 측정값',v==null?'-':sgn(v,t.dec)+' '+esc(t.unit),s.cur?dshow(s.cur.date)+(s.cur.depth!=null?` · GL-${s.cur.depth}m`:''):'미측정')}
     ${t.basis==='ratio'?tile('허용치 대비',s.m==null?'-':fmt(s.m,1)+' %',i.design?'허용치 '+fmt(+i.design,t.dec)+' '+esc(t.unit):'허용치 미입력'):''}
     ${s.rc?tile('변화속도',s.rv==null?'-':sgn(s.rv,t.dec)+' '+esc(t.unit),`${t.rateDays==1?'1일':t.rateDays+'일'} 기준 · 1차 ${s.rc[0]}`):''}
     ${tile('관리기준',c?c.map(x=>fmt(x,mdec(t))).join(' / '):s.rc?s.rc.join(' / '):'-',c?munit(t)+(full3(i.crit)?' · 개별 기준':' · 항목 기본'):s.rc?`${t.unit}/${t.rateDays==1?'일':t.rateDays+'일'} (변화속도)`:'기준 없음')}
@@ -1110,7 +1112,7 @@ function vInstPage(id){
    <div class="card"><h2>측정값</h2>${t.mode==='profile'?`<p class="muted">지중경사계는 심도별 값을 [측정값 입력 › ✍ 계측기별 수기 입력](엑셀처럼 심도×측정일 표), [날짜별 입력] 또는 [파일 가져오기]로 넣으세요. 아래에서 날짜별 기록을 지울 수 있습니다.</p>`:
      `<div class="row" style="align-items:flex-end"><label>측정일<input type="date" id="nrD" value="${today()}"></label>${curSite()&&curSite().multi?`<label>회차<select id="nrT">${[1,2,3,4,5].map(n=>`<option value="${slotT(n)}">${n}회</option>`).join('')}</select></label>`:''}<label>측정값 (${esc(t.unit)})<input type="number" step="any" id="nrV" style="width:130px" onkeydown="if(event.key==='Enter')addRead1('${id}')"></label><button class="btn pri" onclick="addRead1('${id}')">추가</button></div>`}
     <div class="tw" style="max-height:420px;overflow:auto;margin-top:10px"><table class="t"><tr><th>측정일</th><th class="n">측정값</th><th class="n">${t.basis==='change'?'변위량':t.basis==='ratio'?'허용치 대비':'관리값'}</th><th class="n">직전 대비</th><th>판정</th><th></th></tr>`+
-     rs.slice().reverse().map((r,j,arr)=>{const m=metricOf(i,t,r),p=arr[j+1],d=p?r.value-p.value:null;return `<tr><td>${r.date}</td><td class="n">${t.mode==='profile'?fmt(r.value,t.dec)+(r.depth!=null?` <span class="muted">GL-${r.depth}m</span>`:''):`<input class="rv" type="number" step="any" value="${r.value}" onchange="editRead('${r.id}',this.value)">`}</td><td class="n">${sgn(m,mdec(t))} ${munit(t)}</td><td class="n">${d==null?'-':sgn(d,t.dec)}</td><td>${pill(levelOf(m,c))}</td><td><button class="btn sm dan" onclick="delRead('${r.id}')">삭제</button></td></tr>`;}).join('')+`</table>${rs.length?'':'<div class="empty">기록 없음</div>'}</div></div>
+     rs.slice().reverse().map((r,j,arr)=>{const m=metricOf(i,t,r),p=arr[j+1],d=p?r.value-p.value:null;return `<tr><td>${esc(dshow(r.date))}</td><td class="n">${t.mode==='profile'?fmt(r.value,t.dec)+(r.depth!=null?` <span class="muted">GL-${r.depth}m</span>`:''):`<input class="rv" type="number" step="any" value="${r.value}" onchange="editRead('${r.id}',this.value)">`}</td><td class="n">${sgn(m,mdec(t))} ${munit(t)}</td><td class="n">${d==null?'-':sgn(d,t.dec)}</td><td>${pill(levelOf(m,c))}</td><td><button class="btn sm dan" onclick="delRead('${r.id}')">삭제</button></td></tr>`;}).join('')+`</table>${rs.length?'':'<div class="empty">기록 없음</div>'}</div></div>
    <div class="card"><h2>계측기 이력</h2><p class="muted">설치·점검·망실·재설치·초기치 재설정 같은 일을 날짜와 함께 남겨 두세요.</p>
     <div class="row" style="align-items:flex-end"><label>날짜<input type="date" id="lgD" value="${today()}"></label><label style="flex:1;min-width:200px">내용<input id="lgT" placeholder="예: 공사차량에 의한 파손으로 재설치" onkeydown="if(event.key==='Enter')addLog('${id}')"></label><button class="btn pri" onclick="addLog('${id}')">기록</button></div>
     ${i.log.length?`<table class="t" style="margin-top:10px">${i.log.slice().sort((a,b)=>a.date<b.date?1:-1).map(l=>`<tr><td style="width:110px">${l.date}</td><td>${esc(l.text)}</td><td style="width:60px"><button class="btn sm dan" onclick="delLog('${id}','${l.id}')">삭제</button></td></tr>`).join('')}</table>`:''}</div>
@@ -1125,8 +1127,12 @@ function addRead1(id){const d=$('#nrD').value&&dkey($('#nrD').value,$('#nrT')?$(
 function editRead(rid,v){const r=S.readings.find(x=>x.id===rid),n=num(v);if(!r||n==null)return;
   if(r.x&&r.value!==n){const i=S.instruments.find(x=>x.id===r.instId),t=i&&typeById(i.typeId);if(t&&rawSpec(t).some(c=>c.k==='#v'&&c.opt))r.x['#v']=n;delete r.x['#K'];delete r.x['#R'];if(!Object.keys(r.x).length)delete r.x;}r.value=n;save();render();toast('수정됨');}
 function delRead(rid){if(!confirm('이 측정 기록을 삭제할까요?'))return;S.readings=S.readings.filter(r=>r.id!==rid);save();render();}
-function addLog(id){const i=S.instruments.find(x=>x.id===id),t=$('#lgT').value.trim();if(!t)return;(i.log=i.log||[]).push({id:uid(),date:$('#lgD').value||today(),text:t});save();render();}
-function delLog(id,lid){const i=S.instruments.find(x=>x.id===id);if(!confirm('이 이력을 지울까요?'))return;i.log=(i.log||[]).filter(l=>l.id!==lid);save();render();}
+const isEndLog=t=>/^계측\s*종료$/.test(String(t||'').trim());
+function addLog(id){const i=S.instruments.find(x=>x.id===id),t=$('#lgT').value.trim();if(!t)return;const d=$('#lgD').value||today();(i.log=i.log||[]).push({id:uid(),date:d,text:t});
+  if(isEndLog(t)){/* 이력에 「계측 종료」를 적으면 계측기 상태도 종료로 */i.state='종료';i.endDate=d;toast(`${i.no} 계측 종료 (${d}) — 보고서 판정에 「종료」로 나옵니다`);}save();render();}
+function delLog(id,lid){const i=S.instruments.find(x=>x.id===id);if(!confirm('이 이력을 지울까요?'))return;const g=(i.log||[]).find(l=>l.id===lid);i.log=(i.log||[]).filter(l=>l.id!==lid);
+  if(g&&isEndLog(g.text)&&i.state==='종료'&&(!i.endDate||i.endDate===g.date)&&!i.log.some(isEndLogE)){i.state='정상';delete i.endDate;toast('계측 종료를 취소했습니다');}save();render();}
+const isEndLogE=l=>isEndLog(l.text);
 /* 계측기별 개별표 (1계측기 = 1쪽) */
 function instPrint(ids){if(!ids.length){alert('출력할 계측기가 없습니다');return;}const site=curSite(),co=esc(S.settings.company||'');
   const pages=ids.map(id=>{const i=S.instruments.find(x=>x.id===id),t=typeById(i.typeId),s=statusOf(i),c=s.c,rs=readsOf(id);const v=s.cur?shownOf(i,t,s.cur):null;
@@ -1662,7 +1668,7 @@ function ch5Final(t,ss,site){const r=rcfg(site),prof=t.mode==='profile',useH=!!t
     else{const iv=ratio?mval(t,base0(i)):base0(i),fv=ratio?mval(t,+f.cur.value):+f.cur.value,mv=f.mx?f.mx.v:null;
       h+=(showIF?`<td class="n">${fmt(iv,d)}</td><td class="n">${fmt(fv,d)}</td>`:'')+(val?'':`<td class="n">${sgn(f.fv,d)}</td>`)+(prof?`<td class="c">${f.cur.depth!=null?'-'+f.cur.depth+'m':'-'}</td>`:'')+`<td class="n">${mv==null?'-':val?fmt(mv,d):sgn(mv,d)}${prof&&f.mx&&f.mx.r.depth!=null?`<div style="font-size:7pt">(-${f.mx.r.depth}m)</div>`:''}</td>`;}
     if(!merge)h+=critStr(s).map(x=>`<td class="c">${x}</td>`).join('');else if(j===0)h+=critStr(s).map(x=>`<td class="c" rowspan="${ss.length}">${x}</td>`).join('');
-    h+=`<td class="c">${f?`<b class="jd jd${f.fl}">${ST[f.fl].k}</b>`:'-'}</td></tr>`;});
+    h+=`<td class="c">${s.state==='종료'?'<b>종료</b>':f?`<b class="jd jd${f.fl}">${ST[f.fl].k}</b>`:'-'}</td></tr>`;});
   h+='</table>'+(val?'<p class="note">※ 최대값 : 계측기간 중 측정된 최대값</p>':`<p class="note">※ 최종 ${nm} = 최종값 − 초기치, 최대 ${nm} = 계측기간 중 초기치 대비 최대값${prof?' (심도별 최대)':''}</p>`);
   if(ratio)h+=`<p class="note">※ 관리기준치 = 허용치 × ${full3(t.levels)?t.levels.map(v=>+(v/100).toFixed(2)).join(' / '):'-'} (1차/2차/3차, 3차 = 허용치) — 초기치 대비 변화량에 적용</p>`;
   return h;}
