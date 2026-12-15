@@ -453,7 +453,7 @@ async function unzip(buf){
   return {get:async name=>{const f=files[name];if(!f)return null;const n=dv.getUint16(f.off+26,true),x=dv.getUint16(f.off+28,true);const data=new Uint8Array(buf,f.off+30+n+x,f.csize);
     if(f.method===0)return new TextDecoder().decode(data);return await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();}};
 }
-const serialYmd=n=>{const d=new Date(Date.UTC(1899,11,30)+Math.round(n)*864e5);return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate());};
+const serialYmd=n=>{const d=new Date(Date.UTC(1899,11,30)+Math.floor(n+1e-6)*864e5);return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate());};
 async function readXlsx(buf){
   const z=await unzip(buf);const P=s=>s?new DOMParser().parseFromString(s,'application/xml'):null;const tags=(el,n)=>el?[...el.getElementsByTagName(n)]:[];
   const wb=P(await z.get('xl/workbook.xml'));const rels=P(await z.get('xl/_rels/workbook.xml.rels'));const relMap={};tags(rels,'Relationship').forEach(r=>relMap[r.getAttribute('Id')]=r.getAttribute('Target'));
@@ -481,6 +481,76 @@ function parseCsv(txt){txt=txt.replace(/^﻿/,'');const delim=txt.indexOf('\t')>
     else if(ch==='"')q=true;else if(ch===delim){row.push(f);f='';}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&txt[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f='';}else f+=ch;}
   if(f!==''||row.length){row.push(f);rows.push(row);}
   return rows.map(r=>r.map(v=>{v=v.trim();const n=num2(v);return n!=null?n:v;}));}
+
+/* ---------- 예전 엑셀(.xls) : 필요할 때만 lib/xlsx.full.min.js(SheetJS, Apache-2.0)를 불러와 읽음 ---------- */
+let _xlsxP=null;
+function loadXLSX(){if(window.XLSX)return Promise.resolve();if(!_xlsxP)_xlsxP=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='lib/xlsx.full.min.js';sc.onload=()=>ok();sc.onerror=()=>{_xlsxP=null;no(new Error('엑셀 읽기 도구를 불러오지 못했습니다 (인터넷 연결 확인)'));};document.head.appendChild(sc);});return _xlsxP;}
+async function readXlsLib(buf){await loadXLSX();const wb=XLSX.read(new Uint8Array(buf),{type:'array',cellNF:true,cellDates:false,sheetRows:70000});
+  return wb.SheetNames.map(n=>{const ws=wb.Sheets[n],rows=[];
+    Object.keys(ws).forEach(k=>{if(k[0]==='!')return;const cell=ws[k];if(!cell||cell.v==null||cell.v===''||cell.t==='e'||cell.t==='z')return;const a=XLSX.utils.decode_cell(k);let v=cell.v;
+      if(cell.t==='n'){if(cell.z&&XLSX.SSF.is_date(cell.z)&&v>20000&&v<80000)v=serialYmd(v);}else if(cell.t==='d'){v=v.getFullYear()+'-'+pad(v.getMonth()+1)+'-'+pad(v.getDate());}else v=String(v);
+      (rows[a.r]=rows[a.r]||[])[a.c]=v;});
+    for(let i=0;i<rows.length;i++)rows[i]=rows[i]||[];return {name:n,rows};});}
+
+/* ---------- 회사 엑셀 양식 자동 인식 (지중경사계·지하수위계·지표침하계·건물경사계·균열측정계·진동계·변형률계·하중계) ---------- */
+const dsp=v=>String(v==null?'':v).replace(/\s+/g,'');
+const cellDate2=v=>typeof v==='number'?(v>30000&&v<60000?serialYmd(v):null):cellDate(v);
+const noDigits=no=>normKey(no).replace(/^[A-Z]+/,'');
+const cleanNo=v=>String(v==null?'':v).replace(/\s+/g,'').replace(/^([A-Za-z]+)-?/,(m,a)=>a.toUpperCase()+'-').replace(/^(SE|SG|LC|L|S)-(\d)/,'$1$2');
+/* 같은 현장·같은 항목에서 번호가 같은 계측기 찾기 (WL-1 = W-1, LC3-1 = L3-1 …) */
+function findInst(siteId,typeId,no){const L=instsOf(siteId);const k=normKey(no);return L.find(i=>normKey(i.no)===k)||L.find(i=>i.typeId===typeId&&noDigits(i.no)===noDigits(no))||null;}
+const FMT=[
+ {code:'INC',name:'지중경사계',hit:t=>/지중경사계|INCLINOMETER/i.test(t)},
+ {code:'W',name:'지하수위계',hit:t=>/지하수위계|WATERLEVEL/i.test(t)},
+ {code:'SE',name:'지표침하계',hit:t=>/지표침하계|SETTLEMENT/i.test(t)},
+ {code:'T',name:'건물경사계',hit:t=>/TILTMETER|건물경사계/i.test(t)},
+ {code:'C',name:'균열측정계',hit:t=>/CRACKGAUGE|균열측정계|균열계/i.test(t)},
+ {code:'V',name:'진동계',hit:t=>/진동측정계|진동계|VIBRATION/i.test(t)},
+ {code:'SG',name:'변형률계',hit:t=>/변형률계|STRAINGAUGE/i.test(t)},
+ {code:'L',name:'하중계',hit:t=>/하중계|LOADCELL/i.test(t)}];
+function knownSheet(sh){
+  const rows=sh.rows,R=r=>rows[r]||[];if(/보고서|^Sheet\d*$/i.test(sh.name))return null;
+  const top=rows.slice(0,3).map(r=>(r||[]).map(dsp).join('')).join('');const f=FMT.find(x=>x.hit(top));if(!f)return null;
+  const lab=re=>{for(let r=0;r<Math.min(rows.length,14);r++){const row=R(r);for(let c=0;c<row.length;c++){const sv=String(row[c]==null?'':row[c]);if(!re.test(dsp(sv)))continue;
+      const m=sv.match(/[:：]\s*(.+)$/);if(m&&m[1].trim())return m[1].trim();for(let d=c+1;d<row.length;d++)if(row[d]!=null&&String(row[d]).trim()&&!/^[:：]$/.test(String(row[d]).trim()))return row[d];}}return '';};
+  const hdr=(re,col)=>{for(let r=0;r<Math.min(rows.length,25);r++){const row=R(r);for(let c=0;c<row.length;c++)if((col==null||c===col)&&re.test(dsp(row[c])))return [r,c];}return null;};
+  const site=String(lab(/현장명/)).trim();const out={code:f.code,fname:f.name,site,readings:[],note:''};const rd=out.readings;
+  /* 표 아래 멀리 떨어진 잔여 데이터(시트 맨 아래 등)는 무시: 날짜 행이 60행 넘게 끊기면 표가 끝난 것으로 봄 */
+  const rowsFrom=(r0,dc,fn)=>{let last=r0;for(let r=r0;r<rows.length;r++){if(r-last>60)break;const d=cellDate2(R(r)[dc]);if(d){last=r;fn(R(r),d);}}};
+  if(f.code==='INC'){const no=cleanNo(lab(/계측기No|관리번호|계측기번호/i));out.nos=[no];
+    for(let r=0;r<Math.min(rows.length,20);r++){const row=R(r);const dcs=[];for(let c=1;c<Math.min(row.length,17);c++)if(cellDate2(row[c]))dcs.push(c);if(!dcs.length||num2(R(r+1)[0])==null)continue;
+      let last=-1;for(let q=r+1;q<rows.length;q++){const z=num2(R(q)[0]);if(z==null||Math.abs(z)<=last)break;last=Math.abs(z);dcs.forEach(c=>{const v=num2(R(q)[c]);if(v!=null)rd.push({no,date:cellDate2(row[c]),depth:Math.abs(z),value:v});});}break;}}
+  else if(f.code==='W'){let no=cleanNo(lab(/설치위치|Location|계측기번호|관리번호/i));if(!idLike(no))no='WL-'+sh.name;out.nos=[no];
+    const h=hdr(/^(Date|날짜|측정일|계측일)$/i);if(h)R(h[0]).forEach((v,c)=>{if(!/^(Date|날짜|측정일|계측일)$/i.test(dsp(v)))return;rowsFrom(h[0]+1,c,(row,d)=>{const x=num2(row[c+1]);if(x!=null)rd.push({no,date:d,value:x});});});}
+  else if(f.code==='SE'||f.code==='L'){const h=hdr(/^날짜$|^Date$/i,0);if(h){const hr=R(h[0]);let end=hr.length;hr.forEach((v,c)=>{if(c>0&&/^비고/.test(dsp(v))&&c<end)end=c;});
+      const cols=[];for(let c=1;c<end;c++)if(idLike(String(hr[c]==null?'':hr[c])))cols.push(c);out.nos=cols.map(c=>cleanNo(hr[c]));
+      cols.forEach((c,k)=>{const vc=f.code==='L'?c+1:c;rowsFrom(h[0]+1,0,(row,d)=>{const x=num2(row[vc]);if(x!=null)rd.push({no:out.nos[k],date:d,value:x});});});
+      if(f.code==='L')out.unitFrom='ton';}}
+  else{const no=cleanNo(lab(f.code==='T'||f.code==='C'?/관리번호/:/계측기번호|관리번호/));out.nos=[no];
+    const h=hdr(/^(계측일자|계측일|날짜|측정일|Date)$/i,0);if(h){let vc={T:4,C:2,V:4,SG:4}[f.code];
+      for(let r=h[0];r<h[0]+3;r++)R(r).forEach((v,c)=>{const t=dsp(v);if(f.code==='T'&&/\(A-B\)\/2/i.test(t))vc=c;if(f.code==='C'&&/InstrumentReading/i.test(t))vc=c;if(f.code==='V'&&/PVS|PPV/i.test(t))vc=c;if(f.code==='SG'&&/응력/.test(t))vc=c;});
+      const day={};rowsFrom(h[0]+1,0,(row,d)=>{const x=num2(row[vc]);if(x==null)return;if(f.code==='V'){if(day[d]==null||Math.abs(x)>Math.abs(day[d]))day[d]=x;}else rd.push({no,date:d,value:x});});
+      if(f.code==='V')Object.keys(day).sort().forEach(d=>rd.push({no,date:d,value:day[d]}));
+      if(f.code==='C'){const ini=num2(lab(/^초기치/));if(ini!=null)out.initial=ini;}}}
+  out.nos=(out.nos||[]).filter(Boolean);return rd.length?out:null;
+}
+/* 파일 하나의 시트들을 회사 양식으로 정리 */
+function fmtSheets(fileName,sheets){const site=curSite();const res=[];
+  sheets.forEach(sh=>{const k=knownSheet(sh);res.push({sh,k});});
+  const cnt={};res.forEach(x=>{if(x.k&&x.k.site)cnt[normKey(x.k.site)]=(cnt[normKey(x.k.site)]||0)+1;});const main=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
+  const anyKnown=res.some(x=>x.k);
+  return res.map(({sh,k})=>{
+    if(!k){const a=Object.assign({name:sh.name,rows:sh.rows,file:fileName},analyzeSheet(sh));if(anyKnown){a.use=false;a.why='회사 양식이 아닌 시트(요약·참조용)라 기본으로 제외했습니다';}return a;}
+    const t=S.types.find(x=>x.code===k.code)||S.types.find(x=>x.name===k.fname);
+    const o={name:sh.name,file:fileName,fmt:k.fname,site:k.site,layout:'fmt',n:k.readings.length,use:true,matched:[],unknown:[]};
+    if(!t){o.use=false;o.n=0;o.why=`계측항목 '${k.fname}'(코드 ${k.code})이 없습니다. 관리자 › 계측항목에서 추가하세요`;return o;}
+    if(main&&k.site&&normKey(k.site)!==main){o.use=false;o.why='다른 현장의 자료(참조용 시트)로 보여 제외했습니다';}
+    const ex=instsOf(site.id).find(i=>i.typeId===t.id),pre=ex?(String(ex.no).match(/^[A-Za-z]+/)||[''])[0]:'';
+    const map={};k.nos.forEach(no=>{const i=findInst(site.id,t.id,no);if(i){map[no]=i.no;if(!o.matched.includes(i.no))o.matched.push(i.no);}else{const nn=pre?no.replace(/^[A-Za-z]+/,pre):no;map[no]=nn;o.unknown.push({no:nn,typeId:t.id,add:true,initial:k.initial});}});
+    let mul=1;if(k.unitFrom==='ton'&&/kN/i.test(t.unit)){mul=9.80665;o.conv='Ton → kN 환산(×9.80665)';}
+    o.readings=k.readings.map(r=>Object.assign({},r,{no:map[r.no]||r.no,value:mul===1?r.value:Math.round(r.value*mul*100)/100}));
+    const ds=o.readings.map(r=>r.date).sort();o.range=ds.length?[ds[0],ds[ds.length-1]]:null;o.nos=k.nos;return o;});
+}
 
 /* ---------- 시트 구조 자동 분석 ---------- */
 function analyzeSheet(sh){
@@ -529,29 +599,40 @@ function analyzeSheet(sh){
 
 /* ---------- 파일 가져오기 화면 ---------- */
 let IMP=null;
-async function impFile(inp){const f=inp.files[0];if(!f)return;
-  try{let sheets;
-    if(/\.xlsx$|\.xlsm$/i.test(f.name))sheets=await readXlsx(await f.arrayBuffer());
-    else if(/\.xls$/i.test(f.name)){alert('예전 엑셀 형식(.xls)은 바로 읽을 수 없습니다.\n엑셀에서 [다른 이름으로 저장 → Excel 통합 문서(*.xlsx)]로 저장한 뒤 올려주세요.');return;}
-    else{const buf=await f.arrayBuffer();let txt=new TextDecoder('utf-8').decode(buf);if(/�/.test(txt))txt=new TextDecoder('euc-kr').decode(buf);sheets=[{name:f.name,rows:parseCsv(txt)}];}
-    IMP={file:f.name,kind:'raw',sheets:sheets.map(sh=>Object.assign({name:sh.name,rows:sh.rows},analyzeSheet(sh)))};
-  }catch(e){alert('파일을 읽지 못했습니다: '+e.message);return;}
-  vInput();}
+async function impFile(inp){const fs=[...inp.files];if(!fs.length)return;const all=[];const bad=[];
+  toast('파일 읽는 중…');
+  for(const f of fs){try{let sheets;const buf=await f.arrayBuffer();
+      if(/\.xlsx$|\.xlsm$/i.test(f.name)){try{sheets=await readXlsx(buf);}catch(e){sheets=await readXlsLib(buf);}}
+      else if(/\.xls$/i.test(f.name))sheets=await readXlsLib(buf);
+      else{let txt=new TextDecoder('utf-8').decode(buf);if(/�/.test(txt))txt=new TextDecoder('euc-kr').decode(buf);sheets=[{name:f.name,rows:parseCsv(txt)}];}
+      all.push(...fmtSheets(f.name,sheets));}
+    catch(e){bad.push(f.name+' ('+e.message+')');}}
+  inp.value='';if(bad.length)alert('읽지 못한 파일: \n'+bad.join('\n'));if(!all.length)return;
+  IMP={file:fs.length>1?`파일 ${fs.length}개`:fs[0].name,kind:'raw',sheets:all};vInput();}
 function impPaste(){const txt=$('#impText').value;if(!txt.trim())return;const sh={name:'붙여넣은 표',rows:parseCsv(txt)};IMP={file:'붙여넣기',kind:'raw',sheets:[Object.assign(sh,analyzeSheet(sh))]};vInput();}
 function fileHtml(){
   let h=`<div class="card"><h2>엑셀 · CSV 파일 가져오기</h2>
-   <p class="muted">평소 쓰시는 엑셀 파일을 그대로 올리세요. 시트마다 표 모양을 자동으로 알아냅니다.<br>
+   <p class="muted">평소 쓰시는 엑셀 파일을 그대로 올리세요. <b>회사 데이터 시트 양식</b>(지중경사계 누적변위 · 지하수위계 DATA · 지표침하계 · TILTMETER · CRACK GAUGE · 진동측정계 · 변형률계 · 하중계 LOAD CELL)은 계측기 번호·날짜·측정값을 자동으로 정리하고, 다른 현장의 참조용 시트와 보고서 요약 시트는 빼고 가져옵니다. 그 밖의 표는 모양을 자동으로 알아냅니다.<br>
    ① 위쪽에 계측기번호, 왼쪽에 날짜 &nbsp;② 왼쪽에 계측기번호, 위쪽에 날짜 &nbsp;③ 한 줄에 날짜·번호·값 &nbsp;④ 지중경사계: 왼쪽에 심도, 위쪽에 날짜 (시트 이름이나 제목에 INC-1 같은 번호가 있으면 자동 연결)</p>
-   <div class="row"><label class="btn pri">📂 파일 선택 (.xlsx, .csv)<input type="file" accept=".xlsx,.xlsm,.xls,.csv,.txt" style="display:none" onchange="impFile(this)"></label><button class="btn" onclick="dlTemplate()">빈 양식 내려받기</button></div>
+   <div class="row"><label class="btn pri">📂 파일 선택 (.xls, .xlsx, .csv · 여러 개 한꺼번에)<input type="file" multiple accept=".xlsx,.xlsm,.xls,.csv,.txt" style="display:none" onchange="impFile(this)"></label><button class="btn" onclick="dlTemplate()">빈 양식 내려받기</button></div>
    <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">또는 엑셀에서 표를 복사해 붙여넣기</summary><textarea id="impText" placeholder="엑셀에서 범위를 복사(Ctrl+C)한 뒤 여기에 붙여넣기(Ctrl+V)" style="margin-top:6px"></textarea><button class="btn" onclick="impPaste()" style="margin-top:6px">분석하기</button></details></div>`;
   if(!IMP)return h;
   const profs=instsOf(S.cur).filter(i=>typeById(i.typeId).mode==='profile');
   h+=`<div class="card"><h2>분석 결과 — ${esc(IMP.file)}</h2>
-   <div class="row" style="margin-bottom:10px"><label>파일 안의 값은<select onchange="IMP.kind=this.value"><option value="raw"${IMP.kind==='raw'?' selected':''}>측정값 (읽은 값 그대로, 예: 수위 -20.05)</option><option value="disp"${IMP.kind==='disp'?' selected':''}>초기치 대비 변위량 (예: 침하 -6)</option></select></label>
+   <div class="row" style="margin-bottom:10px${IMP.sheets.every(x=>x.layout==='fmt'||!x.use)?';display:none':''}"><label>파일 안의 값은<select onchange="IMP.kind=this.value"><option value="raw"${IMP.kind==='raw'?' selected':''}>측정값 (읽은 값 그대로, 예: 수위 -20.05)</option><option value="disp"${IMP.kind==='disp'?' selected':''}>초기치 대비 변위량 (예: 침하 -6)</option></select></label>
    <span class="muted" style="max-width:420px">변위량을 고르면 '초기치 + 변위량'으로 저장합니다. 진동·응력처럼 값 자체를 판정하는 항목은 영향이 없습니다.</span></div>`;
-  IMP.sheets.forEach((s,k)=>{
+  const FS=IMP.sheets.map((s,k)=>[s,k]).filter(([s])=>s.layout==='fmt');
+  if(FS.length){const newNos=[...new Set(FS.filter(([s])=>s.use).flatMap(([s])=>s.unknown.map(u=>u.no)))];
+    const G={};FS.filter(([s])=>s.use).forEach(([s])=>{const g=G[s.fmt]=G[s.fmt]||{n:0,nos:new Set()};g.n+=s.n;(s.readings||[]).forEach(r=>g.nos.add(r.no));});
+    h+=`<h3 style="margin:6px 0">📑 회사 양식으로 인식한 시트 ${FS.length}개</h3>
+    <div class="row" style="gap:6px;margin:0 0 10px">${Object.keys(G).map(k=>`<span class="st" style="background:#eef4ff;color:#1d4ed8">${esc(k)} ${G[k].nos.size}개소 · 값 ${G[k].n}</span>`).join('')}</div>
+    <div class="tw"><table class="t"><thead><tr><th></th><th>파일 · 시트</th><th>계측기</th><th class="n">값</th><th>기간</th><th>비고</th></tr></thead><tbody>${FS.map(([s,k])=>`<tr${s.use?'':' style="opacity:.55"'}><td><input type="checkbox" ${s.use?'checked':''} ${s.n?'':'disabled'} onchange="IMP.sheets[${k}].use=this.checked;vInput()"></td><td><span class="muted" style="font-size:12px">${esc(s.file||'')}</span><br><b>${esc(s.fmt)}</b> · ${esc(s.name)}</td><td class="no">${(s.matched||[]).map(esc).join(', ')}${s.unknown&&s.unknown.length?`${s.matched.length?', ':''}<span style="color:#c47d00">${s.unknown.map(u=>esc(u.no)).join(', ')} (새로 등록)</span>`:''}</td><td class="n">${s.n}</td><td class="nw" style="font-size:12px">${s.range?s.range.map(d=>d.slice(2)).join(' ~ '):'-'}</td><td style="font-size:12px">${esc(s.why||s.conv||'')}${s.site&&!s.why?`<span class="muted">${esc(s.site)}</span>`:''}</td></tr>`).join('')}</tbody></table></div>
+    ${newNos.length?`<p style="font-size:13px;margin:8px 0">새로 등록될 계측기 <b>${newNos.length}</b>개: ${newNos.map(esc).join(', ')} <span class="muted">— 이미 있는 계측기는 번호가 같으면(WL-1 = W-1 등) 그대로 연결합니다</span></p>`:''}`;}
+  if(IMP.sheets.some(s=>s.layout!=='fmt'))h+=FS.length?'<h3 style="margin:14px 0 6px">그 밖의 시트</h3>':'';
+  IMP.sheets.forEach((s,k)=>{if(s.layout==='fmt')return;
     h+=`<div class="prof"><div class="row" style="justify-content:space-between;align-items:center"><b><label style="display:inline-flex;gap:6px;align-items:center;font-size:14px;color:#191919"><input type="checkbox" ${s.use?'checked':''} ${s.n?'':'disabled'} onchange="IMP.sheets[${k}].use=this.checked"> ${esc(s.name)}</label></b><span class="muted">${esc(s.desc)}</span></div>`;
     if(!s.n){h+=`<p class="muted">이 시트에서는 날짜와 계측기번호(또는 심도)를 찾지 못해 건너뜁니다.</p></div>`;return;}
+    if(s.why)h+=`<p class="muted" style="margin:4px 0">${esc(s.why)}</p>`;
     h+=`<p style="margin:6px 0">값 <b>${s.n}</b>개 · 기간 ${s.range?s.range.join(' ~ '):'-'}</p>`;
     if(s.layout==='profile'){h+=`<label class="muted">연결할 지중경사계 <select onchange="IMP.sheets[${k}].target=this.value"><option value="">선택하세요</option>${profs.map(i=>`<option value="${i.id}"${i.id===s.target?' selected':''}>${esc(i.no)}</option>`).join('')}</select></label> <span class="muted">날짜 ${Object.keys(s.profile).length}회분</span>`;}
     else{
@@ -565,20 +646,20 @@ function fileHtml(){
 function impRun(){
   const site=curSite();let n=0,over=0,made=0;const skip=[];
   const km={};instsOf(site.id).forEach(i=>km[normKey(i.no)]=i);
-  const put=(inst,date,value,profile)=>{if(S.readings.some(x=>x.instId===inst.id&&x.date===date))over++;upsert(inst.id,date,value,profile);n++;};
+  const seen=new Set(),byT={};const put=(inst,date,value,profile)=>{const key=inst.id+'|'+date;if(!seen.has(key)){seen.add(key);if(S.readings.some(x=>x.instId===inst.id&&x.date===date))over++;n++;const tn=typeById(inst.typeId).name;byT[tn]=(byT[tn]||0)+1;}upsert(inst.id,date,value,profile);};
   IMP.sheets.forEach(s=>{if(!s.use||!s.n)return;
     if(s.layout==='profile'){const inst=S.instruments.find(i=>i.id===s.target);if(!inst){skip.push(s.name+' (지중경사계 미선택)');return;}
       Object.keys(s.profile).forEach(d=>{const pts=s.profile[d].sort((a,b)=>a[0]-b[0]);put(inst,d,profileSummary(pts)[1],pts);});return;}
-    s.unknown.forEach(u=>{if(!u.add||!u.typeId||km[normKey(u.no)])return;const t=typeById(u.typeId);const i={id:uid(),siteId:site.id,typeId:t.id,no:u.no,location:'',installDate:s.range?s.range[0]:today(),state:'정상',initial:'',design:'',excav:'',depth:'',interval:0.5,crit:null,memo:''};S.instruments.push(i);km[normKey(u.no)]=i;made++;});
+    s.unknown.forEach(u=>{if(!u.add||!u.typeId||km[normKey(u.no)])return;const t=typeById(u.typeId);const i={id:uid(),siteId:site.id,typeId:t.id,no:u.no,location:'',installDate:s.range?s.range[0]:today(),state:'정상',initial:u.initial!=null?u.initial:'',design:'',excav:'',depth:'',interval:0.5,crit:null,memo:''};S.instruments.push(i);km[normKey(u.no)]=i;made++;});
     const prof={};
     s.readings.forEach(r=>{const inst=km[normKey(r.no)];if(!inst)return;const t=typeById(inst.typeId);
       if(t.mode==='profile'){if(r.depth==null)return;const k=inst.id+'|'+r.date;(prof[k]=prof[k]||[]).push([r.depth,r.value]);return;}
-      let v=r.value;if(IMP.kind==='disp'&&t.basis==='change')v=(+inst.initial||0)+v;put(inst,r.date,v);});
+      let v=r.value;if(IMP.kind==='disp'&&t.basis==='change'&&s.layout!=='fmt')v=(+inst.initial||0)+v;put(inst,r.date,v);});
     Object.keys(prof).forEach(k=>{const [id,d]=k.split('|');const pts=prof[k].sort((a,b)=>a[0]-b[0]);put(S.instruments.find(i=>i.id===id),d,profileSummary(pts)[1],pts);});
   });
   // 초기치가 비어 있는 새 계측기: 첫 측정값을 초기치로
-  S.instruments.filter(i=>i.siteId===site.id&&(i.initial===''||i.initial==null)).forEach(i=>{const t=typeById(i.typeId);if(t.mode==='profile'||t.basis!=='change')return;const f=readsOf(i.id)[0];if(f&&IMP.kind==='raw')i.initial=f.value;else if(IMP.kind==='disp')i.initial=0;});
-  save();IMP=null;alert(`가져오기 완료\n· 값 ${n}개 저장 (기존 값 덮어쓰기 ${over}개)\n· 새 계측기 ${made}개 등록`+(skip.length?`\n· 건너뜀: ${skip.join(', ')}`:'')+(made?'\n\n새 계측기의 위치·초기치는 [계측기] 메뉴에서 확인하세요.':''));render();
+  S.instruments.filter(i=>i.siteId===site.id&&(i.initial===''||i.initial==null)).forEach(i=>{const t=typeById(i.typeId);if(t.mode==='profile'||t.basis!=='change')return;const f=readsOf(i.id)[0];if(f&&(IMP.kind==='raw'||IMP.sheets.some(x=>x.layout==='fmt')))i.initial=f.value;else if(IMP.kind==='disp')i.initial=0;});
+  save();IMP=null;alert(`가져오기 완료\n· 값 ${n}개 저장 (기존 값 덮어쓰기 ${over}개)`+Object.keys(byT).map(k=>`\n   - ${k} ${byT[k]}개`).join('')+`\n· 새 계측기 ${made}개 등록`+(skip.length?`\n· 건너뜀: ${skip.join(', ')}`:'')+(made?'\n\n새 계측기의 위치·초기치는 [계측기] 메뉴에서 확인하세요.':''));render();
 }
 function dlTemplate(){const insts=instsOf(S.cur).filter(i=>typeById(i.typeId).mode!=='profile');
   let c='날짜,'+insts.map(i=>i.no).join(',')+'\n'+today()+','+insts.map(()=>'').join(',')+'\n';
@@ -1386,7 +1467,7 @@ function appParse(label,value){const m=String(label||'').trim().match(/^([A-Za-z
 function appSync(site,silent){const a=appSites().find(x=>x.s.name===site.link);if(!a){if(!silent)alert(`현장관리 앱에서 "${site.link}" 현장을 찾지 못했습니다.\n앱에서 현장 이름이 바뀌었으면 [현장 수정]에서 다시 연결하세요.`);return null;}
   let add=0,upd=0,newI=0;const byNo={};instsOf(site.id).forEach(i=>byNo[normKey(i.no)]=i);
   (a.s.records||[]).forEach(r=>{const date=normDate(r.date);if(!date)return;
-    appParse(r.label,r.value).forEach(p=>{let i=byNo[normKey(p.no)];
+    appParse(r.label,r.value).forEach(p=>{let i=byNo[normKey(p.no)]||findInst(site.id,p.t.id,p.no);
       if(!i){i={id:uid(),siteId:site.id,typeId:p.t.id,no:p.no,location:'',installDate:'',state:'정상',initial:'',design:'',excav:'',depth:'',interval:0.5,crit:null,memo:p.ab!=null?(p.ab?'B축':'A축'):''};S.instruments.push(i);byNo[normKey(p.no)]=i;newI++;}
       const ex=S.readings.find(x=>x.instId===i.id&&x.date===date);
       if(!ex){S.readings.push({id:uid(),instId:i.id,date,value:p.v});add++;}else if(ex.value!==p.v){ex.value=p.v;upd++;}});});
