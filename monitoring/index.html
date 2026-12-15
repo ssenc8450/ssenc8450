@@ -1174,7 +1174,7 @@ const ttl=st=>(st&&(st.title||st.name))||'';
 const SITE_F=[['name','현장 약칭 * (목록·현장관리 앱에 보이는 짧은 이름)'],['title','공사명 (보고서에 들어가는 정식 명칭)'],['location','공사 위치'],['client','발주처'],['builder','시공사'],['cm','건설사업관리단(감리)'],['excav','굴착 깊이'],['wall','흙막이 공법'],['water','차수 공법'],['support','버팀 공법'],['period','과업 기간'],['manager','계측 담당자'],['freq','보고 주기(일)']];
 const DEF_FREQ='모든 계측기 | 굴착 중 2회 / 1주\n모든 계측기 | 굴착 후 1회 / 1주';
 const DEF_CRITNOTE='※ 현장적용 계측관리기준은 지하안전영향평가 표준매뉴얼 중 P.174 중 일부 관리기준치 적용';
-function siteInfo(s){const r=rcfg(s),insts=instsOf(s.id),sts=insts.map(i=>statusOf(i,r.end));
+function siteInfo(s){const r=rcfgW(s),insts=instsOf(s.id),sts=insts.map(i=>statusOf(i,r.end));
   const lv=sts.reduce((m,x)=>x.level!==9&&x.level>m?x.level:m,-1);
   const last=sts.map(x=>x.cur&&x.cur.date).filter(Boolean).sort().pop()||'';
   const due=Math.round((new Date(r.date)-new Date(today()))/864e5);
@@ -1242,7 +1242,7 @@ function summaryHtml(ss){const co=esc(S.settings.company||'');
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>전 현장 계측 현황</title><style>@page{size:A4 landscape;margin:14mm}body{font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;color:#191919;-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{font-size:20px;margin:0 0 4px}.m{color:#555;font-size:12px;margin-bottom:12px}table{border-collapse:collapse;width:100%;font-size:11.5px}th,td{border:1px solid #9aa3ad;padding:5px 6px;text-align:center}th{background:#e9edf2;white-space:nowrap}</style></head><body><h1>전 현장 계측 현황</h1><div class="m">${co} · 기준일 ${today()} · ${ss.length}개 현장</div><table><tr><th>No</th><th>공사명</th><th>회차</th><th>계측 기간</th><th>계측기</th><th>회차 측정</th><th>계측 항목</th><th>종합 판정</th><th>관리기준 초과</th><th>담당</th></tr>${rows}</table></body></html>`;}
 function batchSummary(){const ss=bSel().length?bSel():S.sites.filter(s=>!s.closed);printDoc(summaryHtml(ss));}
 function batchNext(){const ss=bSel();if(!ss.length){alert('현장을 고르세요');return;}if(!confirm(`${ss.length}개 현장을 각각 다음 회차로 넘깁니다. 현재 회차는 발행 이력에 기록되고, 소견은 비워집니다.`))return;ss.forEach(advRound);save();closeDlg();render();toast('다음 회차로 넘겼습니다');}
-function advRound(site){const r=rcfg(site),f=+site.freq||7,lv=siteInfo(site).lv;r.hist=r.hist||[];r.hist.push({round:r.round,start:r.start,end:r.end,date:r.date,lv,at:today()});
+function advRound(site){const r=rcfgW(site),f=+site.freq||7,lv=siteInfo(site).lv;r.hist=r.hist||[];r.hist.push({round:r.round,start:r.start,end:r.end,date:r.date,lv,at:today()});
   r.round++;r.start=addDays(r.end,1);r.end=addDays(r.end,f);r.date=r.end;r.opinion='';r.notes={};r.ops={};}
 function editSite(id){
   const s=id?siteById(id):{freq:7};
@@ -1320,7 +1320,7 @@ function vAdmin(){stampFix();
   if(sub==='xtpl'){$('#main').innerHTML=nav+xtplView();return;}
   let h=nav;
   if(sub==='co')h+=`<div class="card"><h2>회사 정보 (표지·제출문·쪽 아래)</h2><div class="grid2">
-   <label>회사명<input id="cfgCo" value="${esc(st.company)}"></label><label>보고서 제목 (표지·머리말)<input id="cfgTitle" value="${esc(st.title||'계측주간보고서')}"></label>
+   <label>회사명<input id="cfgCo" value="${esc(st.company)}"></label><label>보고서 제목 (표지·머리말)<input id="cfgTitle" value="${esc(st.title||'계측주간보고서')}"></label><label>최종보고서 제목<input id="cfgTitleF" value="${esc(st.titleF||'계측최종보고서')}"></label>
    <label class="full">회사 주소<input id="cfgAddr" value="${esc(st.addr)}"></label>
    <label>대표자<input id="cfgCeo" value="${esc(st.ceo)}"></label><label>기본 작성자<input id="cfgAu" value="${esc(st.author)}"></label></div>
    <h3>직인 이미지</h3>${(()=>{const ap=appStamp(),cur=stampSrc();return `<p class="muted" style="margin:0 0 6px">보고서 제출문의 회사 이름 끝 글자 위에 찍힙니다. 배경은 투명하고 빨간 인주만 나옵니다.${ap?' 기본은 현장관리 앱에 들어 있는 회사 직인입니다.':''}</p>
@@ -1371,7 +1371,7 @@ function txCollect(){S.texts=S.texts||{};
 function txSave(){txCollect();save();toast('문구 저장됨');vAdmin();}
 function txReset(k){txCollect();delete S.texts[k];save();vAdmin();}
 function txRow(k,ri,dir){txCollect();const x=TX.find(q=>q.k===k);const v=JSON.parse(JSON.stringify(T(k)));if(dir>0)v.push(x.cols.map(()=>''));else{if(!confirm('이 줄을 지울까요?'))return;v.splice(ri,1);}S.texts[k]=v;save();vAdmin();}
-function saveCfg(){const st=S.settings;st.company=$('#cfgCo').value;st.title=$('#cfgTitle').value||'계측주간보고서';st.addr=$('#cfgAddr').value;st.ceo=$('#cfgCeo').value;st.author=$('#cfgAu').value;save();toast('저장됨');}
+function saveCfg(){const st=S.settings;st.company=$('#cfgCo').value;st.title=$('#cfgTitle').value||'계측주간보고서';if($('#cfgTitleF'))st.titleF=$('#cfgTitleF').value||'계측최종보고서';st.addr=$('#cfgAddr').value;st.ceo=$('#cfgCeo').value;st.author=$('#cfgAu').value;save();toast('저장됨');}
 function restore(inp){const f=inp.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!d.types||!d.sites)throw 0;if(!confirm('현재 데이터를 백업 파일 내용으로 바꿀까요?'))return;load(d);save();load();render();toast('복원 완료');}catch(e){alert('올바른 백업 파일이 아닙니다');}};rd.readAsText(f);}
 function resetAll(){if(!confirm('모든 현장·계측기·측정기록을 삭제합니다. 계속할까요?'))return;if(!confirm('정말 삭제할까요? 백업하지 않았다면 되돌릴 수 없습니다.'))return;localStorage.removeItem(KEY);load();render();}
 
@@ -1384,7 +1384,15 @@ function closeDlg(){$('#dlg').close();}
 function download(name,data,type){const b=new Blob([data],{type:type||'text/plain'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
 
 /* ================= 보고서 화면 ================= */
-function rcfg(site){site.report=site.report||{};const r=site.report;
+/* 보고서 종류: 주간(site.report) / 최종(site.reportF) — 보고서 화면에서 고른 종류를 씀 */
+const isFin=site=>!!site&&site.rkind==='final';
+function rcfg(site){return isFin(site)?rcfgF(site):rcfgW(site);}
+function rcfgF(site){const w=rcfgW(site);site.reportF=site.reportF||{};const r=site.reportF;
+  if(!r.start||!r.end){const ds=finSpan(site);if(!r.start)r.start=ds[0]||w.start;if(!r.end)r.end=ds[1]||w.end;}
+  if(!r.date)r.date=today();r.round=w.round;if(r.author==null)r.author=w.author;if(r.opinion==null)r.opinion='';r.photos=r.photos||JSON.parse(JSON.stringify(w.photos||[]));r.notes=r.notes||{};return r;}
+/* 이 현장 첫 측정일 ~ 마지막 측정일 */
+function finSpan(site){const ids=new Set(instsOf(site.id).map(i=>i.id));let a=null,b=null;S.readings.forEach(x=>{if(!ids.has(x.instId))return;const d=dday(x.date);if(!a||d<a)a=d;if(!b||d>b)b=d;});return [a,b];}
+function rcfgW(site){site.report=site.report||{};const r=site.report;
   if(!r.end)r.end=today();if(!r.start)r.start=addDays(r.end,-(+site.freq||7)+1);if(!r.date)r.date=r.end;if(!r.round)r.round=1;if(r.author==null)r.author=S.settings.author||site.manager||'';if(r.opinion==null)r.opinion='';
   r.photos=r.photos||[];r.notes=r.notes||{};return r;}
 function vReport(){stampFix();setTimeout(mapFix,50);
@@ -1393,7 +1401,8 @@ function vReport(){stampFix();setTimeout(mapFix,50);
   $('#main').innerHTML=`<div class="card"><h2>보고서 작성 — ${esc(site.name)}</h2>
    <label style="display:block;margin-bottom:10px">공사명 <span class="muted">(표지·공사개요에 들어가는 정식 명칭 — 현장 약칭과 따로 씁니다)</span><input id="rTitle" value="${esc(site.title||'')}" placeholder="예: 서초동 1542-5 SLI 평생교육원 사옥 신축공사" style="width:100%;margin-top:4px"></label>
    <label style="display:block;margin-bottom:10px">현장 주소 <span class="muted">(공사위치로 보고서에 들어가고, 위치도 지도를 이 주소로 만듭니다)</span><span class="row" style="margin-top:4px;flex-wrap:nowrap"><input id="rAddr" value="${esc(site.location||'')}" placeholder="예: 서울특별시 서초구 서초동 1542-5" style="flex:1;min-width:0" onkeydown="if(event.key==='Enter'){event.preventDefault();kmapOpen();}"><button class="btn" style="white-space:nowrap" onclick="kmapOpen()">🗺 카카오맵 위치도</button></span></label>
-   <div class="row"><label>회차<input type="number" id="rRound" value="${r.round}" min="1" style="width:80px"></label><label>계측 기간 시작<input type="date" id="rStart" value="${r.start}"></label><label>계측 기간 종료<input type="date" id="rEnd" value="${r.end}"></label><label>보고일<input type="date" id="rDate" value="${r.date}"></label></div>${(r.hist||[]).length?`<details style="margin-top:8px"><summary class="muted" style="cursor:pointer">발행 이력 ${r.hist.length}건</summary><table class="t" style="margin-top:6px"><tr><th>회차</th><th>계측 기간</th><th>보고일</th><th>종합 판정</th></tr>${r.hist.slice().reverse().map(x=>`<tr><td>제${x.round}회</td><td>${x.start} ~ ${x.end}</td><td>${x.date}</td><td>${x.lv>=0?pill(x.lv):pill(9)}</td></tr>`).join('')}</table></details>`:''}</div>
+   <div class="row" style="margin-bottom:10px;align-items:center"><span class="muted">보고서 종류</span><div class="subnav" style="margin:0">${[['','주간보고서'],['final','최종보고서']].map(([k,v])=>`<button class="${(site.rkind||'')===k?'on':''}" onclick="rSave();curSite().rkind='${k}';save();vReport()">${v}</button>`).join('')}</div>${isFin(site)?'<span class="muted" style="font-size:12.5px">계측 전체 기간의 최종 결과로 만듭니다 (초기치 · 최종값 · 최종 변위량 · 최대 변위량). 주간보고서 회차·소견은 그대로 남아 있습니다.</span>':''}</div>
+   <div class="row">${isFin(site)?`<input type="hidden" id="rRound" value="${r.round}"><button class="btn sm" style="align-self:flex-end" onclick="const sp=finSpan(curSite());$('#rStart').value=sp[0]||'';$('#rEnd').value=sp[1]||'';rSave();rPreview();">↺ 첫 측정일 ~ 마지막 측정일</button>`:`<label>회차<input type="number" id="rRound" value="${r.round}" min="1" style="width:80px"></label>`}<label>계측 기간 시작<input type="date" id="rStart" value="${r.start}"></label><label>계측 기간 종료<input type="date" id="rEnd" value="${r.end}"></label><label>보고일<input type="date" id="rDate" value="${r.date}"></label></div>${(r.hist||[]).length?`<details style="margin-top:8px"><summary class="muted" style="cursor:pointer">발행 이력 ${r.hist.length}건</summary><table class="t" style="margin-top:6px"><tr><th>회차</th><th>계측 기간</th><th>보고일</th><th>종합 판정</th></tr>${r.hist.slice().reverse().map(x=>`<tr><td>제${x.round}회</td><td>${x.start} ~ ${x.end}</td><td>${x.date}</td><td>${x.lv>=0?pill(x.lv):pill(9)}</td></tr>`).join('')}</table></details>`:''}</div>
    <div class="card"><h2>사진 · 도면</h2><p class="muted">사진은 자동으로 줄여서 저장됩니다. 위치도·평면도는 현장마다 한 번만 올리면 매 회차 그대로 쓰입니다.</p>
    <h3>1.2.2 과업대상 구간 (위치도) · 부록 계측기 평면도</h3><div class="imgs">
     ${slot(site.mapImg,'위치도'+(site.mapGeo?' (카카오맵)':''),"pickImage(d=>{rSave();const s=curSite();s.mapImg=d;delete s.mapGeo;save();vReport();})","rSave();delete curSite().mapImg;delete curSite().mapGeo;save();vReport()",null,mapHtml(site)).replace('사진 선택</button>','사진 선택</button><button class="btn sm" onclick="kmapOpen()">🗺 카카오맵</button>')}
@@ -1406,7 +1415,7 @@ function vReport(){stampFix();setTimeout(mapFix,50);
     ${types.map(t=>{const g=opGen(site,t),o=r.ops&&r.ops[t.id],ed=o!=null&&o.trim();return `<label style="display:block;margin-bottom:10px"><span class="row" style="justify-content:space-between"><b>${esc(t.name)} 분석 소견</b><span class="muted" id="opst_${t.id}">${ed?'✎ 이번 회차 직접 수정함':'기본 문구 자동'}</span></span><textarea data-op="${t.id}" data-gen="${esc(g)}" style="min-height:110px">${esc(ed?sgFix(t,o):g)}</textarea>${ed?`<button class="btn sm" style="margin-top:4px" onclick="event.preventDefault();delete rcfg(curSite()).ops['${t.id}'];save();vReport()">↺ 기본 문구로 되돌리기</button>`:''}</label>`;}).join('')}
     <h3>종합 분석 소견</h3><textarea id="rOp" style="min-height:140px" placeholder="비워두면 자동 작성된 소견이 들어갑니다">${esc(opClean(r.opinion,site))}</textarea>
     <div class="row" style="margin-top:8px"><button class="btn" onclick="rSave();$('#rOp').value=autoOpinion(curSite());rSave();rPreview()">✨ 종합 소견 자동 작성</button></div></div>
-   <div class="card"><div class="row"><button class="btn" onclick="rPreview()">↻ 미리보기</button><button class="btn pri" onclick="rPrint()">🖨 인쇄 / PDF</button><button class="btn" onclick="rHtml()">HTML 저장</button><button class="btn" onclick="dsDialog()">📊 엑셀 데이터시트 (회사 양식)</button><button class="btn" onclick="rCsv()">엑셀(CSV) 저장</button><span style="flex:1"></span><button class="btn" onclick="rNext()">다음 회차로 ›</button></div>
+   <div class="card"><div class="row"><button class="btn" onclick="rPreview()">↻ 미리보기</button><button class="btn pri" onclick="rPrint()">🖨 인쇄 / PDF</button><button class="btn" onclick="rHtml()">HTML 저장</button><button class="btn" onclick="dsDialog()">📊 엑셀 데이터시트 (회사 양식)</button><button class="btn" onclick="rCsv()">엑셀(CSV) 저장</button><span style="flex:1"></span>${isFin(site)?'':'<button class="btn" onclick="rNext()">다음 회차로 ›</button>'}</div>
    <p class="muted">PDF로 저장하려면 인쇄 창에서 대상을 'PDF로 저장'으로 고르세요. 용지 A4, 여백 '기본값', '배경 그래픽' 체크를 권장합니다.</p></div>
    <iframe class="prev" id="rFrame" title="보고서 미리보기"></iframe>`;
   document.querySelectorAll('#main input,#main textarea').forEach(el=>{if(el.type!=='file')el.addEventListener('change',()=>{rSave();rPreview();});});
@@ -1417,7 +1426,7 @@ function rSave(){const r=rcfg(curSite());if(!$('#rRound'))return;if($('#rAddr'))
   [0,1,2,3].forEach(k=>{const el=$('#rCap'+k);if(el&&r.photos[k])r.photos[k].cap=el.value;else if(el&&el.value){r.photos[k]={cap:el.value};}});save();}
 function rPreview(){rSave();const site=curSite(),r=rcfg(site);document.querySelectorAll('[data-op]').forEach(el=>{const id=el.dataset.op;if(r.ops&&r.ops[id]!=null){const st=$('#opst_'+id);if(st)st.textContent='✎ 이번 회차 직접 수정함';return;}const t=typeById(id);if(!t)return;const g=opGen(site,t);el.dataset.gen=g;el.value=g;});$('#rFrame').srcdoc=buildReport(site);}
 function rPrint(){rPreview();const f=$('#rFrame');setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print();},500);}
-function rName(site,ext){const r=rcfg(site);return `${r.round}회차_${ttl(site).replace(/[\\/:*?"<>|]/g,'_')}_계측보고서_${r.date}.${ext}`;}
+function rName(site,ext){const r=rcfg(site);return `${isFin(site)?'최종':r.round+'회차'}_${ttl(site).replace(/[\\/:*?"<>|]/g,'_')}_계측${isFin(site)?'최종':''}보고서_${r.date}.${ext}`;}
 function rHtml(){rSave();download(rName(curSite(),'html'),buildReport(curSite()),'text/html');}
 function rNext(){rSave();const site=curSite(),r=rcfg(site),f=+site.freq||7;
   if(!confirm(`제${r.round+1}회 보고서로 넘어갑니다. (기간 ${addDays(r.end,1)} ~ ${addDays(r.end,f)})\n종합 소견·추가 소견은 비워지고, 사진은 그대로 유지됩니다.`))return;
@@ -1449,7 +1458,7 @@ const DEF_OP={
 const OP_VARS='{항목} 계측기 이름 · {개소} 설치 개소 · {측정개소} 금회 측정 개소 · {범위} 판정값 범위(예: 3.03mm ~ 6.88mm) · {측정범위} 측정값 그대로의 범위 · {최대} 최대값(계측기 번호) · {허용비} 허용치 대비 최대 % · {기준비} 1차 관리기준치 대비 최대 % · {판정} 관리기준 판정 문장 · {금주}/{주간} 보고 주기에 맞춘 말 · {목적} 소견 문구';
 const sgFix=(t,x)=>{if(!t||t.code!=='SG')return x;x=String(x).replace(/초기치\s*대비\s*변위량은/g,'초기치 대비 응력 변화량은').replace(/측정 응력은/g,'초기치 대비 응력 변화량은');if(sgForce(t))x=x.replace(/작용하는 응력을/g,'작용하는 축력을').replace(/응력 변화량은/g,'축력 변화량은');return x;};
 const opTpl=t=>sgFix(t,(t.op&&t.op.trim())||DEF_OP[t.code]||DEF_OP._);
-function typeBullets(t,ss,site){
+function typeBullets(t,ss,site){if(isFin(site))return finBullets(t,ss,site);
   const w=PW(site),u=vunit(t),act=ss.filter(s=>!s.state),meas=act.filter(s=>s.cur);
   const rg=(a,d)=>{const lo=Math.min(...a),hi=Math.max(...a);return lo===hi?`${fmt(lo,d)}${u}`:`${fmt(lo,d)}${u} ~ ${fmt(hi,d)}${u}`;};
   const ended=ss.filter(s=>s.state==='종료');
@@ -1483,7 +1492,7 @@ const opLines=(site,t)=>{const r=rcfg(site),o=r.ops&&r.ops[t.id];return (o!=null
 /* 예전에 저장된 소견에서 '금회(제N회) 계측은 … 실시하였다.' 줄을 빼고 번호를 다시 매김 */
 function opClean(t,site){t=String(t||'');if(site){const nw={};autoOpinion(site).split('\n').forEach(l=>{const m=l.match(/^\s*-\s*(.+?)\s*:/);if(m)nw[m[1]]=l;});t=t.split('\n').map(l=>{const m=l.match(/^\s*-\s*(.+?)\s*:\s*최대/);return m&&nw[m[1]]?nw[m[1]]:l;}).join('\n');}t=t.replace(/\s*—\s*1차 관리기준\([^)\n]*\)의\s*[\d.,]+%\s*(?:수준|로 초과)/g,'');if(!/금회\(제\s*\d+\s*회\)\s*계측은[^\n]*실시하였다\./.test(t))return t;let k=1;
   return t.split('\n').filter(l=>!/^\s*\d+\.\s*금회\(제\s*\d+\s*회\)\s*계측은[^\n]*실시하였다\.\s*$/.test(l)).map(l=>l.replace(/^(\s*)\d+\.\s/,(m,sp)=>`${sp}${k++}. `)).join('\n');}
-function autoOpinion(site){
+function autoOpinion(site){if(isFin(site))return finOpinion(site);
   const r=rcfg(site),insts=instsOf(site.id),sts=insts.map(i=>statusOf(i,r.end)),w=PW(site);
   const act=sts.filter(s=>!s.state),inPer=act.filter(s=>s.cur&&s.cur.date>=r.start);
   const L=[];let k=1;
@@ -1554,6 +1563,8 @@ const TX=[
   ['- 측정기 추가설치, 측정빈도 증가\n- 주변지반 및 시설물 육안점검\n- 관리기준치 검토 → 계측체제 강화 → 보고서 작성\n- 계측결과보고 → 현장소장','- 시설물 점검, 지반 정밀관찰\n- 변위진행 상황기록\n- 계측체제 강화 및 공사중단 여부검토\n- 본사 기술진 현장조사 및 시설물 이상 유무 확인\n- 필요시 외부전문기관 용역시행\n- 보완공법 시공방안작성, 보완방법 보고','- 시설물 점검, 지반 정밀관찰, 변위진행 상황확인\n- 비상주 건설사업관리기술인 현장정밀조사 → 계측 등 원인분석 → 보완공법 제시\n- 현장상황 점검, 계측체제 강화\n- 공사 중단여부 검토, 필요시 응급보강지지\n- 보완공법 결정 및 시행계획 보고','- 현장상황 조사\n- 보완공법 검토 승인'],
   ['- 측정기 추가설치 및 측정빈도 증가 대책 수립\n- 주변지반 및 시설물 일체 점검\n- 관리기준치 검토 → 계측체제 강화 → 보고서 작성','- 공사중지(안전시공 대책 수립시 까지)\n- 되메우기 등 굴착심도 저감\n- 시공방법의 변경, 재설계 추진계획 작성\n- 지반조사 및 응급보강 조치\n- 외부기관 안전진단(점검) 실시\n- 대체공법 강구 재설계 추진계획 등 시행방안 보고\n- 계측시스템 개선(수동 → 자동화)','- 공사중지 및 현장점검\n- 되메우기 등 굴착심도 저감 검토\n- 비상주 건설사업관리기술인 보강공사 실시결과 검토, 대책공법 및 재설계 검토, 원인분석\n- 재설계 추가계획 및 대체공법 시행계획 검토\n- 대체공법 및 재설계추진계획 시행방안 승인요청\n- 계측시스템 개선(수동 → 자동화)','- 현장상황 조사 → 본사 PM보고 → 관계기관 보고\n- 대체공법 검토\n- 계측기 시스템 변경 승인\n- 재설계 보강공법 검토 승인']]},
  {k:'opEnd',g:'제5장 소견',l:'종합 소견 자동 작성 마지막 문장',kind:'text',def:'현장담당자는 굴착공사로 인한 계측기 설치 구역 외 인접도로, 배면지반 등에 대한 지속적인 육안 관찰이 필요하며, 이상 징후 발생 시 즉시 관계자에게 통보하여 안전 조치를 취하도록 한다.'},
+ {k:'submitF',g:'표지·제출문',l:'최종보고서 제출문 본문',kind:'text',def:'계측용역 결과에 대한 최종 계측 결과를 본 보고서로 제출합니다. 본 과업이 수행되는 동안 협조해 주신 현장 관계자 여러분께 깊은 감사를 드립니다.'},
+ {k:'opEndF',g:'제5장 소견',l:'최종보고서 소견 마지막 문장 (현장담당자)',kind:'text',def:'현장담당자는 계측 종료 이후에도 인접도로, 배면지반 및 인접 구조물에 대한 육안 관찰을 통해 이상 징후 발생 여부를 지속적으로 확인하는 것이 필요한 것으로 사료된다.'},
  {k:'apxSub',g:'부록',l:'부록 표지 부제',kind:'line',def:'[ 계측 DATA ]'}
 ];
 const LAYOUT=[['photos','1.2.3 사진 대지'],['steps','1.1.2 과업 범위 단계 그림'],['schem','2.1.2 계측기 설치위치 예시 그림'],['wall','2.2.2 벽체 종류별 변위량 표'],['inst312','3.1.2 계측기 현황 표'],['ch4','제4장 대응방안 (관리체계 표)'],['roles','제4장 단계별 기관 조치 표'],['charts5','제5장 항목별 경시변화 그래프'],['apx','부록 (평면도·Data Sheet)']];
@@ -1577,8 +1588,44 @@ function photoGrid(ph){const a=(ph||[]).filter(p=>p&&p.img);if(!a.length)return 
   return `<table class="pg2">${[0,2].map(k=>a[k]?`<tr>${[a[k],a[k+1]].map(p=>p?`<td><div class="pimg"><img src="${p.img}"></div><div class="pc">${esc(p.cap||'')}</div></td>`:'<td></td>').join('')}</tr>`:'').join('')}</table>`;}
 
 /* 5장 결과표 열 너비: 관리번호 13% · 판정 9% 는 모든 표 같게, 나머지는 똑같이 나눔 */
+/* ================= 최종보고서 : 계측 전체 기간의 최종 결과 ================= */
+const finName=t=>t.basis==='value'?'최대값':t.code==='SG'?(sgForce(t)?'축력 변화량':'응력 변화량'):t.code==='L'?'하중 변화량':'변위량';
+/* 계측기 하나: 최종값·최대값(발생일)·최종 판정·기간 중 최고 단계 */
+function finInfo(s,t,until){const i=s.inst,rs=readsOf(i.id,until);if(!rs.length)return null;const c=critOf(i,t);
+  let mx=null,hl=0;rs.forEach(r=>{const v=t.basis==='value'?+r.value:shownOf(i,t,r);if(v==null||!isFinite(v))return;if(!mx||Math.abs(v)>Math.abs(mx.v))mx={v,r};const lv=levelOf(metricOf(i,t,r),c);if(lv<9&&lv>hl)hl=lv;});
+  const cur=rs[rs.length-1],fv=shownOf(i,t,cur);let fl=levelOf(metricOf(i,t,cur),c);const rc=rateOf(t);if(rc){const rv=rateVal(i,t,rs);if(rv!=null)fl=Math.max(fl===9?0:fl,levelOf(rv,rc));}if(fl===9)fl=0;
+  return {cur,fv,mx,hl:Math.max(hl,fl),fl};}
+function finBullets(t,ss,site){const r=rcfg(site),u=vunit(t),nm=finName(t);
+  const F=ss.map(s=>({s,f:finInfo(s,t,r.end)})).filter(x=>x.f);if(!F.length)return [`${t.name}는 계측기간 중 측정된 자료가 없다.`];
+  const rg=a=>{a=a.filter(x=>x!=null&&isFinite(x));if(!a.length)return '-';const lo=fmt(Math.min(...a),t.dec),hi=fmt(Math.max(...a),t.dec);return lo===hi?`${lo}${u}`:`${lo}${u} ~ ${hi}${u}`;};
+  const vals=t.basis==='value'?F.map(x=>x.f.mx&&x.f.mx.v):F.map(x=>x.f.fv);
+  const fmax=Math.max(...F.map(x=>x.f.fl)),hmax=Math.max(...F.map(x=>x.f.hl));
+  const jd=fmax>0?`최종 계측 결과 일부 계측기가 ${fmax}차 관리기준치를 초과한 것으로 나타났다.`:hmax>0?'계측기간 중 일부 계측기에서 관리기준치를 초과한 바 있으나, 최종 계측 결과는 1차 관리기준치 이내로 나타났다.':'계측기간 동안 1차 관리기준치 이내로 안정적으로 관리되었다.';
+  return [`${t.name} ${F.length}개소에 대하여 계측기간 동안 측정·분석한 결과, ${t.basis==='value'?'계측기간 중 '+nm:'초기치 대비 최종 '+nm}은 ${rg(vals)}로 ${jd}`];}
+function finOpinion(site){const r=rcfg(site),insts=instsOf(site.id),L=[];let k=1,fmax=0,hmax=0;const per=[];
+  S.types.forEach(t=>{const ss=insts.filter(i=>i.typeId===t.id).map(i=>statusOf(i,r.end));const F=ss.map(s=>finInfo(s,t,r.end)).filter(Boolean);if(!F.length)return;
+    F.forEach(f=>{fmax=Math.max(fmax,f.fl);hmax=Math.max(hmax,f.hl);});const v=(t.basis==='value'?F.map(f=>f.mx&&f.mx.v):F.map(f=>f.fv)).filter(x=>x!=null&&isFinite(x));if(!v.length)return;
+    const lo=fmt(Math.min(...v),t.dec),hi=fmt(Math.max(...v),t.dec),u=vunit(t);per.push(`   - ${t.name} : ${t.basis==='value'?'최대':'최종'} ${lo===hi?lo+u:`${lo}${u} ~ ${hi}${u}`}`);});
+  L.push(`${k++}. 계측기간(${kdot(r.start)} ~ ${kdot(r.end)}) 동안 측정·분석한 결과, `+(fmax>0?`최종 계측 결과 ${fmax}차 관리기준치를 초과한 계측기가 있어 해당 구간 주변 지반·시설물에 대한 점검 및 지속적인 관찰이 필요한 것으로 판단된다.`:hmax>0?'계측기간 중 일부 계측기에서 관리기준치를 초과한 바 있으나, 최종 계측 결과 전 계측기가 1차 관리기준치 이내로 나타나 흙막이 가시설 및 주변 지반·인접 구조물은 안정한 상태로 판단된다.':'전 계측기가 1차 관리기준치 이내로 관리되어 흙막이 가시설 및 주변 지반·인접 구조물은 안정한 상태로 판단된다.'));
+  L.push(...per);
+  if(T('opEndF').trim())L.push(`${k++}. ${T('opEndF').trim()}`);return L.join('\n');}
+function ch5Final(t,ss,site){const r=rcfg(site),prof=t.mode==='profile',useH=!!t.hCoef,ratio=t.basis==='ratio',val=t.basis==='value',d=t.dec,u=vunit(t),nm=finName(t).replace(' 변화량','');
+  const anyAbs=ss.some(s=>s.c);const critStr=s=>s.c?s.c.map(v=>critCell(t,v,s.inst)):(s.rc?s.rc.map(v=>t.rateDays==1?`${fmt(v,d)}${u}/<br>day`:`${fmt(v,d)}${u}<br>(${t.rateDays}일)`):['-','-','-']);
+  const cs=ss.map(s=>critStr(s).join('|'));const merge=cs.every(x=>x===cs[0]);
+  const showIF=!val&&!prof;const nc=1+(useH?1:0)+(showIF?2:0)+(val?0:1)+(prof?1:0)+2+3+1;
+  let h=`<table class="g r5">${r5Cols(nc)}<thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${showIF?`<th rowspan="2">초기치<br>(${u})</th><th rowspan="2">최종값<br>(${u})</th>`:''}${val?'':`<th rowspan="2">최종<br>${nm}<br>(${u})</th>`}${prof?'<th rowspan="2">깊이</th>':''}<th rowspan="2">${val?'최대값':'최대<br>'+nm}<br>(${u})</th><th rowspan="2">발생일</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr><tr><th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
+  ss.forEach((s,j)=>{const i=s.inst,f=finInfo(s,t,r.end);
+    h+=`<tr${f&&f.fl>=1?' class="hl"':''}><td class="c"><b>${esc(i.no)}</b></td>${useH?`<td class="c">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}`;
+    if(!f)h+=`<td class="c st-cell" colspan="${(showIF?2:0)+(val?0:1)+(prof?1:0)+2}">${esc(s.state||'미측정')}</td>`;
+    else{const iv=ratio?mval(t,base0(i)):base0(i),fv=ratio?mval(t,+f.cur.value):+f.cur.value,mv=f.mx?f.mx.v:null;
+      h+=(showIF?`<td class="n">${fmt(iv,d)}</td><td class="n">${fmt(fv,d)}</td>`:'')+(val?'':`<td class="n">${sgn(f.fv,d)}</td>`)+(prof?`<td class="c">${f.cur.depth!=null?'-'+f.cur.depth+'m':'-'}</td>`:'')+`<td class="n">${mv==null?'-':val?fmt(mv,d):sgn(mv,d)}${prof&&f.mx&&f.mx.r.depth!=null?`<div style="font-size:7pt">(-${f.mx.r.depth}m)</div>`:''}</td><td class="c ed">${f.mx?esc(dday(f.mx.r.date)):'-'}</td>`;}
+    if(!merge)h+=critStr(s).map(x=>`<td class="c">${x}</td>`).join('');else if(j===0)h+=critStr(s).map(x=>`<td class="c" rowspan="${ss.length}">${x}</td>`).join('');
+    h+=`<td class="c">${f?`<b class="jd jd${f.fl}">${ST[f.fl].k}</b>`:'-'}</td></tr>`;});
+  h+='</table>'+(val?'<p class="note">※ 최대값 : 계측기간 중 측정된 최대값</p>':`<p class="note">※ 최종 ${nm} = 최종값 − 초기치, 최대 ${nm} = 계측기간 중 초기치 대비 최대값${prof?' (심도별 최대)':''}</p>`);
+  if(ratio)h+=`<p class="note">※ 관리기준치 = 허용치 × ${full3(t.levels)?t.levels.map(v=>+(v/100).toFixed(2)).join(' / '):'-'} (1차/2차/3차, 3차 = 허용치) — 초기치 대비 변화량에 적용</p>`;
+  return h;}
 const r5Cols=n=>`<colgroup><col style="width:13%">${Array.from({length:n-2},()=>`<col style="width:${(78/(n-2)).toFixed(3)}%">`).join('')}<col style="width:9%"></colgroup>`;
-function ch5Table(t,ss,site){
+function ch5Table(t,ss,site){if(isFin(site))return ch5Final(t,ss,site);
   const w=PW(site),prof=t.mode==='profile',useH=!!t.hCoef,init=t.basis==='change'&&!prof,ratio=t.basis==='ratio';
   const d=t.dec,u=vunit(t);
   const anyAbs=ss.some(s=>s.c);
@@ -2207,20 +2254,20 @@ function profileTable(ser,full){
 const keepEnd=h=>h.split(/(<br\s*\/?>)/i).map(seg=>/^<br/i.test(seg)?seg:seg.replace(/(\S+)\s+(\S+)\s*$/,'<span style="white-space:nowrap">$1 $2</span>')).join('');
 function buildReport(site){const p=_SGSID;_SGSID=site&&site.id;try{return buildReport0(site);}finally{_SGSID=p;}}
 function buildReport0(site){
-  const r=rcfg(site),insts=instsOf(site.id),sts=insts.map(i=>statusOf(i,r.end)),st=S.settings,co=st.company||'',title=st.title||'계측주간보고서';
+  const r=rcfg(site),insts=instsOf(site.id),sts=insts.map(i=>statusOf(i,r.end)),st=S.settings,co=st.company||'',FIN=isFin(site),title=FIN?(st.titleF||'계측최종보고서'):(st.title||'계측주간보고서');
   const types=S.types.filter(t=>insts.some(i=>i.typeId===t.id));
   const opinion=(r.opinion&&r.opinion.trim())?opClean(r.opinion,site):autoOpinion(site);
   site.plan=site.plan||{};
   const hasPhotos=LY('photos')&&(r.photos||[]).some(p=>p&&p.img);
   const chs=[['ch1'],['ch2'],['ch3']].concat(LY('ch4')||LY('roles')?[['ch4']]:[]).concat([['ch5']]);const CN={};chs.forEach((c,i)=>CN[c[0]]=i+1);
   /* 표지 */
-  let b=`<section class="cover"><div class="cv-box"><div class="bar"></div><div class="cv-site">${esc(ttl(site))}</div><div class="cv-title">${esc(title)}(${r.round}회)</div><div class="bar"></div></div>
+  let b=`<section class="cover"><div class="cv-box"><div class="bar"></div><div class="cv-site">${esc(ttl(site))}</div><div class="cv-title">${esc(title)}${FIN?'':`(${r.round}회)`}</div><div class="bar"></div></div>
    <div class="cv-per">계측기간 : ${kdot(r.start)} ~ ${kdot(r.end)}</div>
    <div class="cv-date">${kdot(r.date)}</div><div class="cv-bot"><div class="cv-co">${esc(co)}</div></div></section>`;
   /* 제출문 */
   b+=`<section class="pg submit"><div class="sub-t">提 &nbsp; 出 &nbsp; 文</div>
-   <p class="body">${keepEnd(cellH(T('submit')))}</p>
-   <table class="sinfo"><tr><th>공 사 명</th><td>${esc(ttl(site))}</td></tr><tr><th>보고 회차</th><td>제 ${r.round} 회</td></tr><tr><th>계측 기간</th><td>${kdot(r.start)} ~ ${kdot(r.end)}</td></tr>${site.client?`<tr><th>발 주 처</th><td>${esc(site.client)}</td></tr>`:''}${site.builder?`<tr><th>시 공 사</th><td>${esc(site.builder)}</td></tr>`:''}</table>
+   <p class="body">${keepEnd(cellH(T(FIN?'submitF':'submit')))}</p>
+   <table class="sinfo"><tr><th>공 사 명</th><td>${esc(ttl(site))}</td></tr><tr><th>${FIN?'보고 구분':'보고 회차'}</th><td>${FIN?'최종 보고':`제 ${r.round} 회`}</td></tr><tr><th>계측 기간</th><td>${kdot(r.start)} ~ ${kdot(r.end)}</td></tr>${site.client?`<tr><th>발 주 처</th><td>${esc(site.client)}</td></tr>`:''}${site.builder?`<tr><th>시 공 사</th><td>${esc(site.builder)}</td></tr>`:''}</table>
    <div class="sdate">${kdot(r.date)}</div>
    <div class="sco"><div class="sbox">
      <div class="cname">${(()=>{const ch=[...co.replace(/\s+/g,'')];const last=ch.pop()||'';return ch.map(c=>`<span>${esc(c)}</span>`).join('')+`<span class="slast">${esc(last)}${stampSrc()?`<img class="stamp" src="${stampSrc()}">`:''}</span>`;})()}</div>${st.ceo?`<div class="ceo">대표 ${esc(st.ceo)}</div>`:''}</div></div></section>`;
@@ -2280,9 +2327,9 @@ function buildReport0(site){
     if(LY('roles'))RO.forEach((cells,k)=>{const lv=k+1;m+=`<section class="${(k%2===0)?'pg':''} role">${first&&k===0?CH(CN.ch4,esc(T('ch4'))):''}<div class="role-h lv${Math.min(lv,3)}">${lv}차 관리기준치 초과시 <small>(${lv}단계 : ${['주의','경보','위험'][k]||''}단계)</small></div><table class="g roles"><tr><th>계 측 사</th><th>시 공 사</th></tr><tr><td>${cellH(cells[0])}</td><td>${cellH(cells[1])}</td></tr><tr><th>건설사업관리단</th><th>발 주 처</th></tr><tr><td>${cellH(cells[2])}</td><td>${cellH(cells[3])}</td></tr></table></section>`;});
   }
   /* 제5장 */
-  m+=`<section class="pg">${CH(c5,esc(T('ch5')))}<p class="period">■ 계측기간 : ${kdot(r.start)} ~ ${kdot(r.end)} (제 ${r.round} 회)</p>`;
+  m+=`<section class="pg">${CH(c5,esc(T('ch5')))}<p class="period">■ 계측기간 : ${kdot(r.start)} ~ ${kdot(r.end)} ${FIN?'(최종)':`(제 ${r.round} 회)`}</p>`;
   types.forEach((t,k)=>{const ss=sts.filter(s=>s.type.id===t.id);const li=insts.filter(i=>i.typeId===t.id&&(!stAt(i,r.end)||stAt(i,r.end)==='부재'));
-    m+=`<div class="t5">${SEC(c5+'.'+(k+1),esc(t.name))}${(x=>ss.length<=24?`<div class="kp">${x}</div>`:x)(ch5Table(t,ss,site)+BOX(BUL(opLines(site,t).map(esc))))}${LY('charts5')&&li.length?typeCharts(t,li,r.end,{W:680,H:220,per:8,last:12}).map(c=>`<div class="fig">${c.html}</div>`).join(''):''}</div>`;});
+    m+=`<div class="t5">${SEC(c5+'.'+(k+1),esc(t.name))}${(x=>ss.length<=24?`<div class="kp">${x}</div>`:x)(ch5Table(t,ss,site)+BOX(BUL(opLines(site,t).map(esc))))}${LY('charts5')&&li.length?typeCharts(t,li,r.end,{W:680,H:220,per:8,last:FIN?0:12}).map(c=>`<div class="fig">${c.html}</div>`).join(''):''}</div>`;});
   m+=`<div class="t5">${SEC(c5+'.'+(types.length+1),'종합 분석 소견')}<div class="op">${esc(opinion)}</div></div></section>`;
   /* 부록 */
   if(LY('apx')){
@@ -2293,7 +2340,7 @@ function buildReport0(site){
     types.forEach((t,k)=>{const li=insts.filter(i=>i.typeId===t.id&&(!stAt(i,r.end)||stAt(i,r.end)==='부재'||readsOf(i.id).length));
       m+=`<section class="pg">${SEC('부록 '+(k+2),esc(t.name)+' Data Sheet')}${dataSheet(t,li,r)||'<p class="para">측정 기록 없음</p>'}</section>`;});
   }
-  const pmb=`@top-center{content:${cssq(title.split('').join(' '))};font-size:9pt;color:#555;border-bottom:.6pt solid #888;vertical-align:bottom;padding-bottom:2mm;margin-bottom:7mm}@top-right{content:${cssq('제'+r.round+'회')};font-size:8pt;color:#888;vertical-align:bottom;padding-bottom:2mm;margin-bottom:7mm}@bottom-center{content:"- " counter(page) " -";font-size:9pt;color:#555}@bottom-right{content:${cssq(co)};font-size:8pt;color:#999}`;
+  const pmb=`@top-center{content:${cssq(title.split('').join(' '))};font-size:9pt;color:#555;border-bottom:.6pt solid #888;vertical-align:bottom;padding-bottom:2mm;margin-bottom:7mm}@top-right{content:${cssq(FIN?'최종':'제'+r.round+'회')};font-size:8pt;color:#888;vertical-align:bottom;padding-bottom:2mm;margin-bottom:7mm}@bottom-center{content:"- " counter(page) " -";font-size:9pt;color:#555}@bottom-right{content:${cssq(co)};font-size:8pt;color:#999}`;
   const css=RCSS+`@page planL{size:A4 landscape;margin:16mm 14mm 12mm;${pmb}}@page{${pmb}}@page:first{@top-center{content:none;border:0}@top-right{content:none}@bottom-center{content:none}@bottom-right{content:none}}`;
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(rName(site,'').slice(0,-1))}</title><style>${css}</style></head><body>${b}${m}</body></html>`;
 }
@@ -2303,13 +2350,13 @@ const RCSS=`@page{size:A4;margin:26mm 16mm 16mm}
 @media screen{body{background:#e9edf2}section{max-width:800px;margin:0 auto 18px;background:#fff;padding:36px 40px;box-shadow:0 1px 4px rgba(0,0,0,.15)}}
 img{max-width:100%}
 /* 표지 */
-.cover{height:257mm;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0!important}
+.cover{height:248mm;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0!important}
 .cv-box{width:78%;margin-top:16mm}.bar{height:9px;background:linear-gradient(90deg,#4a4f57,#7d838c);border-radius:1px}
 .cv-site{font-size:15pt;margin:20px 0 6px;color:#222;word-break:keep-all}.cv-title{font-size:30pt;font-weight:800;letter-spacing:1px;margin:0 0 20px;color:#0d1b2a}
 .cv-per{margin-top:14mm;font-size:11pt;color:#555}
 .cv-bot{margin-bottom:28mm}.cv-date{font-size:13pt;font-weight:700;margin:auto 0}.cv-co{font-size:19pt;font-weight:800;letter-spacing:2px}
 /* 제출문 */
-.submit{display:flex;flex-direction:column;min-height:257mm}
+.submit{display:flex;flex-direction:column;min-height:248mm}
 .sub-t{margin:22mm auto 16mm;font-size:22pt;font-weight:800;letter-spacing:6px;border-top:2.5px solid #333;border-bottom:2.5px solid #333;padding:8px 46px;color:#0d1b2a}
 .submit .body{font-size:12pt;line-height:2.1;text-indent:1em;word-break:keep-all;margin:0 6mm}
 table.sinfo{margin:14mm auto 0;border-collapse:collapse;font-size:11pt;min-width:70%}table.sinfo th{text-align:left;padding:6px 18px;color:#444;font-weight:600;border-bottom:1px solid #ddd;white-space:nowrap}table.sinfo td{padding:6px 18px;border-bottom:1px solid #ddd}
