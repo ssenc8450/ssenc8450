@@ -2303,7 +2303,7 @@ function dsPages(s,t,until,first){
 function dataSheet(t,li,r){
   const site=S.sites.find(x=>x.id===(li[0]||{}).siteId)||curSite();
   const sh=dsSheets(t,li,site,r.end,false);let h=sh.map((s,k)=>dsPages(s,t,r.end,k===0)).join('');
-  if(t.mode==='profile'){const c=typeCharts(t,li,r.end,{W:680,H:240,last:15});h+=`<div class="dsp"><div class="dsh">${esc(t.name)} 최대변위 경시변화</div>${c.map(x=>x.html).join('')}</div>`;}
+  /* 지중경사계 최대변위 경시변화 쪽은 쓰지 않음 (심도별 변위그래프로 충분) */
   return h;
 }
 function profileTable(ser,full){
