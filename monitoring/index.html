@@ -1420,7 +1420,7 @@ const typeSts=(site,t)=>{const r=rcfg(site);return instsOf(site.id).filter(i=>i.
 const opGen=(site,t)=>{const r=rcfg(site);return typeBullets(t,typeSts(site,t),site).concat(String(r.notes[t.id]||'').split(/\n/).map(x=>x.trim().replace(/^▪\s*/,'')).filter(Boolean)).join('\n');};
 const opLines=(site,t)=>{const r=rcfg(site),o=r.ops&&r.ops[t.id];return (o!=null&&o.trim()?o:opGen(site,t)).split('\n').map(x=>x.trim().replace(/^▪\s*/,'')).filter(Boolean);};
 /* 예전에 저장된 소견에서 '금회(제N회) 계측은 … 실시하였다.' 줄을 빼고 번호를 다시 매김 */
-function opClean(t){t=String(t||'');if(!/금회\(제\s*\d+\s*회\)\s*계측은[^\n]*실시하였다\./.test(t))return t;let k=1;
+function opClean(t){t=String(t||'').replace(/\s*—\s*1차 관리기준\([^)\n]*\)의\s*[\d.,]+%\s*(?:수준|로 초과)/g,'');if(!/금회\(제\s*\d+\s*회\)\s*계측은[^\n]*실시하였다\./.test(t))return t;let k=1;
   return t.split('\n').filter(l=>!/^\s*\d+\.\s*금회\(제\s*\d+\s*회\)\s*계측은[^\n]*실시하였다\.\s*$/.test(l)).map(l=>l.replace(/^(\s*)\d+\.\s/,(m,sp)=>`${sp}${k++}. `)).join('\n');}
 function autoOpinion(site){
   const r=rcfg(site),insts=instsOf(site.id),sts=insts.map(i=>statusOf(i,r.end)),w=PW(site);
@@ -1433,7 +1433,7 @@ function autoOpinion(site){
   S.types.forEach(t=>{const a=sts.filter(s=>s.type.id===t.id&&s.m!=null&&!s.state);if(!a.length)return;
     const mx=a.reduce((p,s)=>Math.abs(s.m)>Math.abs(p.m)?s:p);
     const val=t.mode==='profile'?`최대 변위 ${sgn(mx.m,t.dec)}${t.unit}(${mx.inst.no}, GL-${mx.cur.depth}m)`:t.basis==='ratio'?`최대 ${fmt(mx.cur.value,t.dec)}${t.unit}(${mx.inst.no}, 허용치의 ${fmt(mx.m,1)}%)`:t.basis==='value'?`최대 ${fmt(mx.m,t.dec)}${t.unit}(${mx.inst.no})`:`최대 변위 ${sgn(mx.m,t.dec)}${t.unit}(${mx.inst.no})`;
-    let ref='';if(mx.c){const pct=Math.abs(mx.m)/mx.c[0]*100;ref=` — 1차 관리기준(${fmt(mx.c[0],mdec(t))}${munit(t)})의 ${fmt(pct,0)}%${pct>100?'로 초과':' 수준'}`;}
+    let ref='';if(mx.c){/* 관리기준 대비 % 문구는 넣지 않음 */}
     else if(mx.rc&&mx.rv!=null)ref=` — ${t.rateDays==1?'일':t.rateDays+'일간'} 변화량 ${sgn(mx.rv,t.dec)}${t.unit}`;
     L.push(`   - ${t.name} : ${val}${ref}`);});
   const fin=sts.filter(s=>s.state==='종료');if(fin.length)L.push(`${k++}. 계측 종료 계측기 : ${fin.map(s=>s.inst.no+(s.inst.endDate?'('+s.inst.endDate+')':'')).join(', ')}`);
