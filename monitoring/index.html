@@ -1777,7 +1777,34 @@ function wbCalc(Z,wbDoc,wbRelsDoc,wbP){
       else if(v==null){vEl.textContent='0';}
       else{el.setAttribute('t','str');vEl.textContent=String(v);}
       el.appendChild(vEl);});
-    Z.set(S0.path,xstr(S0.d));});}
+    Z.set(S0.path,xstr(S0.d));});
+  return {num:(sh,ref)=>{const S0=load(String(sh).toUpperCase());if(!S0)return null;const c=S0.cells.get(ref);if(!c)return null;const v=c.f?(c.ok?c.v:null):c.v;return typeof v==='number'&&isFinite(v)?v:null;}};}
+/* 틀 그래프 축을 실제 값에 맞춤: 고정된 최소·최대·눈금(예: ±100mm)을 데이터 범위로 다시 잡음.
+   0을 가운데 둔 축(±)은 대칭 유지, 지중경사계 심도축은 설치 심도까지. */
+const axStep=x=>{if(!(x>0))return 1;const e=Math.pow(10,Math.floor(Math.log10(x)));for(const m of [1,2,2.5,5,10])if(m*e>=x-1e-12)return +(m*e).toPrecision(6);return 10*e;};
+function chartFit(Z,calc,sheetNames){const names=new Set(sheetNames.map(n=>String(n).toUpperCase()));
+  const refVals=f=>{const m=String(f).match(/^(?:'((?:[^']|'')+)'|([^!]+))!\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?$/);if(!m)return null;const sh=(m[1]!=null?m[1].replace(/''/g,"'"):m[2]);if(!names.has(sh.toUpperCase()))return null;
+    const c1=colNum(m[3]),r1=+m[4]-1,c2=m[5]?colNum(m[5]):c1,r2=m[6]?+m[6]-1:r1;const out=[];for(let r=Math.min(r1,r2);r<=Math.max(r1,r2);r++)for(let c=Math.min(c1,c2);c<=Math.max(c1,c2);c++){const v=calc.num(sh,A1(c,r));if(v!=null)out.push(v);}return out;};
+  Z.list().filter(p=>/^xl\/charts\/chart\d*\.xml$/.test(p)).forEach(p=>{const d=xparse(Z.get(p));let touched=false;const all=[...d.getElementsByTagName('*')];const by=n=>all.filter(e=>e.localName===n);
+    const data={};let mine=false;
+    all.filter(e=>/^(lineChart|scatterChart|barChart|areaChart)$/.test(e.localName)).forEach(ch=>{const ids=[...ch.children].filter(e=>e.localName==='axId').map(e=>e.getAttribute('val'));
+      [...ch.children].filter(e=>e.localName==='ser').forEach(ser=>{const part=n=>{const el=[...ser.children].find(e=>e.localName===n);if(!el)return null;const f=[...el.getElementsByTagName('*')].find(e=>e.localName==='f');return f?refVals(f.textContent):null;};
+        const add=(id,v)=>{if(!id||!v)return;mine=true;(data[id]=data[id]||[]).push(...v);};
+        if(ch.localName==='scatterChart'){add(ids[0],part('xVal'));add(ids[1],part('yVal'));}else add(ids[1],part('val'));});});
+    if(!mine)return;
+    by('valAx').forEach(ax=>{const id=([...ax.children].find(e=>e.localName==='axId')||{getAttribute:()=>null}).getAttribute('val');const v=data[id];if(!v||!v.length)return;
+      const sc=[...ax.children].find(e=>e.localName==='scaling');if(!sc)return;const g=n=>[...sc.children].find(e=>e.localName===n);const mnE=g('min'),mxE=g('max');if(!mnE&&!mxE)return;
+      const tmin=mnE?+mnE.getAttribute('val'):null,tmax=mxE?+mxE.getAttribute('val'):null;const lo=Math.min(0,...v),hi=Math.max(0,...v);let nmin,nmax;
+      const depthAx=tmin!=null&&tmax==null&&tmin<0&&hi<=0;let fit=[false,false];
+      if(depthAx){nmin=-Math.ceil(-lo);nmax=null;} /* 지중경사계 심도축: 0 ~ -설치심도 */
+      else if(tmin!=null&&tmax!=null&&Math.abs(tmin+tmax)<1e-9&&tmin<0){const M=Math.max(-lo,hi)*1.15;if(!(M>0))return;nmin=-M;nmax=M;fit=[true,true];}
+      else{nmin=tmin;nmax=tmax;if(tmin!=null&&lo<0){nmin=lo*1.15;fit[0]=true;}if(tmax!=null&&hi>0){nmax=hi*1.15;fit[1]=true;}}
+      if(!depthAx){const st=axStep(((nmax!=null?nmax:0)-(nmin!=null?nmin:0))/8);if(fit[0])nmin=+(Math.floor(nmin/st-1e-9)*st).toPrecision(6);if(fit[1])nmax=+(Math.ceil(nmax/st-1e-9)*st).toPrecision(6);if(fit[0]&&fit[1]&&tmin===-tmax){const M=Math.max(-nmin,nmax);nmin=-M;nmax=M;}}
+      if(nmin!=null&&mnE)mnE.setAttribute('val',String(nmin));if(nmax!=null&&mxE)mxE.setAttribute('val',String(nmax));
+      const mu=[...ax.children].find(e=>e.localName==='majorUnit');const span=(nmax!=null?nmax:0)-(nmin!=null?nmin:0);
+      if(mu&&span>0&&!(tmin!=null&&tmax==null)){mu.setAttribute('val',String(axStep(span/8)));const mi=[...ax.children].find(e=>e.localName==='minorUnit');if(mi)mi.setAttribute('val',String(axStep(span/8)/5));}
+      touched=true;});
+    if(touched)Z.set(p,xstr(d));});}
 async function tplFill(dataUrl,site,b,until){await loadXLSX();const u8=b64buf(dataUrl);const Z=zOpen(u8);const scan=await tplScan(u8);
   const wbP='xl/workbook.xml',wb=xparse(Z.get(wbP)),wbRelsP=relsOf(wbP),wbRels=xparse(Z.get(wbRelsP)),ct=xparse(Z.get('[Content_Types].xml'));
   const rels=[...wbRels.getElementsByTagNameNS(PR_NS,'Relationship')];const relById=id=>rels.find(r=>r.getAttribute('Id')===id);
@@ -1857,7 +1884,7 @@ async function tplFill(dataUrl,site,b,until){await loadXLSX();const u8=b64buf(da
       if(x!==x0)Z.set(s.path,x);});}
   /* 다른 시트(보고서 등) 수식의 캐시 값 지우기 → 열 때 다시 계산 */
   Z.list().filter(p=>/^xl\/worksheets\/sheet\d+\.xml$/.test(p)).forEach(p=>{const x=Z.get(p);if(/<f[ >]/.test(x)&&!newSheets.length)return;Z.set(p,x.replace(/(<c [^>]*?)( t="(?:str|e|b|n)")?(>(?:<f[^>]*>[^<]*<\/f>|<f[^>]*\/>))<v>[^<]*<\/v>/g,'$1$3'));});
-  if(newSheets.length){try{wbCalc(Z,wb,wbRels,wbP);}catch(e){console.warn('수식 미리 계산 생략',e);}}
+  if(newSheets.length){try{const calc=wbCalc(Z,wb,wbRels,wbP);try{chartFit(Z,calc,newSheets.map(x=>x.T.name));}catch(e){console.warn('그래프 축 맞춤 생략',e);}}catch(e){console.warn('수식 미리 계산 생략',e);}}
   Z.set(wbP,xstr(wb));Z.set(wbRelsP,xstr(wbRels));Z.set('[Content_Types].xml',xstr(ct));
   /* app.xml 의 시트 목록은 엑셀이 다시 만듦 → 어긋나지 않게 지움 */
   if(Z.has('docProps/app.xml')){const a=Z.get('docProps/app.xml').replace(/<HeadingPairs>[\s\S]*?<\/HeadingPairs>/,'').replace(/<TitlesOfParts>[\s\S]*?<\/TitlesOfParts>/,'');Z.set('docProps/app.xml',a);}
