@@ -2167,11 +2167,11 @@ function buildReport(site){
     types.forEach((t,k)=>{const li=insts.filter(i=>i.typeId===t.id&&(!stAt(i,r.end)||stAt(i,r.end)==='부재'||readsOf(i.id).length));
       m+=`<section class="pg">${SEC('부록 '+(k+2),esc(t.name)+' Data Sheet')}${dataSheet(t,li,r)||'<p class="para">측정 기록 없음</p>'}</section>`;});
   }
-  const pmb=`@top-center{content:${cssq(title.split('').join(' '))};font-size:9pt;color:#555;border-bottom:.6pt solid #888;vertical-align:bottom;padding-bottom:2mm}@top-right{content:${cssq('제'+r.round+'회')};font-size:8pt;color:#888;vertical-align:bottom;padding-bottom:2mm}@bottom-center{content:"- " counter(page) " -";font-size:9pt;color:#555}@bottom-right{content:${cssq(co)};font-size:8pt;color:#999}`;
+  const pmb=`@top-center{content:${cssq(title.split('').join(' '))};font-size:9pt;color:#555;border-bottom:.6pt solid #888;vertical-align:bottom;padding-bottom:2mm;margin-bottom:7mm}@top-right{content:${cssq('제'+r.round+'회')};font-size:8pt;color:#888;vertical-align:bottom;padding-bottom:2mm;margin-bottom:7mm}@bottom-center{content:"- " counter(page) " -";font-size:9pt;color:#555}@bottom-right{content:${cssq(co)};font-size:8pt;color:#999}`;
   const css=RCSS+`@page planL{size:A4 landscape;margin:16mm 14mm 12mm;${pmb}}@page{${pmb}}@page:first{@top-center{content:none;border:0}@top-right{content:none}@bottom-center{content:none}@bottom-right{content:none}}`;
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(rName(site,'').slice(0,-1))}</title><style>${css}</style></head><body>${b}${m}</body></html>`;
 }
-const RCSS=`@page{size:A4;margin:20mm 16mm 16mm}
+const RCSS=`@page{size:A4;margin:26mm 16mm 16mm}
 *{box-sizing:border-box}body{font-family:'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#191919;font-size:10pt;margin:0;padding:16px;background:#fff;line-height:1.6;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media print{body{padding:0}.pg{break-before:page}}
 @media screen{body{background:#e9edf2}section{max-width:800px;margin:0 auto 18px;background:#fff;padding:36px 40px;box-shadow:0 1px 4px rgba(0,0,0,.15)}}
