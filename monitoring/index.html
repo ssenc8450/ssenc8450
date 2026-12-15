@@ -1349,7 +1349,7 @@ function vReport(){stampFix();setTimeout(mapFix,50);
     ${[0,1,2,3].map(k=>{const p=r.photos[k]||{};return slot(p.img,p.cap,`pickImage(d=>{rSave();const r=rcfg(curSite());r.photos[${k}]=Object.assign(r.photos[${k}]||{},{img:d});save();vReport();})`,`rSave();rcfg(curSite()).photos[${k}]=null;save();vReport()`,'rCap'+k);}).join('')}</div></div>
    <div class="card"><h2>제5장 계측 결과 소견</h2><p class="muted">항목별 분석 소견(▪ 한 줄에 한 항목)은 <b>기본 문구</b>에 이번 측정값을 넣어 자동으로 채워집니다. 이번 회차만 고치려면 아래에서 바로 고치세요. 매번 쓰는 문구 자체를 바꾸려면 <a href="#" onclick="event.preventDefault();rSave();S.sub=S.sub||{};S.sub.admin='types';go('admin')">⚙ 관리자 › 계측항목·관리기준</a>에서 항목별로 고치고 저장하세요.</p>
     ${types.map(t=>{const g=opGen(site,t),o=r.ops&&r.ops[t.id],ed=o!=null&&o.trim();return `<label style="display:block;margin-bottom:10px"><span class="row" style="justify-content:space-between"><b>${esc(t.name)} 분석 소견</b><span class="muted" id="opst_${t.id}">${ed?'✎ 이번 회차 직접 수정함':'기본 문구 자동'}</span></span><textarea data-op="${t.id}" data-gen="${esc(g)}" style="min-height:110px">${esc(ed?o:g)}</textarea>${ed?`<button class="btn sm" style="margin-top:4px" onclick="event.preventDefault();delete rcfg(curSite()).ops['${t.id}'];save();vReport()">↺ 기본 문구로 되돌리기</button>`:''}</label>`;}).join('')}
-    <h3>종합 분석 소견</h3><textarea id="rOp" style="min-height:140px" placeholder="비워두면 자동 작성된 소견이 들어갑니다">${esc(r.opinion)}</textarea>
+    <h3>종합 분석 소견</h3><textarea id="rOp" style="min-height:140px" placeholder="비워두면 자동 작성된 소견이 들어갑니다">${esc(opClean(r.opinion))}</textarea>
     <div class="row" style="margin-top:8px"><button class="btn" onclick="rSave();$('#rOp').value=autoOpinion(curSite());rSave();rPreview()">✨ 종합 소견 자동 작성</button></div></div>
    <div class="card"><div class="row"><button class="btn" onclick="rPreview()">↻ 미리보기</button><button class="btn pri" onclick="rPrint()">🖨 인쇄 / PDF</button><button class="btn" onclick="rHtml()">HTML 저장</button><button class="btn" onclick="dsDialog()">📊 엑셀 데이터시트 (회사 양식)</button><button class="btn" onclick="rCsv()">엑셀(CSV) 저장</button><span style="flex:1"></span><button class="btn" onclick="rNext()">다음 회차로 ›</button></div>
    <p class="muted">PDF로 저장하려면 인쇄 창에서 대상을 'PDF로 저장'으로 고르세요. 용지 A4, 여백 '기본값', '배경 그래픽' 체크를 권장합니다.</p></div>
@@ -1419,11 +1419,13 @@ function typeBullets(t,ss,site){
 const typeSts=(site,t)=>{const r=rcfg(site);return instsOf(site.id).filter(i=>i.typeId===t.id).map(i=>statusOf(i,r.end));};
 const opGen=(site,t)=>{const r=rcfg(site);return typeBullets(t,typeSts(site,t),site).concat(String(r.notes[t.id]||'').split(/\n/).map(x=>x.trim().replace(/^▪\s*/,'')).filter(Boolean)).join('\n');};
 const opLines=(site,t)=>{const r=rcfg(site),o=r.ops&&r.ops[t.id];return (o!=null&&o.trim()?o:opGen(site,t)).split('\n').map(x=>x.trim().replace(/^▪\s*/,'')).filter(Boolean);};
+/* 예전에 저장된 소견에서 '금회(제N회) 계측은 … 실시하였다.' 줄을 빼고 번호를 다시 매김 */
+function opClean(t){t=String(t||'');if(!/금회\(제\s*\d+\s*회\)\s*계측은[^\n]*실시하였다\./.test(t))return t;let k=1;
+  return t.split('\n').filter(l=>!/^\s*\d+\.\s*금회\(제\s*\d+\s*회\)\s*계측은[^\n]*실시하였다\.\s*$/.test(l)).map(l=>l.replace(/^(\s*)\d+\.\s/,(m,sp)=>`${sp}${k++}. `)).join('\n');}
 function autoOpinion(site){
   const r=rcfg(site),insts=instsOf(site.id),sts=insts.map(i=>statusOf(i,r.end)),w=PW(site);
   const act=sts.filter(s=>!s.state),inPer=act.filter(s=>s.cur&&s.cur.date>=r.start);
   const L=[];let k=1;
-  L.push(`${k++}. 금회(제${r.round}회) 계측은 ${r.start} ~ ${r.end} 기간 동안 운용 중인 계측기 ${act.length}개소 중 ${inPer.length}개소에 대하여 실시하였다.`);
   const over=sts.filter(s=>s.level>=1&&s.level<9).sort((a,b)=>b.level-a.level);
   if(!over.length)L.push(`${k++}. 계측 결과 전 계측기가 1차 관리기준치 이내로 측정되어 현재 흙막이 가시설 및 주변 지반·인접 구조물은 안정한 상태로 판단된다.`);
   else{const g=[3,2,1].map(l=>over.filter(s=>s.level===l)).map((a,j)=>a.length?`${3-j}차 관리기준 초과(${ST[3-j].k}) ${a.length}개소(${a.map(s=>s.inst.no).join(', ')})`:'').filter(Boolean);
@@ -2083,7 +2085,7 @@ const keepEnd=h=>h.split(/(<br\s*\/?>)/i).map(seg=>/^<br/i.test(seg)?seg:seg.rep
 function buildReport(site){
   const r=rcfg(site),insts=instsOf(site.id),sts=insts.map(i=>statusOf(i,r.end)),st=S.settings,co=st.company||'',title=st.title||'계측주간보고서';
   const types=S.types.filter(t=>insts.some(i=>i.typeId===t.id));
-  const opinion=(r.opinion&&r.opinion.trim())?r.opinion:autoOpinion(site);
+  const opinion=(r.opinion&&r.opinion.trim())?opClean(r.opinion):autoOpinion(site);
   site.plan=site.plan||{};
   const hasPhotos=LY('photos')&&(r.photos||[]).some(p=>p&&p.img);
   const chs=[['ch1'],['ch2'],['ch3']].concat(LY('ch4')||LY('roles')?[['ch4']]:[]).concat([['ch5']]);const CN={};chs.forEach((c,i)=>CN[c[0]]=i+1);
