@@ -1675,16 +1675,16 @@ function finOpinion(site){const r=rcfg(site),insts=instsOf(site.id),L=[];let k=1
 function ch5Final(t,ss,site){const r=rcfg(site),prof=t.mode==='profile',useH=!!t.hCoef,ratio=t.basis==='ratio',val=t.basis==='value',d=t.dec,u=vunit(t),nm=finName(t).replace(' 변화량','');const E=finEnd(ss),W=E?'최종':'누적',LV=E?'최종값':'최근값';
   const anyAbs=ss.some(s=>s.c);const critStr=s=>s.c?s.c.map(v=>critCell(t,v,s.inst)):(s.rc?s.rc.map(v=>t.rateDays==1?`${fmt(v,d)}${u}/<br>day`:`${fmt(v,d)}${u}<br>(${t.rateDays}일)`):['-','-','-']);
   const cs=ss.map(s=>critStr(s).join('|'));const merge=cs.every(x=>x===cs[0]);
-  const showIF=!val&&!prof;const nc=1+(useH?1:0)+(showIF?2:0)+(val?0:1)+(prof?1:0)+1+3+1;
-  let h=`<table class="g r5">${r5Cols(nc)}<thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${showIF?`<th rowspan="2">초기치<br>(${u})</th><th rowspan="2">${LV}<br>(${u})</th>`:''}${val?'':`<th rowspan="2">${W}<br>${nm}<br>(${u})</th>`}${prof?'<th rowspan="2">깊이</th>':''}<th rowspan="2">${val?'최대값':'주간 최대<br>변화량'}<br>(${u})</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr><tr><th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
+  const showIF=!val&&!prof,showW=!prof;/* 지중경사계는 주간 최대 변화량 칸 없음 */const nc=1+(useH?1:0)+(showIF?2:0)+(val?0:1)+(prof?1:0)+(showW?1:0)+3+1;
+  let h=`<table class="g r5">${r5Cols(nc)}<thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${showIF?`<th rowspan="2">초기치<br>(${u})</th><th rowspan="2">${LV}<br>(${u})</th>`:''}${val?'':`<th rowspan="2">${W}<br>${nm}<br>(${u})</th>`}${prof?'<th rowspan="2">깊이</th>':''}${showW?`<th rowspan="2">${val?'최대값':'주간 최대<br>변화량'}<br>(${u})</th>`:''}<th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr><tr><th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
   ss.forEach((s,j)=>{const i=s.inst,f=finInfo(s,t,r.end);
     h+=`<tr${f&&f.fl>=1?' class="hl"':''}><td class="c"><b>${esc(i.no)}</b></td>${useH?`<td class="c">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}`;
-    if(!f)h+=`<td class="c st-cell" colspan="${(showIF?2:0)+(val?0:1)+(prof?1:0)+1}">${esc(s.state||'미측정')}</td>`;
+    if(!f)h+=`<td class="c st-cell" colspan="${(showIF?2:0)+(val?0:1)+(prof?1:0)+(showW?1:0)}">${esc(s.state||'미측정')}</td>`;
     else{const iv=ratio?mval(t,base0(i)):base0(i),fv=ratio?mval(t,+f.cur.value):+f.cur.value,mv=val?(f.mx?f.mx.v:null):(f.wk?f.wk.v:null);
-      h+=(showIF?`<td class="n">${fmt(iv,d)}</td><td class="n">${fmt(fv,d)}</td>`:'')+(val?'':`<td class="n">${sgn(f.fv,d)}</td>`)+(prof?`<td class="c">${f.cur.depth!=null?'-'+f.cur.depth+'m':'-'}</td>`:'')+`<td class="n">${mv==null?'-':val?fmt(mv,d):sgn(mv,d)}</td>`;}
+      h+=(showIF?`<td class="n">${fmt(iv,d)}</td><td class="n">${fmt(fv,d)}</td>`:'')+(val?'':`<td class="n">${sgn(f.fv,d)}</td>`)+(prof?`<td class="c">${f.cur.depth!=null?'-'+f.cur.depth+'m':'-'}</td>`:'')+(showW?`<td class="n">${mv==null?'-':val?fmt(mv,d):sgn(mv,d)}</td>`:'');}
     if(!merge)h+=critStr(s).map(x=>`<td class="c">${x}</td>`).join('');else if(j===0)h+=critStr(s).map(x=>`<td class="c" rowspan="${ss.length}">${x}</td>`).join('');
     h+=`<td class="c">${s.state==='종료'?'<b>종료</b>':f?`<b class="jd jd${f.fl}">${ST[f.fl].k}</b>`:'-'}</td></tr>`;});
-  h+='</table>'+(val?'<p class="note">※ 최대값 : 계측기간 중 측정된 최대값</p>':`<p class="note">※ ${W} ${nm} = ${LV} − 초기치, 주간 최대 변화량 = 계측기간 중 직전 측정 대비 변화가 가장 컸던 값</p>`);
+  h+='</table>'+(val?'<p class="note">※ 최대값 : 계측기간 중 측정된 최대값</p>':`<p class="note">※ ${W} ${nm} = ${LV} − 초기치${showW?', 주간 최대 변화량 = 계측기간 중 직전 측정 대비 변화가 가장 컸던 값':''}</p>`);
   if(ratio)h+=`<p class="note">※ 관리기준치 = 허용치 × ${full3(t.levels)?t.levels.map(v=>+(v/100).toFixed(2)).join(' / '):'-'} (1차/2차/3차, 3차 = 허용치) — 초기치 대비 변화량에 적용</p>`;
   return h;}
 const r5Cols=n=>`<colgroup><col style="width:13%">${Array.from({length:n-2},()=>`<col style="width:${(78/(n-2)).toFixed(3)}%">`).join('')}<col style="width:9%"></colgroup>`;
