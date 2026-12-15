@@ -68,7 +68,7 @@ iframe.prev{width:100%;height:80vh;border:1px solid var(--line);border-radius:8p
 .toast.on{opacity:1}
 .clk{cursor:pointer}.clk:hover{background:#f5f8fc}
 .imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
-.man input{width:100%;min-width:92px;padding:6px}.man input.md{min-width:135px}.man tr.del td{opacity:.35;text-decoration:line-through}.man td{padding:3px}
+.man input{width:100%;min-width:92px;padding:6px}.man input.md{min-width:135px}.man tr.del td,.man td.del,.man th.del{opacity:.35;text-decoration:line-through}.man.inc input.pc{min-width:78px;text-align:right}.man.inc input.md{min-width:130px}.man td{padding:3px}
 .slot{border:1px dashed #b8c2cc;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;background:#fafbfc}
 .slot .ph{height:130px;display:flex;align-items:center;justify-content:center;background:#eef1f4;border-radius:6px;overflow:hidden;color:#888;font-size:12px}
 .slot .ph img{max-width:100%;max-height:100%;object-fit:contain}
@@ -486,7 +486,7 @@ function vInput(){
   if(mode==='file'){$('#main').innerHTML=nav+fileHtml();return;}
   if(!insts.length){$('#main').innerHTML=nav+'<div class="card empty">계측기를 먼저 등록하거나, [엑셀·CSV 파일 가져오기]로 계측기와 값을 한 번에 불러오세요.</div>';return;}
   if(mode==='grid'){$('#main').innerHTML=nav+gridHtml(site);bindGrid();return;}
-  if(mode==='inst'){$('#main').innerHTML=nav+manHtml(site,insts);return;}
+  if(mode==='inst'){$('#main').innerHTML=nav+manHtml(site,insts);return;}MANP=null;
   const singles=insts.filter(i=>typeById(i.typeId).mode!=='profile'),profs=insts.filter(i=>typeById(i.typeId).mode==='profile');
   let h=nav+`<div class="card"><div class="row"><label>측정일<input type="date" id="inDate" value="${inDate}" onchange="inDate=this.value;vInput()"></label>
    <button class="btn" onclick="inDate=addDays(inDate,-1);vInput()">‹ 전날</button><button class="btn" onclick="inDate=addDays(inDate,1);vInput()">다음날 ›</button>
@@ -559,11 +559,56 @@ function rawCalc(t,i,x,first){const n=k=>x[k]==null||x[k]===''?null:+x[k];
 let MAN=null;
 function manHtml(site,insts){const sel=MAN&&insts.find(i=>i.id===MAN)?MAN:null;
   let h=`<div class="card"><h2>✍ 계측기별 수기 입력</h2><p class="muted">계측기를 고르면 회사 엑셀 시트와 같은 칸으로 측정 기록을 직접 적을 수 있습니다. 적은 값은 보고서·부록 데이터시트·엑셀 파일에 그대로 들어갑니다. <b>자료가 없는 계측기</b>는 빨간 글씨로 표시됩니다.</p><div class="tchips">`;
-  let lastT=null;insts.slice().sort((a,b)=>S.types.indexOf(typeById(a.typeId))-S.types.indexOf(typeById(b.typeId))||String(a.no).localeCompare(String(b.no),undefined,{numeric:true})).forEach(i=>{const t=typeById(i.typeId);if(t.mode==='profile')return;
+  let lastT=null;insts.slice().sort((a,b)=>S.types.indexOf(typeById(a.typeId))-S.types.indexOf(typeById(b.typeId))||String(a.no).localeCompare(String(b.no),undefined,{numeric:true})).forEach(i=>{const t=typeById(i.typeId);
     if(lastT!==t.id){lastT=t.id;h+=`</div><div style="font-weight:700;margin:8px 0 4px">${esc(t.name)}</div><div class="tchips">`;}
-    const n=readsOf(i.id).length;h+=`<button class="${sel===i.id?'on':''}" onclick="MAN='${i.id}';vInput()" style="${n?'':'color:#d92d20;border-color:#f3b1ab'}">${esc(i.no)} <b>${n||'자료 없음'}</b></button>`;});
-  h+='</div><p class="muted" style="margin-top:8px">지중경사계(심도별 변위)는 [날짜별 입력]에서 심도·변위를 적어 주세요.</p></div>';
-  if(sel)h+=manSheet(insts.find(i=>i.id===sel));return h;}
+    const n=readsOf(i.id).length;h+=`<button class="${sel===i.id?'on':''}" onclick="MAN='${i.id}';MANP=null;vInput()" style="${n?'':'color:#d92d20;border-color:#f3b1ab'}">${esc(i.no)} <b>${n||'자료 없음'}</b></button>`;});
+  h+='</div></div>';
+  if(sel){const si=insts.find(i=>i.id===sel);h+=typeById(si.typeId).mode==='profile'?incSheet(si):manSheet(si);}return h;}
+/* ---------- 지중경사계 수기 입력: 회사 엑셀처럼 심도(행) × 측정일(열) ---------- */
+let MANP=null;
+const zk=z=>String(+(+z).toFixed(3));
+function incDepths(i,cols){const st=+i.interval||0.5,D=+i.depth||20,set=new Set();
+  for(let k=1;k*st<=D+1e-9;k++)set.add(zk(k*st));cols.forEach(c=>Object.keys(c.vals).forEach(z=>set.add(z)));
+  return [...set].map(Number).sort((a,b)=>a-b).map(zk);}
+function incState(i){if(MANP&&MANP.id===i.id)return MANP;
+  const cols=readsOf(i.id).filter(r=>r.profile&&r.profile.length).map(r=>({rid:r.id,date:r.date,vals:Object.fromEntries(r.profile.map(p=>[zk(p[0]),p[1]]))}));
+  for(let k=0;k<2;k++)cols.push({rid:'',date:'',vals:{}});
+  return MANP={id:i.id,cols,depths:incDepths(i,cols),all:false};}
+function incShown(P){const n=P.cols.length;return P.all?P.cols.map((c,k)=>k):P.cols.map((c,k)=>k).filter(k=>k>=n-12);}
+function incSheet(i){const t=typeById(i.typeId),P=incState(i),ks=incShown(P),nrec=P.cols.filter(c=>c.rid).length;
+  const mx=c=>{const pts=Object.keys(c.vals).filter(z=>c.vals[z]!=null).map(z=>[+z,c.vals[z]]);return pts.length?profileSummary(pts):null;};
+  const foot=k=>{const m=mx(P.cols[k]);return m?`${sgn(m[1],t.dec)}<div class="muted" style="font-size:11px">GL-${m[0]}m</div>`:'';};
+  return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${esc(t.name)} ${esc(i.no)} <span class="muted" style="font-size:13px">${nrec}회 기록</span></h2><button class="btn pri" onclick="incSave('${i.id}')">💾 저장</button></div>
+   <p class="muted">회사 엑셀처럼 <b>행 = 심도(m)</b>, <b>열 = 측정일</b>입니다. 맨 위에 측정일을 고르고 심도별 누적 변위(${esc(t.unit)})를 적어 주세요. 엑셀에서 한 열(또는 여러 열)을 복사해 첫 칸에 붙여넣으면 아래·옆으로 채워집니다. 빈 칸은 측정하지 않은 심도로 봅니다. 열 위의 ✕를 누른 측정일은 저장할 때 지워집니다.</p>
+   <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><label class="muted">설치 심도(m) <input id="incD" type="number" step="any" value="${esc(i.depth||20)}" style="width:80px"></label><label class="muted">간격(m) <input id="incS" type="number" step="any" value="${esc(i.interval||0.5)}" style="width:70px"></label><button class="btn sm" onclick="incDepthSet('${i.id}')">심도 칸 다시 만들기</button>
+    ${P.cols.length>12?`<button class="btn sm" onclick="incGrab();MANP.all=!MANP.all;vInput()">${P.all?'최근 12회만 보기':`이전 기록까지 모두 보기 (${P.cols.length}열)`}</button>`:''}</div>
+   <div class="tw" style="max-height:70vh;overflow:auto"><table class="t man inc" onpaste="incPaste(event)" oninput="incFoot(event)"><thead><tr><th style="position:sticky;left:0;background:#f6f8fb;z-index:2">심도(m)</th>${ks.map(k=>{const c=P.cols[k];return `<th data-c="${k}"${c.del?' class="del"':''}><div style="display:flex;gap:4px;align-items:center"><input type="date" class="md" data-c="${k}" value="${c.date}"><button class="btn sm dan" title="이 측정일 지우기" onclick="incGrab();MANP.cols[${k}].del=!MANP.cols[${k}].del;vInput()">✕</button></div></th>`;}).join('')}</tr></thead>
+    <tbody id="incB">${P.depths.map((z,j)=>`<tr><th style="position:sticky;left:0;background:#fff;text-align:right">${z}</th>${ks.map(k=>{const v=P.cols[k].vals[z];return `<td${P.cols[k].del?' class="del"':''}><input class="pc" data-c="${k}" data-r="${j}" type="number" step="any" inputmode="decimal" value="${v==null?'':v}"></td>`;}).join('')}</tr>`).join('')}</tbody>
+    <tfoot><tr><th style="position:sticky;left:0;background:#f6f8fb">최대 변위</th>${ks.map(k=>`<td class="n" id="incF${k}">${foot(k)}</td>`).join('')}</tr></tfoot></table></div>
+   <div class="row" style="margin-top:8px"><button class="btn" onclick="incGrab();for(let k=0;k<3;k++)MANP.cols.push({rid:'',date:'',vals:{}});vInput()">+ 측정일 3개 추가</button><span style="flex:1"></span><button class="btn pri" onclick="incSave('${i.id}')">💾 저장</button></div></div>`;}
+function incGrab(){const P=MANP;if(!P)return;document.querySelectorAll('#main .inc input.md').forEach(el=>{P.cols[+el.dataset.c].date=el.value;});
+  document.querySelectorAll('#incB input.pc').forEach(el=>{const c=P.cols[+el.dataset.c],z=P.depths[+el.dataset.r],v=num(el.value);if(v==null)delete c.vals[z];else c.vals[z]=v;});}
+function incFoot(e){const el=e.target;if(!el.classList||!el.classList.contains('pc'))return;incGrab();const k=+el.dataset.c,c=MANP.cols[k];const i=S.instruments.find(x=>x.id===MANP.id),t=typeById(i.typeId);
+  const pts=Object.keys(c.vals).map(z=>[+z,c.vals[z]]);const f=$('#incF'+k);if(f)f.innerHTML=pts.length?(m=>`${sgn(m[1],t.dec)}<div class="muted" style="font-size:11px">GL-${m[0]}m</div>`)(profileSummary(pts)):'';}
+function incPaste(e){const el=e.target;if(!el.classList||!el.classList.contains('pc'))return;const txt=(e.clipboardData||window.clipboardData).getData('text');if(!/[\t\n]/.test(txt.trim()))return;
+  e.preventDefault();incGrab();const P=MANP,ks=incShown(P);let c0=ks.indexOf(+el.dataset.c),r0=+el.dataset.r;
+  const rows=txt.replace(/\r/g,'').replace(/\n+$/,'').split('\n').map(l=>l.split('\t'));
+  rows.forEach((cells,dr)=>cells.forEach((cv,dc)=>{const r=r0+dr;if(r>=P.depths.length)return;while(c0+dc>=ks.length){P.cols.push({rid:'',date:'',vals:{}});ks.push(P.cols.length-1);}
+    const c=P.cols[ks[c0+dc]],v=num(cv);if(v==null)delete c.vals[P.depths[r]];else c.vals[P.depths[r]]=v;}));vInput();}
+function incDepthSet(id){incGrab();const i=S.instruments.find(x=>x.id===id);const D=num($('#incD').value),st=num($('#incS').value);
+  if(!(D>0)||!(st>0)){alert('설치 심도와 간격을 숫자로 적어 주세요.');return;}i.depth=D;i.interval=st;
+  const keep=new Set(MANP.cols.flatMap(c=>Object.keys(c.vals)));const fresh=incDepths(i,[]);const drop=MANP.depths.filter(z=>!fresh.includes(z)&&!keep.has(z));
+  MANP.depths=[...new Set([...fresh,...keep])].map(Number).sort((a,b)=>a-b).map(zk);save();vInput();if(drop.length)toast('빈 심도 칸을 정리했습니다');}
+function incSave(id){incGrab();const P=MANP,i=S.instruments.find(x=>x.id===id),t=typeById(i.typeId);let n=0,d=0;const bad=[],seen=new Set();
+  P.cols.forEach(c=>{if(c.del){if(c.rid){S.readings=S.readings.filter(r=>r.id!==c.rid);d++;}return;}
+    const pts=Object.keys(c.vals).filter(z=>c.vals[z]!=null).map(z=>[+z,c.vals[z]]).sort((a,b)=>a[0]-b[0]);
+    if(!c.date){if(pts.length)bad.push('측정일 없는 열');return;}
+    if(!pts.length){if(c.rid){S.readings=S.readings.filter(r=>r.id!==c.rid);d++;}return;}
+    if(seen.has(c.date))bad.push(c.date+' (같은 날짜 열이 여러 개 — 뒤의 열로 저장)');seen.add(c.date);
+    if(c.rid){const old=S.readings.find(r=>r.id===c.rid);if(old&&old.date!==c.date)S.readings=S.readings.filter(r=>r!==old);}
+    upsert(i.id,c.date,profileSummary(pts)[1],pts);n++;});
+  if(!i.installDate&&readsOf(id).length)i.installDate=readsOf(id)[0].date;
+  MANP=null;save();toast(`${i.no}: ${n}회 저장${d?`, ${d}회 삭제`:''}`);if(bad.length)alert('확인할 내용: '+bad.join(', '));vInput();}
 function manSheet(i){const t=typeById(i.typeId),sp=rawSpec(t),rs=readsOf(i.id);const calc=sp.some(c=>!c.main);
   const row=(r,k)=>`<tr data-rid="${r?r.id:''}"><td><input type="date" class="md" value="${r?r.date:''}"></td>${sp.map(c=>{const v=r?(c.k==='#v'?(t.code==='SG'&&rawGet(r,'#HZ')!=null?'':r.value):rawGet(r,c.k)):'';return `<td><input class="mx" data-k="${c.k}" type="number" step="any" inputmode="decimal" value="${v==null?'':v}" placeholder="${c.opt?'(자동)':''}" oninput="manCalc(this)"></td>`;}).join('')}
     ${calc?`<td class="n mv">${r?fmt(r.value,t.dec):''}</td>`:''}<td><button class="btn sm dan" onclick="this.closest('tr').classList.toggle('del')">✕</button></td></tr>`;
@@ -923,7 +968,7 @@ function vInstPage(id){
     <div class="card"><h2>설치 사진 · 정보</h2><div class="iphoto">${i.photo?`<img src="${i.photo}" alt="설치 사진">`:'<span class="muted">설치 사진 없음</span>'}</div>
      <div class="row" style="margin:8px 0"><button class="btn sm" onclick="pickImage(d=>{S.instruments.find(x=>x.id==='${id}').photo=d;save();render();})">사진 ${i.photo?'바꾸기':'올리기'}</button>${i.photo?`<button class="btn sm dan" onclick="delete S.instruments.find(x=>x.id==='${id}').photo;save();render()">삭제</button>`:''}</div>
      <table class="t kv">${[['설치일',i.installDate],['상태',i.state||'정상'],t.mode==='profile'?['설치 심도',i.depth&&i.depth+' m']:null,t.hCoef?['굴착고 H',i.excav&&fmt(+i.excav,0)+' mm']:null,t.basis==='ratio'?['허용치',i.design&&i.design+' '+t.unit]:null,['비고',i.memo]].filter(Boolean).map(([a,b])=>`<tr><th>${a}</th><td>${esc(b||'-')}</td></tr>`).join('')}</table></div></div>
-   <div class="card"><h2>측정값</h2>${t.mode==='profile'?`<p class="muted">지중경사계는 심도별 값을 [측정값 입력 › 날짜별 입력] 또는 [파일 가져오기]로 넣으세요. 아래에서 날짜별 기록을 지울 수 있습니다.</p>`:
+   <div class="card"><h2>측정값</h2>${t.mode==='profile'?`<p class="muted">지중경사계는 심도별 값을 [측정값 입력 › ✍ 계측기별 수기 입력](엑셀처럼 심도×측정일 표), [날짜별 입력] 또는 [파일 가져오기]로 넣으세요. 아래에서 날짜별 기록을 지울 수 있습니다.</p>`:
      `<div class="row" style="align-items:flex-end"><label>측정일<input type="date" id="nrD" value="${today()}"></label><label>측정값 (${esc(t.unit)})<input type="number" step="any" id="nrV" style="width:130px" onkeydown="if(event.key==='Enter')addRead1('${id}')"></label><button class="btn pri" onclick="addRead1('${id}')">추가</button></div>`}
     <div class="tw" style="max-height:420px;overflow:auto;margin-top:10px"><table class="t"><tr><th>측정일</th><th class="n">측정값</th><th class="n">${t.basis==='change'?'변위량':t.basis==='ratio'?'허용치 대비':'관리값'}</th><th class="n">직전 대비</th><th>판정</th><th></th></tr>`+
      rs.slice().reverse().map((r,j,arr)=>{const m=metricOf(i,t,r),p=arr[j+1],d=p?r.value-p.value:null;return `<tr><td>${r.date}</td><td class="n">${t.mode==='profile'?fmt(r.value,t.dec)+(r.depth!=null?` <span class="muted">GL-${r.depth}m</span>`:''):`<input class="rv" type="number" step="any" value="${r.value}" onchange="editRead('${r.id}',this.value)">`}</td><td class="n">${sgn(m,mdec(t))} ${munit(t)}</td><td class="n">${d==null?'-':sgn(d,t.dec)}</td><td>${pill(levelOf(m,c))}</td><td><button class="btn sm dan" onclick="delRead('${r.id}')">삭제</button></td></tr>`;}).join('')+`</table>${rs.length?'':'<div class="empty">기록 없음</div>'}</div></div>
