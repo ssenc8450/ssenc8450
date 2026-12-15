@@ -1555,7 +1555,7 @@ const dsNum=no=>String(no||'').replace(/^[A-Za-z]+-?/,'')||String(no||'');
 const r2=(v,d)=>v==null||v===''||!isFinite(+v)?null:+(+v).toFixed(d);
 const dsGroups=(li,per)=>{const g={};li.forEach(i=>{const m=String(i.no).match(/^[A-Za-z]+-?(\d+)-/);const k=m?m[1]:'_'+Math.floor(li.indexOf(i)/per);(g[k]=g[k]||[]).push(i);});return Object.keys(g).map(k=>({k,l:g[k]}));};
 function dsSheets(t,li,site,until,full){
-  const sname=ttl(site),out=[],R=i=>readsOf(i.id,until),ini=i=>i.initial===''||i.initial==null?null:+i.initial,d=t.dec,loc=i=>i.location||'도면참조';
+  const sname=ttl(site),out=[],R=i=>readsOf(i.id,until),ini=i=>i.initial===''||i.initial==null?null:+i.initial,d=t.dec,loc=i=>'도면 참조';
   if(t.mode==='profile'){li.forEach(i=>{const rs=R(i).filter(x=>x.profile&&x.profile.length);if(!rs.length)return;
       const ch=[];for(let k=0;k<rs.length;k+=6)ch.push(rs.slice(k,k+6));const use=full?ch.map((c,ci)=>[c,ci]):[[ch[ch.length-1],ch.length-1]];
       use.forEach(([c,ci])=>{const depths=[...new Set(c.flatMap(x=>x.profile.map(p=>p[0])))].sort((a,b)=>a-b);const last=ci===ch.length-1;
@@ -1566,10 +1566,10 @@ function dsSheets(t,li,site,until,full){
   const per=(i,fn)=>{const rs=R(i);if(!rs.length)return;fn(rs);};
   switch(t.code){
   case 'W':li.forEach(i=>per(i,rs=>{const s0=ini(i)??rs[0].value;out.push({inst:i,name:dsNum(i.no),title:'지 하 수 위 계 DATA',
-      info:[['■ 현장명(Site)',sname],['■ 설치위치(Location)',i.no],['■ 계기종류(Type)','Water Levelmeter'],['■ 공식(Formula)','수위차(m) = 측정치 - 초기치']],
+      info:[['■ 현장명(Site)',sname],['■ 설치위치(Location)','도면 참조'],['■ 계기종류(Type)','Water Levelmeter'],['■ 공식(Formula)','수위차(m) = 측정치 - 초기치']],
       head:[['Date','측정치(m)','수위차(m)','일일변화량(m)','비고']],rows:rs.map((x,k)=>{const p=rs[k-1];return [x.date,r2(x.value,d),r2(x.value-s0,d),k?r2((x.value-p.value)/Math.max(1,daysBetween(p.date,x.date)),3):0,k?(x.memo||''):'초기치'];}),dec:[null,d,d,3]});}));break;
   case 'SE':{const gs=dsGroups(li,3);for(let g=0;g<gs.length;g+=2){const pair=gs.slice(g,g+2),L=pair.flatMap(x=>x.l);const dates=[...new Set(L.flatMap(i=>R(i).map(x=>x.date)))].sort();if(!dates.length)continue;
-      out.push({insts:L,name:pair.map(x=>x.k.replace(/^_/,'')).join(','),title:'지표침하계(SETTLEMENT PIN)',info:[['현 장 명',sname],['설치위치','도면참조'],['계측기 번호',L.map(i=>i.no).join(',')],['초기치 날짜',L.map(i=>i.installDate).filter(Boolean).sort()[0]||dates[0]]],
+      out.push({insts:L,name:pair.map(x=>x.k.replace(/^_/,'')).join(','),title:'지표침하계(SETTLEMENT PIN)',info:[['현 장 명',sname],['설치위치','도면 참조'],['계측기 번호',L.map(i=>i.no).join(',')],['초기치 날짜',L.map(i=>i.installDate).filter(Boolean).sort()[0]||dates[0]]],
         head:[['날짜',...L.flatMap(i=>[i.no,'초기대비 침하량']),'비고']],rows:dates.map((dd,k)=>[dd,...L.flatMap(i=>{const x=S.readings.find(q=>q.instId===i.id&&q.date===dd);const s0=ini(i)??(R(i)[0]||{}).value;return x?[r2(x.value,d),r2(x.value-s0,d)]:[null,null];}),k?'':'초기치']),dec:[null,d]});}break;}
   case 'T':li.forEach(i=>per(i,rs=>{const s0=ini(i)??rs[0].value;out.push({inst:i,name:dsNum(i.no),title:'TILTMETER DATA SHEET',info:[['현 장 명',sname],['관리번호',i.no],['설치위치',loc(i)],['초기치 일자',rs[0].date]],
       head:[['계측일자','경과일','Instrument "A" (deg)','Instrument "B" (deg)','(A-B)/2 (deg)','변화량 (deg)','안전율']],rows:rs.map(x=>{const c=x.value-s0;return [x.date,daysBetween(rs[0].date,x.date),r2(rawGet(x,'#A'),3),r2(rawGet(x,'#B'),3),r2(x.value,3),r2(c,3),Math.abs(c)<1e-9?'-':fracDeg(Math.abs(c))];}),dec:[null,0,3,3,3,3]});}));break;
@@ -1583,7 +1583,7 @@ function dsSheets(t,li,site,until,full){
       head:[['계측일','Reading(Hz)','GAUGE Strain','변형률',`응력(${t.unit})`,'축력(Ton)','비고']],
       rows:rs.map((x,k)=>{const g=gs(x),dv=g!=null&&g0!=null?g-g0:null;const v=x.value==null?null:+x.value;return [x.date,r2(rawGet(x,'#HZ'),4),g==null?null:r2(g,2),dv==null?null:r2(dv,2),r2(v,2),A&&v!=null?r2(Math.round(v*A/1000*10*100)/100,2):null,k?'':'초기치'];}),dec:[null,null,2,2,2,2]});}));break;
   case 'L':for(let g=0;g<li.length;g+=2){const L=li.slice(g,g+2);const dates=[...new Set(L.flatMap(i=>R(i).map(x=>x.date)))].sort();if(!dates.length)continue;
-      out.push({insts:L,name:L.map(i=>dsNum(i.no)).join(',').replace(/^(\d+)-(\d+),\1-(\d+)$/,'$1-$2,$3'),title:'하중계(LOAD CELL)',info:[['현 장 명',sname],['설치위치','도면참조'],['계측기 번호',L.map(i=>i.no).join(', ')]],
+      out.push({insts:L,name:L.map(i=>dsNum(i.no)).join(',').replace(/^(\d+)-(\d+),\1-(\d+)$/,'$1-$2,$3'),title:'하중계(LOAD CELL)',info:[['현 장 명',sname],['설치위치','도면 참조'],['계측기 번호',L.map(i=>i.no).join(', ')]],
         head:[['날짜',...L.flatMap(i=>[`${i.no} 계측값(10³Hz²)`,`하중(${t.unit})`,'전회 변화량','초기대비 변화량']),'비고']],
         rows:dates.map(dd=>[dd,...L.flatMap(i=>{const rs=R(i),k=rs.findIndex(q=>q.date===dd);if(k<0)return [null,null,null,null];const x=rs[k],s0=ini(i)??rs[0].value;return [r2(x.x&&x.x['@0'],2),r2(x.value,2),k?r2(x.value-rs[k-1].value,2):0,r2(x.value-s0,2)];}),'']),dec:[null,2]});}break;
   default:li.forEach(i=>per(i,rs=>{const s0=ini(i)??rs[0].value;out.push({inst:i,name:i.no,title:`${t.name} DATA SHEET`,info:[['현 장 명',sname],['관리번호',i.no],['설치위치',loc(i)],['초기치 일자',rs[0].date]],
@@ -2182,7 +2182,7 @@ function buildReport(site){
      return `<tr>${j?'':`<td class="c" rowspan="${qTypes.length+1}">계 측</td>`}<td class="c">${esc(t.name)}</td><td class="c">${plan}</td><td class="c">${inst}</td><td class="c">${Math.max(0,plan-inst)}</td><td class="c"><small>${Object.keys(bad).map(k=>`${k} : ${bad[k].join(', ')}`).join('<br>')||'-'}</small></td></tr>`;}).join('')+
    `<tr class="tot"><td class="c">합 계</td><td class="c">${tp}</td><td class="c">${ti}</td><td class="c">${Math.max(0,tp-ti)}</td><td></td></tr></table><p class="note">${cellH(T('qtyNote'))}</p>`;
   if(LY('inst312'))m+=`${SEC(n3+'.1.2','계측기 현황')}<table class="g sm"><thead><tr><th>계측항목</th><th>관리번호</th><th>설치위치</th><th>설치일</th><th>상태</th></tr></thead>`+
-   types.map(t=>{const li=insts.filter(i=>i.typeId===t.id);return li.map((i,j)=>`<tr>${j?'':`<td class="c" rowspan="${li.length}">${esc(t.name)}</td>`}<td class="c">${esc(i.no)}</td><td>${esc(i.location)}</td><td class="c">${esc(i.installDate||'-')}</td><td class="c">${esc(stAt(i,r.end)||'정상')}</td></tr>`).join('');}).join('')+'</table>';
+   types.map(t=>{const li=insts.filter(i=>i.typeId===t.id);return li.map((i,j)=>`<tr>${j?'':`<td class="c" rowspan="${li.length}">${esc(t.name)}</td>`}<td class="c">${esc(i.no)}</td><td class="c">도면 참조</td><td class="c">${esc(i.installDate||'-')}</td><td class="c">${esc(stAt(i,r.end)||'정상')}</td></tr>`).join('');}).join('')+'</table>';
   m+='</section>';
   /* 제4장 */
   if(CN.ch4){
