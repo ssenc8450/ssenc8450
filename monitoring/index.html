@@ -1097,7 +1097,7 @@ function editInst(id,typeId){
    <label>상태<select id="fState" onchange="$('#wEnd').style.display=this.value==='종료'?'':'none'">${STATES.map(s=>`<option${(i.state||'정상')===s?' selected':''}>${s}</option>`).join('')}</select></label>
    <label id="wEnd" style="${i.state==='종료'?'':'display:none'}">계측 종료일<input type="date" id="fEnd" value="${esc(i.endDate||'')}"></label>
    <label id="wInit"><span id="lInit">초기치</span><input type="number" step="any" id="fInit" value="${esc(i.initial)}"></label>
-   <div id="wSg" class="full" style="display:none;border:1px dashed #c9d1db;border-radius:8px;padding:8px 10px"><div class="row" style="gap:10px"><label style="flex:1">탄성계수 (MPa)<input type="number" step="any" id="fSgE"></label><label style="flex:1">단면적 (cm²)<input type="number" step="any" id="fSgA"></label></div><div class="muted" style="font-size:12px;margin-top:4px">변형률계 모두에 같이 쓰는 고정값입니다 (관리자 › 계측항목 › 변형률계와 같은 값). 바꾸면 Reading(Hz)으로 계산된 응력이 다시 계산됩니다.</div></div>
+   <div id="wSg" class="full" style="display:none;border:1px dashed #c9d1db;border-radius:8px;padding:8px 10px"><div class="row" style="gap:10px"><label style="flex:1">탄성계수 (MPa)<input type="number" step="any" id="fSgE"></label><label style="flex:1">단면적 (cm²)<input type="number" step="any" id="fSgA"></label></div><div class="row" style="gap:10px;margin-top:6px"><label style="flex:1">관리기준 (판정·결과표·소견)<select id="fSgB" onchange="$('#wDesign').firstChild.textContent='허용치 ('+(this.value==='force'?'허용 축력 kN':'허용 응력 MPa')+')'"><option value="stress">응력 (MPa)</option><option value="force">축력 (kN)</option></select></label><label style="flex:1">그래프<select id="fSgC"><option value="stress">응력 (MPa)</option><option value="force">축력 (kN)</option></select></label></div><div class="muted" style="font-size:12px;margin-top:4px">변형률계 모두에 같이 쓰는 설정입니다 (관리자 › 계측항목·관리기준 › 변형률계와 같은 값). 탄성계수를 바꾸면 Reading(Hz)으로 계산된 응력이 다시 계산되고, 관리기준을 응력↔축력으로 바꾸면 변형률계마다 허용치를 단면적으로 바꿔 줍니다(축력 kN = 응력 MPa × 단면적 / 10).</div></div>
    <label id="wDesign">허용치 (설계하중·허용응력)<input type="number" step="any" id="fDesign" value="${esc(i.design)}"></label>
    <label id="wExcav">굴착고 H (mm)<input type="number" step="any" id="fExcav" value="${esc(i.excav)}"></label>
    <label id="wDepth">설치 심도 (m)<input type="number" step="any" id="fDepth" value="${esc(i.depth)}"></label>
@@ -1110,7 +1110,7 @@ function editInst(id,typeId){
 }
 function instFormSync(){const t=typeById($('#fType').value);
   $('#wInit').style.display=t.mode==='profile'?'none':'';$('#wDepth').style.display=$('#wIntv').style.display=t.mode==='profile'?'':'none';
-  $('#wDesign').style.display=t.basis==='ratio'?'':'none';{const sg=t.code==='SG';$('#wSg').style.display=sg?'':'none';$('#lInit').textContent=sg?'초기치 (초기 Reading, Hz)':'초기치';if(sg){if(!$('#fSgE').dataset.t||$('#fSgE').dataset.t!==t.id){$('#fSgE').value=sgE(t);$('#fSgA').value=sgA(t)??'';$('#fSgE').dataset.t=t.id;}}}if(t.code==='SG')$('#wDesign').firstChild.textContent=`허용치 (${sgForce(t)?'허용 축력 kN':'허용 응력 MPa'})`;$('#wExcav').style.display=t.hCoef?'':'none';
+  $('#wDesign').style.display=t.basis==='ratio'?'':'none';{const sg=t.code==='SG';$('#wSg').style.display=sg?'':'none';$('#lInit').textContent=sg?'초기치 (초기 Reading, Hz)':'초기치';if(sg){if(!$('#fSgE').dataset.t||$('#fSgE').dataset.t!==t.id){$('#fSgE').value=sgE(t);$('#fSgA').value=sgA(t)??'';$('#fSgB').value=sgForce(t)?'force':'stress';$('#fSgC').value=t.sgChart==='force'?'force':'stress';$('#fSgE').dataset.t=t.id;}}}if(t.code==='SG')$('#wDesign').firstChild.textContent=`허용치 (${sgForce(t)?'허용 축력 kN':'허용 응력 MPa'})`;$('#wExcav').style.display=t.hCoef?'':'none';
   const base=full3(t.levels)?`기본값 ${t.levels.join(' / ')} ${munit(t)}`:t.hCoef?`3차 = ${t.hCoef}H, 1차 = ×0.6, 2차 = ×0.8`:'변화속도 기준만 사용';
   $('#critHint').innerHTML=`<span class="muted">${base} · ${BASIS[t.basis]}</span>`;
   if(!$('#fNo').value){const n=instsOf(S.cur).filter(x=>x.typeId===t.id).length;$('#fNo').placeholder='예: '+t.code+'-'+(n+1);}}
@@ -1121,8 +1121,11 @@ function saveInst(id){
   const o={typeId:$('#fType').value,no,location:$('#fLoc').value.trim(),installDate:$('#fInst').value,state:$('#fState').value,initial:$('#fInit').value,design:$('#fDesign').value,excav:$('#fExcav').value,depth:$('#fDepth').value,interval:$('#fIntv').value,crit:full3(c)?c:null,memo:$('#fMemo').value};
   if(o.state==='종료')o.endDate=$('#fEnd').value||today();
   {const t=typeById(o.typeId);if(t&&t.code==='SG'){const e=num($('#fSgE').value),a=$('#fSgA').value.trim();if(!(e>0)){alert('탄성계수를 0보다 큰 숫자로 입력하세요');return;}
-    if((t.sgBasis==='force'||t.sgChart==='force')&&!(num(a)>0)){alert('축력(kN)을 쓰고 있어 단면적이 필요합니다');return;}
-    const eOld=sgE(t);t.sgE=e;t.sgA=a===''?'':num(a);if(eOld!==e)S.instruments.filter(x=>x.typeId===t.id&&x.id!==id).forEach(sgRecalc);}}
+    const nb=$('#fSgB').value,nc=$('#fSgC').value;if((nb==='force'||nc==='force')&&!(num(a)>0)){alert('축력(kN)을 쓰려면 단면적이 필요합니다');return;}
+    const eOld=sgE(t),fOld=sgForce(t);t.sgE=e;t.sgA=a===''?'':num(a);t.sgBasis=nb;t.sgChart=nc;
+    if(sgForce(t)!==fOld&&sgA(t)){/* 허용치 단위 바꾸기 (MPa ↔ kN) */const A=sgA(t),cv=x=>x===''||x==null||!isFinite(+x)?x:+(fOld?x*10/A:x*A/10).toFixed(2);
+      S.instruments.filter(x=>x.typeId===t.id&&x.id!==id).forEach(x=>{x.design=cv(x.design);if(full3(x.crit))x.crit=x.crit.map(cv);});o.design=cv(o.design);if(full3(o.crit))o.crit=o.crit.map(cv);toast('허용치를 '+(sgForce(t)?'축력(kN)':'응력(MPa)')+'으로 바꿨습니다');}
+    if(eOld!==e)S.instruments.filter(x=>x.typeId===t.id&&x.id!==id).forEach(sgRecalc);}}
   if(id){const oi=S.instruments.find(x=>x.id===id);Object.assign(oi,o);if(typeById(oi.typeId).code==='SG')sgRecalc(oi);if(o.state!=='종료')delete oi.endDate;}else{const ni=Object.assign({id:uid(),siteId:S.cur,log:[]},o);S.instruments.push(ni);S.sub=S.sub||{};S.sub.inst={type:ni.typeId,id:ni.id};S.tab='inst';}
   save();closeDlg();render();toast('저장됨');
 }
@@ -1243,7 +1246,7 @@ function vTypes(nav){
   let h=(nav||'')+`<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">계측항목 · 관리기준</h2><button class="btn pri" onclick="editType()">+ 항목 추가</button></div>
    <p class="muted">지하안전영향평가 표준매뉴얼 기준으로 기본값이 들어 있습니다. 현장 설계도서에 맞게 수정하세요. 판정은 <b>절대치 기준</b>(1·2·3차), <b>굴착고 비례 기준</b>(0.002H 등), <b>변화속도 기준</b>(7일간 2mm 등) 중 설정된 것을 모두 적용해 가장 높은 단계로 정합니다.</p></div>
    <div class="card tw"><table class="t"><tr><th>항목</th><th>코드</th><th>단위</th><th>입력 방식</th><th>판정 값</th><th>관리기준</th><th></th></tr>`+
-   S.types.map(t=>`<tr><td><b>${esc(t.name)}</b><div class="muted" style="max-width:360px">${esc(t.desc)}</div></td><td>${esc(t.code)}</td><td>${esc(t.unit)}</td><td>${t.mode==='profile'?'심도별':'단일값'}</td><td>${BASIS[t.basis]}</td><td style="font-size:12px">${critSummary(t)}</td><td><button class="btn sm" onclick="editType('${t.id}')">수정</button></td></tr>`).join('')+'</table></div>';
+   S.types.map(t=>`<tr><td><b><a onclick="editType('${t.id}')" style="cursor:pointer;color:#1f6feb;text-decoration:underline">${esc(t.name)}</a></b><div class="muted hm" style="max-width:360px">${esc(t.desc)}</div></td><td>${esc(t.code)}</td><td>${esc(t.unit)}</td><td>${t.mode==='profile'?'심도별':'단일값'}</td><td>${BASIS[t.basis]}</td><td style="font-size:12px">${critSummary(t)}</td><td><button class="btn sm" onclick="editType('${t.id}')">수정</button></td></tr>`).join('')+'</table></div>';
   $('#main').innerHTML=h;
 }
 function editType(id){
