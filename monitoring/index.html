@@ -385,13 +385,13 @@ async function planPdfSet(f){toast('평면도 PDF 읽는 중…');try{const page
   catch(e){alert('PDF를 읽지 못했습니다: '+(e&&e.message||e));}}
 /* 설계도면 PDF: 도면 글자를 읽어 공사개요 후보를 찾고(사람이 확인 후 넣음), 계측기 평면도로 쓸 쪽을 고름. 도면 원본은 저장하지 않음 */
 const DWG_F=[['title','공사명',['공사건명','공사명','사업명','프로젝트명','건명']],['location','공사 위치',['대지위치','공사위치','사업위치','현장위치','건설위치','공사장소','소재지','위치']],
- ['excav','굴착 깊이',['최대굴착깊이','굴착깊이','굴착심도','터파기깊이','굴토깊이']],['wall','흙막이 공법',['흙막이공법','흙막이벽체','흙막이구조','흙막이벽','흙막이','토류벽','가시설공법']],
+ ['excav','굴착 깊이',['최대굴착깊이','굴착깊이','굴착심도','터파기깊이','굴토깊이']],['wall','흙막이 공법',['흙막이공법','흙막이가시설','흙막이벽체','흙막이구조','흙막이벽','흙막이공','흙막이','토류벽공법','토류벽','토류공법','가시설공법','가시설공','가시설','벽체공법']],
  ['water','차수 공법',['차수공법','차수벽','차수']],['support','버팀 공법',['버팀공법','지지공법','지보공법','버팀방식','지지방식','지지구조','지보공']],
  ['client','발주처',['발주처','발주자','건축주','시행사','시행자','사업주체','사업주']],['builder','시공사',['시공사','시공자','시공업체','시공']],['cm','건설사업관리단(감리)',['건설사업관리단','건설사업관리','감리단','감리자','감리']]];
 const DWG_I=[['규모',['건축규모','규모','층수']],['연면적',['연면적']],['대지면적',['대지면적']],['건축면적',['건축면적']],['구조',['건축구조','구조']],['용도',['건축용도','주용도','용도']],['공사기간',['공사기간']]];
-const DWG_KW={wall:/C\.?\s?I\.?\s?P|H-?\s?PILE|토류판|흙막이판|S\.?\s?C\.?\s?W|슬러리\s*월|D\.?\s?WALL|SHEET\s*PILE|강널말뚝|엄지말뚝/i,support:/STRUT|스트러트|스트럿|EARTH\s*ANCHOR|어스\s*앵커|RAKER|레이커|SOIL\s*NAIL|쏘일\s*네일|버팀보/i,water:/S\.?G\.?R|J\.?S\.?P|C\.?G\.?M|SCW|차수\s*그라우팅|L\.W\b/i};
+const DWG_KW={wall:/C\.?\s?I\.?\s?P|H-?\s?PILE|토류판|흙막이판|S\.?\s?C\.?\s?W|슬러리\s*월|D\.?\s?WALL|SHEET\s*PILE|시트\s*파일|강\s*널\s*말뚝|강재\s*널말뚝|엄지말뚝|간이\s*흙막이|조립식\s*흙막이|경량\s*흙막이|SLIDE\s*RAIL|슬라이드\s*레일|LINER\s*PLATE|라이너\s*플레이트|TRENCH\s*BOX|흙막이\s*BOX/i,support:/STRUT|스트러트|스트럿|EARTH\s*ANCHOR|어스\s*앵커|RAKER|레이커|SOIL\s*NAIL|쏘일\s*네일|버팀보/i,water:/S\.?G\.?R|J\.?S\.?P|C\.?G\.?M|SCW|차수\s*그라우팅|L\.W\b/i};
 /* 짧은 낱말 이름표(흙막이·시공·위치…)는 ':' 이 있거나 칸이 따로일 때만 (예: '흙막이 단면도', '시공 순서도' 는 제외) */
-const DWG_LOOSE=new Set(['흙막이','차수','시공','감리','위치','구조','용도','규모','건명','지보공','사업주']);
+const DWG_LOOSE=new Set(['흙막이','가시설','흙막이공','가시설공','차수','시공','감리','위치','구조','용도','규모','건명','지보공','사업주']);
 const dwgRe=w=>new RegExp('^[\\s\\d.,·∙\\-■□▪▫●○◎◆◇※*()\\[\\]①-⑳]*'+[...w].map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s*')+(DWG_LOOSE.has(w)?'(?:\\s*[:：]\\s*(.*)|\\s*()$)$':'(?:\\s*[:：]\\s*|\\s+|$)(.*)$'));
 let DWG=null;
 /* 한 쪽의 글자를 줄 단위로 (칸이 떨어져 있으면 ' | ') */
@@ -425,6 +425,7 @@ function dwgDlg(){const s=curSite(),D=DWG,F=D.found,tx=D.pages.filter(p=>p.lines
    ${tx?'':'<p style="color:#c0392b">이 PDF는 글자 정보가 없는 스캔본이라 공사개요를 자동으로 찾지 못했습니다. 아래에서 평면도로 쓸 쪽만 고를 수 있습니다.</p>'}
    ${tx?`<table class="t"><tr><th style="width:36px">넣기</th><th>항목</th><th style="width:28%">지금 값</th><th style="width:44%">도면에서 찾은 값</th></tr>${rows}</table>`:''}
    ${info.length?`<details style="margin-top:8px"><summary class="muted" style="cursor:pointer">그 밖에 도면에 적힌 정보 (참고용 · 넣지 않음)</summary><table class="t" style="margin-top:6px">${info.map(([k,c])=>`<tr><td style="white-space:nowrap">${k}</td><td>${c.slice(0,3).map(o=>esc(o.v)+` <span class="muted">(${pgs(o)})</span>`).join('<br>')}</td></tr>`).join('')}</table></details>`:''}
+   ${tx?`<details style="margin-top:6px"><summary class="muted" style="cursor:pointer">도면에서 읽은 글자 전체 보기 (못 찾은 값은 여기서 찾아 위 칸에 직접 적으세요)</summary><div style="max-height:260px;overflow:auto;font-size:12px;background:#f7f9fb;border-radius:6px;padding:6px 8px;margin-top:6px;white-space:pre-wrap">${D.pages.filter(p=>p.lines.length).map(p=>`<b>${p.n}쪽</b>\n${esc(p.lines.join('\n'))}`).join('\n\n')}</div></details>`:''}
    <h3 style="margin:14px 0 4px">계측기 평면도로 쓸 쪽 <span class="muted" style="font-weight:400;font-size:12.5px">(고른 쪽이 보고서 부록 1에 들어갑니다${s.planPdf&&s.planPdf.pages&&s.planPdf.pages.length?' · 지금 평면도 '+s.planPdf.pages.length+'쪽을 바꿉니다':''} · 안 고르면 평면도는 그대로)</span></h3>
    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;max-height:340px;overflow:auto">${D.pages.map(p=>`<label style="display:block;border:1px solid #d5dbe2;border-radius:6px;padding:4px;text-align:center;font-size:12px;cursor:pointer"><img src="${p.thumb}" style="width:100%;height:110px;object-fit:contain;background:#fff"><input type="checkbox" data-dwpg="${p.n}"${p.plan?' checked':''}> ${p.n}쪽</label>`).join('')}</div>
    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" onclick="closeDlg()">닫기</button><button class="btn pri" onclick="dwgApply()">고른 것 넣기</button></div>`);}
@@ -2504,7 +2505,7 @@ table.sinfo{margin:14mm auto 0;border-collapse:collapse;font-size:11pt;min-width
 .sec .ln{flex:1;border-bottom:2px solid #5b6470}
 .box{border:1px solid #b9c0c9;border-radius:2px;padding:10px 14px;margin:6px 0 10px;background:#fcfcfd}
 .para{text-indent:.8em;margin:2px 0 4px;text-align:justify;word-break:keep-all}
-.bul{margin:3px 0;padding-left:1.1em;text-indent:-1.1em;word-break:keep-all}.bul .k{display:inline-block;min-width:24mm}
+.bul{margin:3px 0;padding-left:1.1em;text-indent:-1.1em;word-break:keep-all}.bul .k{display:inline-block;min-width:24mm;text-indent:0}
 .dash{font-weight:700;margin:10px 0 4px;break-after:avoid}.ol{margin:4px 0 0 1.2em;padding-left:1.2em}.ol li{margin:1px 0}
 .flow{display:flex;align-items:center;gap:8px;margin:8px 0}.flow .fb{flex:1;border:1.5px solid #5b6470;border-radius:8px;padding:8px 10px;text-align:center;background:#fff}
 .flow .fb b{display:block;font-size:10.5pt;margin-bottom:3px}.flow .fb small{font-size:8.6pt;color:#333;line-height:1.5;display:block;text-align:left}
