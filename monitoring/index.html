@@ -353,6 +353,52 @@ async function stampSet(d){try{S.settings.stamp=await stampClean(d);S.settings.s
 /* 예전에 올린 직인도 한 번 같은 처리 */
 function stampFix(){const st=S.settings;if(st.stamp&&st.stampV!==2&&/^data:image/.test(st.stamp))stampClean(st.stamp).then(d=>{st.stamp=d;st.stampV=2;save();}).catch(()=>{st.stampV=2;});}
 
+/* ================= 카카오맵 위치도 =================
+   현장관리 앱과 같은 카카오 JavaScript 키(사이트 주소가 카카오 개발자 콘솔에 등록돼 있어야 동작)
+   주소 → 좌표 찾기 → 지도에서 끌고 확대·축소 → 그 화면 그대로 정적 지도 이미지로 위치도 저장 */
+const KAKAO_KEY=(()=>{try{if(window.parent!==window&&parent.KAKAO_JS_KEY)return parent.KAKAO_JS_KEY;}catch(e){}return 'd40f0883acccd3a8701be76bec22b42f';})();
+let _kP=null;
+function kakaoLoad(){if(window.kakao&&kakao.maps&&kakao.maps.services)return Promise.resolve();
+  if(!_kP)_kP=new Promise((ok,no)=>{const t=setTimeout(()=>{_kP=null;no(new Error('카카오맵 응답이 없습니다'));},10000);const sc=document.createElement('script');
+    sc.src='https://dapi.kakao.com/v2/maps/sdk.js?autoload=false&libraries=services&appkey='+KAKAO_KEY;
+    sc.onload=()=>{try{kakao.maps.load(()=>{clearTimeout(t);ok();});}catch(e){clearTimeout(t);_kP=null;no(e);}};sc.onerror=()=>{clearTimeout(t);_kP=null;no(new Error('카카오맵을 불러오지 못했습니다'));};document.head.appendChild(sc);});
+  return _kP;}
+function kakaoFind(addr){return new Promise(ok=>{const S2=kakao.maps.services;new S2.Geocoder().addressSearch(addr,(r,st)=>{if(st===S2.Status.OK&&r[0]){ok({lat:+r[0].y,lng:+r[0].x,label:r[0].address_name});return;}
+    new S2.Places().keywordSearch(addr,(r2,st2)=>{ok(st2===S2.Status.OK&&r2[0]?{lat:+r2[0].y,lng:+r2[0].x,label:r2[0].road_address_name||r2[0].address_name||r2[0].place_name}:null);});});});}
+let KM=null;
+async function kmapOpen(){rSave();const site=curSite();const addr=(site.location||'').trim();
+  /* 주소가 없으면 현장관리 앱에 저장된 현장 위치(GPS)를 씀 */
+  const ag=(()=>{try{const a=site.link&&appSites().find(x=>x.s.name===site.link);return a&&a.s.geo&&a.s.geo.lat?a.s.geo:null;}catch(e){return null;}})();
+  if(!addr&&!site.mapGeo&&!ag){alert('현장 주소를 먼저 입력해 주세요.');const e=$('#rAddr');if(e)e.focus();return;}
+  openDlg('🗺 카카오맵 위치도',`<p class="muted" id="kmMsg">카카오맵 불러오는 중…</p><div id="kmBox" style="width:100%;height:min(60vh,440px);border-radius:8px;background:#eef1f4"></div>
+    <div class="row" style="justify-content:space-between;align-items:center;margin-top:10px"><span class="muted" style="font-size:12px">지도를 끌거나 확대·축소해서 보고서에 넣을 범위를 맞추세요. 빨간 표시가 현장입니다.</span><button class="btn pri" id="kmSave" disabled onclick="kmapSave()">✔ 이 화면으로 위치도 저장</button></div>`);
+  const msg=t=>{const e=$('#kmMsg');if(e)e.textContent=t;};
+  try{await kakaoLoad();}catch(e){msg('⚠ '+e.message+'. 인터넷 연결을 확인하거나, 위치도 이미지를 직접 올려 주세요.');return;}
+  let pos=null;const g=site.mapGeo;
+  if(g&&(!addr||g.addr===addr))pos={lat:g.lat,lng:g.lng,label:g.label||addr,level:g.level};
+  else if(!addr&&ag)pos={lat:+ag.lat,lng:+ag.lng,label:'현장관리 앱에 저장된 현장 위치'};
+  else{pos=await kakaoFind(addr);if(!pos){msg(`⚠ '${addr}' 주소를 카카오맵에서 찾지 못했습니다. 지번·도로명 주소로 다시 적어 보세요.`);return;}}
+  msg('📍 '+pos.label);
+  const box=$('#kmBox');const c=new kakao.maps.LatLng(pos.lat,pos.lng);
+  const map=new kakao.maps.Map(box,{center:g&&g.addr===addr&&g.clat?new kakao.maps.LatLng(g.clat,g.clng):c,level:pos.level||4});
+  map.addControl(new kakao.maps.ZoomControl(),kakao.maps.ControlPosition.RIGHT);
+  const mk=new kakao.maps.Marker({position:c,map,draggable:true});
+  KM={map,mk,addr,label:pos.label};$('#kmSave').disabled=false;
+  setTimeout(()=>{try{map.relayout();}catch(e){}},200);}
+async function kmapSave(){if(!KM)return;const btn=$('#kmSave');btn.disabled=true;btn.textContent='저장 중…';
+  const site=curSite(),ctr=KM.map.getCenter(),lv=KM.map.getLevel(),mp=KM.mk.getPosition();
+  /* 보고서용: 화면보다 넓게(가로 900×세로 600) 정적 지도로 그림 */
+  const hold=document.createElement('div');hold.style.cssText='position:fixed;left:-10000px;top:0;width:900px;height:600px';document.body.appendChild(hold);
+  let src=null;
+  try{new kakao.maps.StaticMap(hold,{center:ctr,level:lv,marker:{position:mp}});
+    for(let k=0;k<40&&!src;k++){const im=hold.querySelector('img');if(im&&im.src)src=im.src;else await new Promise(r=>setTimeout(r,100));}}catch(e){console.warn(e);}
+  hold.remove();
+  if(!src){alert('지도 이미지를 만들지 못했습니다. 잠시 후 다시 해 보세요.');btn.disabled=false;btn.textContent='✔ 이 화면으로 위치도 저장';return;}
+  /* 가능하면 이미지 자체를 저장(오프라인·인쇄 안전), 안 되면 지도 주소로 */
+  let img=src;try{const r=await fetch(src);if(r.ok){const b=await r.blob();img=await new Promise(ok=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.readAsDataURL(b);});}}catch(e){}
+  site.mapImg=img;site.mapGeo={addr:KM.addr,label:KM.label,lat:mp.getLat(),lng:mp.getLng(),clat:ctr.getLat(),clng:ctr.getLng(),level:lv};
+  save();closeDlg();vReport();toast('카카오맵 위치도를 저장했습니다');}
+
 /* ================= 화면 ================= */
 const TABS=[['site','전체 현장'],['dash','대시보드'],['inst','계측기'],['input','측정값 입력'],['report','보고서'],['admin','⚙ 관리자']];
 function go(t){S.tab=t;save();render();window.scrollTo(0,0);}
@@ -1078,10 +1124,11 @@ function vReport(){stampFix();
   const slot=(img,cap,onPick,onDel,capId)=>`<div class="slot"><div class="ph">${img?`<img src="${img}">`:'사진 없음'}</div>${capId?`<input id="${capId}" value="${esc(cap||'')}" placeholder="사진 설명">`:`<div class="muted">${esc(cap)}</div>`}<div class="row"><button class="btn sm" onclick="${onPick}">사진 선택</button>${img?`<button class="btn sm dan" onclick="${onDel}">삭제</button>`:''}</div></div>`;
   $('#main').innerHTML=`<div class="card"><h2>보고서 작성 — ${esc(site.name)}</h2>
    <label style="display:block;margin-bottom:10px">공사명 <span class="muted">(표지·공사개요에 들어가는 정식 명칭 — 현장 약칭과 따로 씁니다)</span><input id="rTitle" value="${esc(site.title||'')}" placeholder="예: 서초동 1542-5 SLI 평생교육원 사옥 신축공사" style="width:100%;margin-top:4px"></label>
+   <label style="display:block;margin-bottom:10px">현장 주소 <span class="muted">(공사위치로 보고서에 들어가고, 위치도 지도를 이 주소로 만듭니다)</span><span class="row" style="margin-top:4px;flex-wrap:nowrap"><input id="rAddr" value="${esc(site.location||'')}" placeholder="예: 서울특별시 서초구 서초동 1542-5" style="flex:1;min-width:0" onkeydown="if(event.key==='Enter'){event.preventDefault();kmapOpen();}"><button class="btn" style="white-space:nowrap" onclick="kmapOpen()">🗺 카카오맵 위치도</button></span></label>
    <div class="row"><label>회차<input type="number" id="rRound" value="${r.round}" min="1" style="width:80px"></label><label>계측 기간 시작<input type="date" id="rStart" value="${r.start}"></label><label>계측 기간 종료<input type="date" id="rEnd" value="${r.end}"></label><label>보고일<input type="date" id="rDate" value="${r.date}"></label></div>${(r.hist||[]).length?`<details style="margin-top:8px"><summary class="muted" style="cursor:pointer">발행 이력 ${r.hist.length}건</summary><table class="t" style="margin-top:6px"><tr><th>회차</th><th>계측 기간</th><th>보고일</th><th>종합 판정</th></tr>${r.hist.slice().reverse().map(x=>`<tr><td>제${x.round}회</td><td>${x.start} ~ ${x.end}</td><td>${x.date}</td><td>${x.lv>=0?pill(x.lv):pill(9)}</td></tr>`).join('')}</table></details>`:''}</div>
    <div class="card"><h2>사진 · 도면</h2><p class="muted">사진은 자동으로 줄여서 저장됩니다. 위치도·평면도는 현장마다 한 번만 올리면 매 회차 그대로 쓰입니다.</p>
    <h3>1.2.2 과업대상 구간 (위치도) · 부록 계측기 평면도</h3><div class="imgs">
-    ${slot(site.mapImg,'위치도',"pickImage(d=>{curSite().mapImg=d;save();vReport();})","delete curSite().mapImg;save();vReport()")}
+    ${slot(site.mapImg,'위치도'+(site.mapGeo?' (카카오맵)':''),"pickImage(d=>{rSave();const s=curSite();s.mapImg=d;delete s.mapGeo;save();vReport();})","rSave();delete curSite().mapImg;delete curSite().mapGeo;save();vReport()").replace('사진 선택</button>','사진 선택</button><button class="btn sm" onclick="kmapOpen()">🗺 카카오맵</button>')}
     ${slot(site.planImg,'계측기 평면도',"pickImage(d=>{curSite().planImg=d;save();vReport();},{max:2000})","delete curSite().planImg;save();vReport()")}</div>
    <h3>1.2.3 사진 대지 (현장 전경, 최대 4장)</h3><div class="imgs">
     ${[0,1,2,3].map(k=>{const p=r.photos[k]||{};return slot(p.img,p.cap,`pickImage(d=>{rSave();const r=rcfg(curSite());r.photos[${k}]=Object.assign(r.photos[${k}]||{},{img:d});save();vReport();})`,`rSave();rcfg(curSite()).photos[${k}]=null;save();vReport()`,'rCap'+k);}).join('')}</div></div>
@@ -1095,7 +1142,7 @@ function vReport(){stampFix();
   document.querySelectorAll('#main input,#main textarea').forEach(el=>{if(el.type!=='file')el.addEventListener('change',()=>{rSave();rPreview();});});
   rPreview();
 }
-function rSave(){const r=rcfg(curSite());if(!$('#rRound'))return;if($('#rTitle')){const v=$('#rTitle').value.trim();if(v)curSite().title=v;else delete curSite().title;}r.round=+$('#rRound').value||1;r.start=$('#rStart').value;r.end=$('#rEnd').value;r.date=$('#rDate').value;r.opinion=$('#rOp').value;
+function rSave(){const r=rcfg(curSite());if(!$('#rRound'))return;if($('#rAddr')){const v=$('#rAddr').value.trim();if(v)curSite().location=v;else delete curSite().location;}if($('#rTitle')){const v=$('#rTitle').value.trim();if(v)curSite().title=v;else delete curSite().title;}r.round=+$('#rRound').value||1;r.start=$('#rStart').value;r.end=$('#rEnd').value;r.date=$('#rDate').value;r.opinion=$('#rOp').value;
   r.ops=r.ops||{};document.querySelectorAll('[data-op]').forEach(el=>{const id=el.dataset.op;if(el.value.trim()===el.dataset.gen.trim()){delete r.ops[id];}else if(!el.value.trim()){delete r.ops[id];}else{r.ops[id]=el.value;}if(!(id in r.ops))delete r.notes[id];});
   [0,1,2,3].forEach(k=>{const el=$('#rCap'+k);if(el&&r.photos[k])r.photos[k].cap=el.value;else if(el&&el.value){r.photos[k]={cap:el.value};}});save();}
 function rPreview(){rSave();const site=curSite(),r=rcfg(site);document.querySelectorAll('[data-op]').forEach(el=>{const id=el.dataset.op;if(r.ops&&r.ops[id]!=null){const st=$('#opst_'+id);if(st)st.textContent='✎ 이번 회차 직접 수정함';return;}const t=typeById(id);if(!t)return;const g=opGen(site,t);el.dataset.gen=g;el.value=g;});$('#rFrame').srcdoc=buildReport(site);}
