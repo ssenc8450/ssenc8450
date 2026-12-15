@@ -337,6 +337,22 @@ function pickImage(cb,opt){opt=opt||{};const inp=document.createElement('input')
     const g=c.getContext('2d');if(!opt.png){g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);}g.drawImage(im,0,0,c.width,c.height);
     cb(opt.png?c.toDataURL('image/png'):c.toDataURL('image/jpeg',0.8));};im.src=rd.result;};rd.readAsDataURL(f);};inp.click();}
 
+/* 직인: 빨간 인주만 남기고 종이·배경은 투명하게, 인주 둘레에 맞춰 정사각형으로 잘라 냄 */
+function stampClean(src){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>{const k=Math.min(1,600/Math.max(im.width,im.height));const w=Math.round(im.width*k),h=Math.round(im.height*k);
+  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(im,0,0,w,h);const d=g.getImageData(0,0,w,h),p=d.data;
+  let x0=w,y0=h,x1=-1,y1=-1;
+  /* 인주가 옅게 찍힌 사진도 되도록: 가장 빨간 쪽(상위 2%) 기준으로 문턱을 정함 */
+  const rs=[];for(let i=0;i<p.length;i+=4)rs.push(p[i]-Math.max(p[i+1],p[i+2]));rs.sort((x,y)=>y-x);const m=Math.max(30,rs[Math.floor(rs.length*.02)]);const lo=Math.max(14,m*.16),hi=Math.max(lo+12,m*.5);
+  for(let i=0;i<p.length;i+=4){const r=p[i],gg=p[i+1],b=p[i+2];const red=r-Math.max(gg,b);let a=Math.max(0,Math.min(1,(red-lo)/(hi-lo)));if(r<90)a=0;
+    if(a>0){/* 인주 색은 또렷한 주홍빛으로 */p[i]=Math.round(r*.45+215*.55);p[i+1]=Math.round(gg*.45+35*.55);p[i+2]=Math.round(b*.45+30*.55);}
+    p[i+3]=Math.round(a*255);if(a>.35){const q=i/4,x=q%w,y=(q-x)/w;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
+  g.putImageData(d,0,0);if(x1<0){no(new Error('빨간 인주를 찾지 못했습니다'));return;}
+  const sz=Math.max(x1-x0,y1-y0)+8,cx=(x0+x1)/2,cy=(y0+y1)/2,o=document.createElement('canvas');o.width=o.height=Math.min(400,sz);const k2=o.width/sz;
+  o.getContext('2d').drawImage(c,cx-sz/2,cy-sz/2,sz,sz,0,0,o.width,o.height);ok(o.toDataURL('image/png'));};im.onerror=()=>no(new Error('이미지를 읽지 못했습니다'));im.src=src;});}
+async function stampSet(d){try{S.settings.stamp=await stampClean(d);S.settings.stampV=2;save();vAdmin();toast('직인: 빨간 인주만 남기고 배경을 투명하게 했습니다');}catch(e){alert(e.message+'. 흰 종이에 찍힌 직인을 밝게 찍어 올려 주세요.');}}
+/* 예전에 올린 직인도 한 번 같은 처리 */
+function stampFix(){const st=S.settings;if(st.stamp&&st.stampV!==2&&/^data:image/.test(st.stamp))stampClean(st.stamp).then(d=>{st.stamp=d;st.stampV=2;save();}).catch(()=>{st.stampV=2;});}
+
 /* ================= 화면 ================= */
 const TABS=[['site','전체 현장'],['dash','대시보드'],['inst','계측기'],['input','측정값 입력'],['report','보고서'],['admin','⚙ 관리자']];
 function go(t){S.tab=t;save();render();window.scrollTo(0,0);}
@@ -985,7 +1001,7 @@ function delType(id){if(S.instruments.some(i=>i.typeId===id)){alert('이 항목�
 
 /* ---------- 관리자 ---------- */
 let adminOK=false;
-function vAdmin(){
+function vAdmin(){stampFix();
   const st=S.settings;
   if(st.pin&&!adminOK){$('#main').innerHTML=`<div class="card" style="max-width:360px;margin:40px auto;text-align:center"><h2>🔒 관리자 모드</h2><p class="muted">관리자 비밀번호를 입력하세요</p><input type="password" id="pinIn" inputmode="numeric" style="width:160px;text-align:center" onkeydown="if(event.key==='Enter')pinCheck()"> <button class="btn pri" onclick="pinCheck()">확인</button></div>`;setTimeout(()=>$('#pinIn')&&$('#pinIn').focus(),50);return;}
   S.sub=S.sub||{};const sub=S.sub.admin||'co';
@@ -998,9 +1014,9 @@ function vAdmin(){
    <label>회사명<input id="cfgCo" value="${esc(st.company)}"></label><label>보고서 제목 (표지·머리말)<input id="cfgTitle" value="${esc(st.title||'계측주간보고서')}"></label>
    <label class="full">회사 주소<input id="cfgAddr" value="${esc(st.addr)}"></label>
    <label>대표자<input id="cfgCeo" value="${esc(st.ceo)}"></label><label>기본 작성자<input id="cfgAu" value="${esc(st.author)}"></label></div>
-   <h3>직인 이미지</h3><div class="row" style="align-items:center">${st.stamp?`<img src="${st.stamp}" style="height:80px;border:1px solid #eee;border-radius:6px">`:'<span class="muted">없음</span>'}
-   <button class="btn" onclick="pickImage(d=>{S.settings.stamp=d;save();vAdmin();},{max:360,png:true})">직인 올리기</button>${st.stamp?'<button class="btn dan" onclick="delete S.settings.stamp;save();vAdmin()">삭제</button>':''}</div>
-   <p class="muted">배경이 투명한 PNG가 가장 깔끔합니다. 직인은 이 기기에만 저장되며 제출문의 회사명 옆에 찍힙니다.</p>
+   <h3>직인 이미지</h3><div class="row" style="align-items:center">${st.stamp?`<span style="font-size:22px;font-weight:800;position:relative;display:inline-block;padding:20px 12px">㈜신성이앤<span style="position:relative">씨<img src="${st.stamp}" style="position:absolute;left:50%;top:50%;width:64px;height:64px;max-width:none;transform:translate(-50%,-50%);mix-blend-mode:multiply"></span></span>`:'<span class="muted">없음</span>'}
+   <button class="btn" onclick="pickImage(stampSet,{max:1400,png:true})">직인 올리기</button>${st.stamp?'<button class="btn dan" onclick="delete S.settings.stamp;save();vAdmin()">삭제</button>':''}</div>
+   <p class="muted">흰 종이에 찍은 직인을 사진·스캔으로 올리면 <b>빨간 인주만 남기고 나머지는 투명</b>하게 바꿔, 제출문 회사명의 마지막 글자 위에 겹쳐 찍습니다.</p>
    <div class="row" style="margin-top:10px"><button class="btn pri" onclick="saveCfg()">저장</button></div></div>`;
   if(sub==='text'){
     S.texts=S.texts||{};const groups=[...new Set(TX.map(x=>x.g))];
@@ -1057,7 +1073,7 @@ function download(name,data,type){const b=new Blob([data],{type:type||'text/plai
 function rcfg(site){site.report=site.report||{};const r=site.report;
   if(!r.end)r.end=today();if(!r.start)r.start=addDays(r.end,-(+site.freq||7)+1);if(!r.date)r.date=r.end;if(!r.round)r.round=1;if(r.author==null)r.author=S.settings.author||site.manager||'';if(r.opinion==null)r.opinion='';
   r.photos=r.photos||[];r.notes=r.notes||{};return r;}
-function vReport(){
+function vReport(){stampFix();
   const site=curSite(),r=rcfg(site),types=S.types.filter(t=>instsOf(site.id).some(i=>i.typeId===t.id));
   const slot=(img,cap,onPick,onDel,capId)=>`<div class="slot"><div class="ph">${img?`<img src="${img}">`:'사진 없음'}</div>${capId?`<input id="${capId}" value="${esc(cap||'')}" placeholder="사진 설명">`:`<div class="muted">${esc(cap)}</div>`}<div class="row"><button class="btn sm" onclick="${onPick}">사진 선택</button>${img?`<button class="btn sm dan" onclick="${onDel}">삭제</button>`:''}</div></div>`;
   $('#main').innerHTML=`<div class="card"><h2>보고서 작성 — ${esc(site.name)}</h2>
@@ -1646,7 +1662,7 @@ function buildReport(site){
    <p class="body">${keepEnd(cellH(T('submit')))}</p>
    <table class="sinfo"><tr><th>공 사 명</th><td>${esc(ttl(site))}</td></tr><tr><th>보고 회차</th><td>제 ${r.round} 회</td></tr><tr><th>계측 기간</th><td>${kdot(r.start)} ~ ${kdot(r.end)}</td></tr>${site.client?`<tr><th>발 주 처</th><td>${esc(site.client)}</td></tr>`:''}${site.builder?`<tr><th>시 공 사</th><td>${esc(site.builder)}</td></tr>`:''}</table>
    <div class="sdate">${kdot(r.date)}</div>
-   <div class="sco">${st.addr?`<div class="addr">${esc(st.addr)}</div>`:''}<div class="cname">${esc(co.split('').join(' '))}${st.ceo?`<span class="ceo">대표 ${esc(st.ceo)}</span>`:''}${st.stamp?`<img class="stamp" src="${st.stamp}">`:''}</div></div></section>`;
+   <div class="sco">${st.addr?`<div class="addr">${esc(st.addr)}</div>`:''}<div class="cname">${(()=>{const ch=co.split('');const last=ch.pop()||'';return esc(ch.join(' '))+(ch.length?' ':'')+`<span class="slast">${esc(last)}${st.stamp?`<img class="stamp" src="${st.stamp}">`:''}</span>`;})()}${st.ceo?`<span class="ceo">대표 ${esc(st.ceo)}</span>`:''}</div></div></section>`;
   /* 목차 */
   const c5=CN.ch5;
   const toc=[[CN.ch1,'ch1',['1.1 과업배경 및 범위','1.2 과업구간']],[CN.ch2,'ch2',[`${CN.ch2}.1 계측관리 기본방향`,`${CN.ch2}.2 계측관리 기준`]],[CN.ch3,'ch3',[`${CN.ch3}.1 계측기 설치수량`]]];
@@ -1736,7 +1752,7 @@ table.sinfo{margin:14mm auto 0;border-collapse:collapse;font-size:11pt;min-width
 .sdate{text-align:center;font-size:13pt;margin:auto 0;padding-top:10mm;font-weight:700}
 .sco{margin-bottom:16mm;text-align:center}.sco .addr{font-size:11pt;color:#333;margin-bottom:8px}
 .sco .cname{font-size:20pt;font-weight:800;position:relative;display:inline-block;padding:4px 50px}.sco .ceo{display:block;font-size:11pt;font-weight:600;margin-top:4px;letter-spacing:0}
-.sco .stamp{position:absolute;right:-28px;top:-18px;width:78px;height:78px;object-fit:contain;mix-blend-mode:multiply;opacity:.92}
+.sco .slast{position:relative;display:inline-block}.sco .stamp{position:absolute;left:50%;top:50%;width:24mm;height:24mm;max-width:none;transform:translate(-50%,-50%);object-fit:contain;mix-blend-mode:multiply;opacity:.95;pointer-events:none}
 /* 목차 */
 .toc-t{text-align:center;font-size:22pt;font-weight:800;letter-spacing:4px;margin:16mm 0 14mm;color:#0d1b2a}
 .toc .t1{font-size:13pt;font-weight:700;margin:14px 0 6px 10mm;padding-bottom:4px;border-bottom:1px solid #c9ced6}.toc .t1 span{display:inline-block;min-width:22mm;color:#0d1b2a}
