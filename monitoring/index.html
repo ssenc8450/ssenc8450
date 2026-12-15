@@ -657,6 +657,7 @@ function impRun(){
       let v=r.value;if(IMP.kind==='disp'&&t.basis==='change'&&s.layout!=='fmt')v=(+inst.initial||0)+v;put(inst,r.date,v);});
     Object.keys(prof).forEach(k=>{const [id,d]=k.split('|');const pts=prof[k].sort((a,b)=>a[0]-b[0]);put(S.instruments.find(i=>i.id===id),d,profileSummary(pts)[1],pts);});
   });
+  instsOf(site.id).forEach(i=>{const f=readsOf(i.id)[0];if(f&&(!i.installDate||i.installDate>f.date))i.installDate=f.date;});
   // 초기치가 비어 있는 새 계측기: 첫 측정값을 초기치로
   S.instruments.filter(i=>i.siteId===site.id&&(i.initial===''||i.initial==null)).forEach(i=>{const t=typeById(i.typeId);if(t.mode==='profile'||t.basis!=='change')return;const f=readsOf(i.id)[0];if(f&&(IMP.kind==='raw'||IMP.sheets.some(x=>x.layout==='fmt')))i.initial=f.value;else if(IMP.kind==='disp')i.initial=0;});
   save();IMP=null;alert(`가져오기 완료\n· 값 ${n}개 저장 (기존 값 덮어쓰기 ${over}개)`+Object.keys(byT).map(k=>`\n   - ${k} ${byT[k]}개`).join('')+`\n· 새 계측기 ${made}개 등록`+(skip.length?`\n· 건너뜀: ${skip.join(', ')}`:'')+(made?'\n\n새 계측기의 위치·초기치는 [계측기] 메뉴에서 확인하세요.':''));render();
@@ -1066,7 +1067,7 @@ function vReport(){
     ${types.map(t=>{const g=opGen(site,t),o=r.ops&&r.ops[t.id],ed=o!=null&&o.trim();return `<label style="display:block;margin-bottom:10px"><span class="row" style="justify-content:space-between"><b>${esc(t.name)} 분석 소견</b><span class="muted" id="opst_${t.id}">${ed?'✎ 이번 회차 직접 수정함':'기본 문구 자동'}</span></span><textarea data-op="${t.id}" data-gen="${esc(g)}" style="min-height:110px">${esc(ed?o:g)}</textarea>${ed?`<button class="btn sm" style="margin-top:4px" onclick="event.preventDefault();delete rcfg(curSite()).ops['${t.id}'];save();vReport()">↺ 기본 문구로 되돌리기</button>`:''}</label>`;}).join('')}
     <h3>종합 분석 소견</h3><textarea id="rOp" style="min-height:140px" placeholder="비워두면 자동 작성된 소견이 들어갑니다">${esc(r.opinion)}</textarea>
     <div class="row" style="margin-top:8px"><button class="btn" onclick="rSave();$('#rOp').value=autoOpinion(curSite());rSave();rPreview()">✨ 종합 소견 자동 작성</button></div></div>
-   <div class="card"><div class="row"><button class="btn" onclick="rPreview()">↻ 미리보기</button><button class="btn pri" onclick="rPrint()">🖨 인쇄 / PDF</button><button class="btn" onclick="rHtml()">HTML 저장</button><button class="btn" onclick="rCsv()">엑셀(CSV) 저장</button><span style="flex:1"></span><button class="btn" onclick="rNext()">다음 회차로 ›</button></div>
+   <div class="card"><div class="row"><button class="btn" onclick="rPreview()">↻ 미리보기</button><button class="btn pri" onclick="rPrint()">🖨 인쇄 / PDF</button><button class="btn" onclick="rHtml()">HTML 저장</button><button class="btn" onclick="dsDialog()">📊 엑셀 데이터시트 (회사 양식)</button><button class="btn" onclick="rCsv()">엑셀(CSV) 저장</button><span style="flex:1"></span><button class="btn" onclick="rNext()">다음 회차로 ›</button></div>
    <p class="muted">PDF로 저장하려면 인쇄 창에서 대상을 'PDF로 저장'으로 고르세요. 용지 A4, 여백 '기본값', '배경 그래픽' 체크를 권장합니다.</p></div>
    <iframe class="prev" id="rFrame" title="보고서 미리보기"></iframe>`;
   document.querySelectorAll('#main input,#main textarea').forEach(el=>{if(el.type!=='file')el.addEventListener('change',()=>{rSave();rPreview();});});
@@ -1252,22 +1253,78 @@ function ch5Table(t,ss,site){
   if(full3(t.rate)&&anyAbs)h+=`<p class="note">※ 변화속도 기준 : ${t.rate.map((v,k)=>`${k+1}차 δ=${v}${u}(${t.rateDays==1?'1일':t.rateDays+'일간'})`).join(', ')} — 절대치와 변화속도 중 높은 단계로 판정</p>`;
   return h;
 }
+/* ================= 회사 데이터시트 틀 (보내주신 엑셀 양식) — 보고서 부록과 엑셀 내려받기가 같은 틀을 씀 ================= */
+const dsNum=no=>String(no||'').replace(/^[A-Za-z]+-?/,'')||String(no||'');
+const r2=(v,d)=>v==null||v===''||!isFinite(+v)?null:+(+v).toFixed(d);
+const dsGroups=(li,per)=>{const g={};li.forEach(i=>{const m=String(i.no).match(/^[A-Za-z]+-?(\d+)-/);const k=m?m[1]:'_'+Math.floor(li.indexOf(i)/per);(g[k]=g[k]||[]).push(i);});return Object.keys(g).map(k=>({k,l:g[k]}));};
+function dsSheets(t,li,site,until,full){
+  const sname=ttl(site),out=[],R=i=>readsOf(i.id,until),ini=i=>i.initial===''||i.initial==null?null:+i.initial,d=t.dec,loc=i=>i.location||'도면참조';
+  if(t.mode==='profile'){li.forEach(i=>{const rs=R(i).filter(x=>x.profile&&x.profile.length);if(!rs.length)return;
+      const ch=[];for(let k=0;k<rs.length;k+=6)ch.push(rs.slice(k,k+6));const use=full?ch.map((c,ci)=>[c,ci]):[[ch[ch.length-1],ch.length-1]];
+      use.forEach(([c,ci])=>{const depths=[...new Set(c.flatMap(x=>x.profile.map(p=>p[0])))].sort((a,b)=>a-b);const last=ci===ch.length-1;
+        out.push({inst:i,name:last?dsNum(i.no):`${dsNum(i.no)}-${ci+1}`,order:last?0:ci+1,title:'지중경사계 누적 변위량 DATA SHEET',
+          info:[['현 장 명',sname],['계측기 No',i.no],['계 측 위 치',loc(i)],['초기측정일',rs[0].date]],sub:'Displace Change (mm)',
+          head:[['Depth (m)',...c.map(x=>x.date)]],rows:depths.map(z=>[-z,...c.map(x=>{const p=x.profile.find(q=>q[0]===z);return p?r2(p[1],2):null;})]),dec:[1,2]});});});
+    return out.sort((a,b)=>a.inst===b.inst?a.order-b.order:0);}
+  const per=(i,fn)=>{const rs=R(i);if(!rs.length)return;fn(rs);};
+  switch(t.code){
+  case 'W':li.forEach(i=>per(i,rs=>{const s0=ini(i)??rs[0].value;out.push({inst:i,name:dsNum(i.no),title:'지 하 수 위 계 DATA',
+      info:[['■ 현장명(Site)',sname],['■ 설치위치(Location)',i.no],['■ 계기종류(Type)','Water Levelmeter'],['■ 공식(Formula)','수위차(m) = 측정치 - 초기치']],
+      head:[['Date','측정치(m)','수위차(m)','일일변화량(m)','비고']],rows:rs.map((x,k)=>{const p=rs[k-1];return [x.date,r2(x.value,d),r2(x.value-s0,d),k?r2((x.value-p.value)/Math.max(1,daysBetween(p.date,x.date)),3):0,k?(x.memo||''):'초기치'];}),dec:[null,d,d,3]});}));break;
+  case 'SE':{const gs=dsGroups(li,3);for(let g=0;g<gs.length;g+=2){const pair=gs.slice(g,g+2),L=pair.flatMap(x=>x.l);const dates=[...new Set(L.flatMap(i=>R(i).map(x=>x.date)))].sort();if(!dates.length)continue;
+      out.push({name:pair.map(x=>x.k.replace(/^_/,'')).join(','),title:'지표침하계(SETTLEMENT PIN)',info:[['현 장 명',sname],['설치위치','도면참조'],['계측기 번호',L.map(i=>i.no).join(',')],['초기치 날짜',L.map(i=>i.installDate).filter(Boolean).sort()[0]||dates[0]]],
+        head:[['날짜',...L.flatMap(i=>[i.no,'초기대비 침하량']),'비고']],rows:dates.map((dd,k)=>[dd,...L.flatMap(i=>{const x=S.readings.find(q=>q.instId===i.id&&q.date===dd);const s0=ini(i)??(R(i)[0]||{}).value;return x?[r2(x.value,d),r2(x.value-s0,d)]:[null,null];}),k?'':'초기치']),dec:[null,d]});}break;}
+  case 'T':li.forEach(i=>per(i,rs=>{const s0=ini(i)??rs[0].value;out.push({inst:i,name:dsNum(i.no),title:'TILTMETER DATA SHEET',info:[['현 장 명',sname],['관리번호',i.no],['설치위치',loc(i)],['초기치 일자',rs[0].date]],
+      head:[['계측일자','경과일','측정치 (deg)','변화량 (deg)','안전율']],rows:rs.map(x=>{const c=x.value-s0;return [x.date,daysBetween(rs[0].date,x.date),r2(x.value,3),r2(c,3),Math.abs(c)<1e-9?'-':fracDeg(Math.abs(c))];}),dec:[null,0,3,3]});}));break;
+  case 'C':li.forEach(i=>per(i,rs=>{const s0=ini(i)??rs[0].value;out.push({inst:i,name:i.no,title:'CRACK GAUGE DATA SHEET',info:[['현 장 명',sname],['관리번호',i.no],['설치위치',loc(i)],['초기날짜',rs[0].date],['초 기 치',r2(s0,d)]],
+      head:[['계 측 일','경 과 일','Instrument Reading','Crack Displacement (mm)','Change Rate','비 고']],rows:rs.map((x,k)=>[x.date,daysBetween(rs[0].date,x.date),r2(x.value,d),r2(x.value-s0,d),k?r2(x.value-rs[k-1].value,d):0,k?'':'(초기치)']),dec:[null,0,d,d,d]});}));break;
+  case 'V':li.forEach(i=>per(i,rs=>out.push({inst:i,name:dsNum(i.no),title:'진동측정계',info:[['현 장 명',sname],['설치위치',loc(i)],['계측기 번호',i.no],['초기치 날짜',rs[0].date]],
+      head:[['날짜','PVS(mm/s)','비고']],rows:rs.map(x=>[x.date,r2(x.value,d),'일 최대값']),dec:[null,d]})));break;
+  case 'SG':li.forEach(i=>per(i,rs=>{const ds=+i.design||null;out.push({inst:i,name:dsNum(i.no),title:'변형률계 (Strain Gauge Data)',info:[['현 장 명',sname],['설치위치',loc(i)],['계측기 번호',i.no]].concat(ds?[['허용응력',ds+' '+t.unit]]:[]),
+      head:[['계측일',`응력(${t.unit})`,'전회 변화량'].concat(ds?['허용치 대비(%)']:[]).concat(['비고'])],rows:rs.map((x,k)=>[x.date,r2(x.value,2),k?r2(x.value-rs[k-1].value,2):0].concat(ds?[r2(x.value/ds*100,1)]:[]).concat([k?'':'초기치'])),dec:[null,2,2,1]});}));break;
+  case 'L':for(let g=0;g<li.length;g+=2){const L=li.slice(g,g+2);const dates=[...new Set(L.flatMap(i=>R(i).map(x=>x.date)))].sort();if(!dates.length)continue;
+      out.push({name:L.map(i=>dsNum(i.no)).join(',').replace(/^(\d+)-(\d+),\1-(\d+)$/,'$1-$2,$3'),title:'하중계(LOAD CELL)',info:[['현 장 명',sname],['설치위치','도면참조'],['계측기 번호',L.map(i=>i.no).join(', ')]],
+        head:[['날짜',...L.flatMap(i=>[`${i.no} 하중(${t.unit})`,'전회 변화량','초기대비 변화량']),'비고']],
+        rows:dates.map(dd=>[dd,...L.flatMap(i=>{const rs=R(i),k=rs.findIndex(q=>q.date===dd);if(k<0)return [null,null,null];const x=rs[k],s0=ini(i)??rs[0].value;return [r2(x.value,2),k?r2(x.value-rs[k-1].value,2):0,r2(x.value-s0,2)];}),'']),dec:[null,2]});}break;
+  default:li.forEach(i=>per(i,rs=>{const s0=ini(i)??rs[0].value;out.push({inst:i,name:i.no,title:`${t.name} DATA SHEET`,info:[['현 장 명',sname],['관리번호',i.no],['설치위치',loc(i)],['초기치 일자',rs[0].date]],
+      head:[['측정일',`측정값(${t.unit})`].concat(t.basis==='change'?['초기대비 변화량']:[]).concat(['전회 변화량','비고'])],rows:rs.map((x,k)=>[x.date,r2(x.value,d)].concat(t.basis==='change'?[r2(x.value-s0,d)]:[]).concat([k?r2(x.value-rs[k-1].value,d):0,k?'':'초기치'])),dec:[null,d]});}));}
+  return out;
+}
+/* 데이터시트 한 장 → HTML (보고서 부록) */
+function dsHtml(s,t){const dc=c=>s.dec&&s.dec[c]!==undefined?s.dec[c]:(s.dec&&s.dec.length?s.dec[s.dec.length-1]:t.dec);
+  const cell=(v,c)=>v==null||v===''?'<td></td>':typeof v==='number'?`<td class="n">${c===0&&t.mode==='profile'?fmt(v,1):fmt(v,dc(c)??t.dec)}</td>`:`<td class="c">${esc(v)}</td>`;
+  return `<div class="dsx"><div class="dsx-t">${esc(s.title)}</div><table class="dsx-i">${s.info.reduce((a,x,k)=>{if(k%2===0)a.push([x]);else a[a.length-1].push(x);return a;},[]).map(p=>`<tr>${p.map(([k,v])=>`<th>${esc(k)}</th><td>${esc(v==null?'':v)}</td>`).join('')}${p.length<2?'<th></th><td></td>':''}</tr>`).join('')}</table>
+   ${s.sub?`<div class="dsx-s">${esc(s.sub)}</div>`:''}<table class="g xs dt dsx-d"><thead>${s.head.map(h=>`<tr>${h.map(x=>`<th>${esc(x)}</th>`).join('')}</tr>`).join('')}</thead><tbody>${s.rows.map(r=>`<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody></table></div>`;}
+/* 엑셀 묶음: 보내주신 파일처럼 항목별 파일 (건물경사계·균열측정계는 한 파일) */
+function dsBooks(site,until){const insts=instsOf(site.id);const types=S.types.filter(t=>insts.some(i=>i.typeId===t.id));
+  const order=['INC','W','SE','T','V','SG','L'];const books=[];
+  types.slice().sort((a,b)=>{const x=order.indexOf(a.code==='C'?'T':a.code),y=order.indexOf(b.code==='C'?'T':b.code);return (x<0?99:x)-(y<0?99:y);}).forEach(t=>{
+    const key=t.code==='C'||t.code==='T'?'TC':t.id;let b=books.find(x=>x.key===key);if(!b){b={key,types:[]};books.push(b);}b.types.push(t);});
+  books.forEach((b,k)=>{b.name=`${k+1}.${b.types.map(t=>t.name).join('·')} ${until.slice(5)}.xlsx`;});return books;}
+async function dsXlsx(site,b,until){await loadXLSX();const wb=XLSX.utils.book_new();const used=new Set();
+  const add=(name,aoa,w,merge)=>{let n=String(name).replace(/[\\\/\?\*\[\]:]/g,'-').slice(0,31)||'Sheet';let m=n,q=2;while(used.has(m))m=(n.slice(0,28)+'('+(q++)+')');used.add(m);
+    const ws=XLSX.utils.aoa_to_sheet(aoa);if(merge)ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:Math.max(0,w-1)}}];ws['!cols']=Array.from({length:w},(_,c)=>({wch:c===0?12:11}));XLSX.utils.book_append_sheet(wb,ws,m);};
+  const summ=[['관리번호','계측항목','초기치','현재값','측정일','초기대비 변화량','전회 대비','판정']];
+  b.types.forEach(t=>{const li=instsOf(site.id).filter(i=>i.typeId===t.id);
+    dsSheets(t,li,site,until,true).forEach(s=>{const w=Math.max(...s.head.map(h=>h.length),2);const aoa=[[s.title],[]];s.info.forEach(([k,v])=>aoa.push([k,v]));aoa.push([]);if(s.sub)aoa.push(['',s.sub]);s.head.forEach(h=>aoa.push(h));s.rows.forEach(r=>aoa.push(r));add(s.name,aoa,w,true);});
+    li.forEach(i=>{const st=statusOf(i,until);const rs=readsOf(i.id,until);const cur=rs[rs.length-1],prev=rs[rs.length-2];
+      summ.push([i.no,t.name,t.mode==='profile'?'':r2(i.initial,t.dec),cur?(t.mode==='profile'?r2(st.m,2):r2(cur.value,t.dec)):null,cur?cur.date:'',t.basis==='change'?r2(st.m,t.dec):'',cur&&prev&&t.mode!=='profile'?r2(cur.value-prev.value,t.dec):'',st.state||(st.level<9?ST[st.level].k:'-')]);});});
+  add('보고서',summ,8,false);
+  return XLSX.write(wb,{type:'array',bookType:'xlsx'});}
+async function dsDownload(k){rSave();const site=curSite(),r=rcfg(site),books=dsBooks(site,r.end);const list=k==null?books:[books[k]];
+  try{for(const b of list){download(b.name,await dsXlsx(site,b,r.end),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');await new Promise(ok=>setTimeout(ok,500));}toast(`엑셀 ${list.length}개 저장`);}catch(e){alert('엑셀을 만들지 못했습니다: '+e.message);}}
+function dsDialog(){rSave();const site=curSite(),r=rcfg(site),books=dsBooks(site,r.end);
+  openDlg('📊 엑셀 데이터시트',`<p class="muted">보내주신 회사 엑셀 양식(지중경사계 누적 변위량 DATA SHEET, 지하수위계 DATA, 지표침하계, TILTMETER, CRACK GAUGE, 진동측정계, 변형률계, 하중계) 그대로, ${r.end}까지의 측정값으로 항목별 엑셀 파일을 만듭니다. 파일마다 마지막에 '보고서' 요약 시트가 들어갑니다.</p>
+   ${books.map((b,k)=>`<div class="row" style="justify-content:space-between;align-items:center;border-bottom:1px solid #eee;padding:8px 0"><span><b>${esc(b.name)}</b></span><button class="btn sm" onclick="dsDownload(${k})">⬇ 받기</button></div>`).join('')||'<p>계측기가 없습니다.</p>'}
+   ${books.length>1?`<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn pri" onclick="dsDownload()">⬇ 모두 받기 (${books.length}개)</button></div>`:''}`);}
 function dataSheet(t,li,r){
-  let h='';const d=t.dec;
-  if(t.mode==='profile'){
-    li.forEach(i=>{const ser=profileOf(i,r.end,6);const c=critOf(i,t);if(!ser.length)return;
-      h+=`<div class="ds"><div class="dsh">${esc(t.name)} ${esc(i.no)} <small>${esc(i.location)}${i.excav?` · 굴착고 ${fmt(+i.excav,0)}mm`:''}</small></div><div class="prof2"><div>${legend(ser,c)}${profileChart({series:ser,crit:c,W:330,H:400})}</div><div>${profileTable(ser.slice(-4),true)}</div></div></div>`;});
-    const c=typeCharts(t,li,r.end,{W:680,H:240,last:15});
-    h+=`<div class="ds"><div class="dsh">${esc(t.name)} 최대변위 경시변화</div>${c.map(x=>x.html).join('')}</div>`;
-    return h;
-  }
-  const rs=li.map(i=>readsOf(i.id,r.end));const dates=[...new Set(rs.flat().map(x=>x.date))].sort().slice(-12);if(!dates.length)return '';
+  const site=S.sites.find(x=>x.id===(li[0]||{}).siteId)||curSite();let h='';
+  const sh=dsSheets(t,li,site,r.end,false);
+  if(t.mode==='profile'){sh.forEach(s=>{const i=s.inst,ser=profileOf(i,r.end,6),c=critOf(i,t);
+      h+=`<div class="ds">${dsHtml(s,t).replace('<table class="g xs dt dsx-d">','<div class="prof2"><div>'+legend(ser,c)+profileChart({series:ser,crit:c,W:330,H:400})+'</div><div><table class="g xs dt dsx-d">').replace(/<\/table><\/div>$/,'</table></div></div></div>')}</div>`;});
+    const c=typeCharts(t,li,r.end,{W:680,H:240,last:15});h+=`<div class="ds"><div class="dsh">${esc(t.name)} 최대변위 경시변화</div>${c.map(x=>x.html).join('')}</div>`;return h;}
+  sh.forEach(s=>{h+=dsHtml(s,t);});
   typeCharts(t,li,r.end,{W:680,H:240,per:8,last:20}).forEach(c=>{h+=`<div class="ds"><div class="dsh">${esc(t.name)} 경시변화도 ${c.title} <small>(${t.basis==='change'?'초기치 대비 변위량':BASIS[t.basis]}, ${munit(t)})</small></div>${c.html}</div>`;});
-  for(let g=0;g<li.length;g+=10){const grp=li.slice(g,g+10);
-    h+=`<table class="g xs dt"><thead><tr><th>측정일</th>${grp.map(i=>`<th>${esc(i.no)}</th>`).join('')}</tr></thead>`+
-     (t.basis==='change'?`<tr class="ini"><td class="c">초기치</td>${grp.map(i=>`<td class="n">${i.initial===''||i.initial==null?'-':fmt(+i.initial,d)}</td>`).join('')}</tr>`:'')+
-     dates.map(dd=>`<tr><td class="c">${dd}</td>${grp.map(i=>{if(i.state&&i.state!=='정상'&&i.state!=='부재')return `<td class="c"><small>${esc(i.state)}</small></td>`;const x=S.readings.find(q=>q.instId===i.id&&q.date===dd);return `<td class="n">${x?fmt(shownOf(i,t,x),d):''}</td>`;}).join('')}</tr>`).join('')+'</table>';}
-  if(t.basis==='change')h+=`<p class="note">※ 표의 값은 초기치 대비 변위량(${t.unit})</p>`;
   return h;
 }
 function profileTable(ser,full){
@@ -1438,7 +1495,7 @@ table.roles{table-layout:fixed;margin-top:0}table.roles th{background:#5b6470;co
 .apx-cover{text-align:center;padding-top:60mm!important}.apx-t{font-size:30pt;font-weight:800;letter-spacing:8px;color:#0d1b2a}.apx-s{font-size:14pt;margin:8px 0 18mm;color:#444}
 table.apx-l{margin:0 auto;font-size:13pt;border-collapse:collapse}table.apx-l td{padding:5px 10px;text-align:left}table.apx-l td:first-child{color:#5b6470;font-weight:700}
 .ds{break-inside:avoid;margin:6px 0 12px}.dsh{font-weight:800;font-size:10.5pt;margin:4px 0;padding:3px 8px;background:#eef1f5;border-left:4px solid #5b6470}.dsh small{font-weight:400;color:#555}
-.prof2{display:flex;gap:16px;align-items:flex-start}.prof2>div:first-child{flex:0 0 330px}
+.dsx{margin:4px 0 14px;break-inside:avoid-page}.dsx-t{text-align:center;font-weight:800;font-size:12pt;letter-spacing:1px;padding:5px 0;border-top:2px solid #333;border-bottom:1px solid #333;margin-bottom:4px}table.dsx-i{width:100%;border-collapse:collapse;font-size:8.6pt;margin-bottom:4px}table.dsx-i th{text-align:left;color:#444;font-weight:700;padding:2px 6px;width:15%;white-space:nowrap}table.dsx-i td{padding:2px 6px;width:35%}.dsx-s{font-size:8.4pt;text-align:right;color:#444;margin:2px 0}table.dsx-d td,table.dsx-d th{white-space:nowrap}.prof2{display:flex;gap:16px;align-items:flex-start}.prof2>div:first-child{flex:0 0 330px}
 table.dt{margin-top:4px}
 .lg{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:8.2pt;color:#444;margin:4px 0;justify-content:center}.lg span{display:inline-flex;align-items:center;gap:4px}.lg i{display:inline-block;width:14px;height:3px;border-radius:2px}.lg i.d{height:0;border-top:2px dashed}
 svg{margin:0 auto}.empty{color:#888;padding:10px;text-align:center}`;
