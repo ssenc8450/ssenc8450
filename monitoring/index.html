@@ -303,7 +303,7 @@ function legend(series,crit){
 }
 /* 좁은 변위그래프용 범례: 측정일 줄 · 관리기준 줄을 나눠 가지런히 */
 function legendP(series,crit){
-  let h='<div class="lgp"><div>'+series.map(s=>`<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')+'</div>';
+  let h='<div class="lgp"><div>'+series.map(s=>`<span><i style="background:${s.color}"></i>${esc(/^\d{4}-\d\d-\d\d/.test(s.name)?dshow(s.name):s.name)}</span>`).join('')+'</div>';
   if(crit)h+='<div><b>관리기준</b>'+['1차','2차','3차'].map((k,i)=>`<span><i class="d" style="border-color:${STC[i+1]}"></i>${k}</span>`).join('')+'</div>';
   return h+'</div>';
 }
@@ -337,10 +337,10 @@ function profileChart(o){
   const all=[];o.series.forEach(s=>s.pts.forEach(p=>all.push(p)));
   if(!all.length)return '<div class="empty">표시할 데이터가 없습니다</div>';
   const dmax=Math.max(...all.map(p=>p[0]));let m=Math.max(...all.map(p=>Math.abs(p[1])));if(o.crit)m=Math.max(m,o.crit[0]*1.08);if(!m)m=1;
-  const tx=ticks(-m,m,6),ty=ticks(0,dmax,8),dx=stepDec(tx.step);
+  const dmin=Math.min(...all.map(p=>p[0]));const tx=ticks(-m,m,6),ty=ticks(dmin,dmax,8),dx=stepDec(tx.step);/* 심도 축은 첫 측정 심도(예: 0.5m)부터 */if(ty.min<dmin){ty.min=dmin;ty.ticks=ty.ticks.filter(d=>d>=dmin-1e-9);if(ty.ticks[0]>dmin+1e-9)ty.ticks.unshift(dmin);}
   const x=v=>L+(v-tx.min)/(tx.max-tx.min)*(W-L-R),y=d=>T+(d-ty.min)/(ty.max-ty.min)*(H-T-B);
   let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;display:block" xmlns="http://www.w3.org/2000/svg" font-family="Malgun Gothic,Apple SD Gothic Neo,sans-serif">`;
-  ty.ticks.forEach(d=>{s+=`<line x1="${L}" x2="${W-R}" y1="${y(d)}" y2="${y(d)}" stroke="#ececec"/><text x="${L-6}" y="${y(d)+4}" text-anchor="end" font-size="11" fill="#666">${fmt(d,stepDec(ty.step))}</text>`;});
+  ty.ticks.forEach(d=>{s+=`<line x1="${L}" x2="${W-R}" y1="${y(d)}" y2="${y(d)}" stroke="#ececec"/><text x="${L-6}" y="${y(d)+4}" text-anchor="end" font-size="11" fill="#666">${fmt(d,Math.max(stepDec(ty.step),Math.abs(d*10-Math.round(d*10))<1e-9&&!Number.isInteger(+d.toFixed(9))?1:0))}</text>`;});
   tx.ticks.forEach(v=>{s+=`<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H-B}" stroke="${Math.abs(v)<1e-12?'#9a9a9a':'#f0f0f0'}"/><text x="${x(v)}" y="${T-8}" text-anchor="middle" font-size="10" fill="#666">${fmt(v,dx)}</text>`;});
   if(o.crit)o.crit.forEach((cv,i)=>[cv,-cv].forEach(v=>{if(v<tx.min||v>tx.max)return;s+=`<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H-B}" stroke="${STC[i+1]}" stroke-width="1.5" stroke-dasharray="6 4"/>`;}));
   s+=`<text transform="translate(12,${(T+H-B)/2}) rotate(-90)" text-anchor="middle" font-size="11" fill="#666">심도 (GL-m)</text>`;
@@ -2285,7 +2285,7 @@ function dsPages(s,t,until,first){
   const bar=`<div class="dsp-t${prof?' k':''}">${esc(s.title)}</div>`;
   const info=prof?`<table class="dsp-g">${s.info.reduce((a,x,k)=>{if(k%2===0)a.push([x]);else a[a.length-1].push(x);return a;},[]).map(p=>`<tr>${p.map(([k,v])=>`<th>${esc(k)}</th><td>${esc(ymdS(v==null?'':v))}</td>`).join('')}</tr>`).join('')}</table>`
     :`<div class="dsp-i">${s.info.map(([k,v])=>`<div><b>${esc(k)}</b> : ${esc(ymdS(v==null?'':v))}</div>`).join('')}</div>`;
-  const head=`<thead>${s.head.map(h=>`<tr>${h.map(x=>`<th>${esc(ymdS(x))}</th>`).join('')}</tr>`).join('')}</thead>`;
+  const head=`<thead>${s.head.map(h=>`<tr>${h.map(x=>`<th>${esc(ymdS(x))}${typeof x==='string'&&isSlot(dtime(x))?` (${+dtime(x).slice(4)}회)`:''}</th>`).join('')}</tr>`).join('')}</thead>`;
   /* 줄이 많으면 그래프를 낮춰 한 쪽에 들어가게 (원본 엑셀처럼) */
   const many=s.rows.length>40,sgc=t.code==='SG',chartH=sgc?(many?280:340):many?190:250,chartMM=hasChart?(sgc?(many?74:88):many?52:66):0,infoMM=prof?s.info.length/2*6+3:s.info.length*4.6+3,headMM=s.head.length*(prof?9:6.5)+(s.sub?5:0);
   const avail1=PAGE_MM-(first?16:0)-11-infoMM-chartMM-headMM,availN=PAGE_MM-11-headMM;
