@@ -1654,13 +1654,13 @@ function finOpinion(site){const r=rcfg(site),insts=instsOf(site.id),L=[];let k=1
 function ch5Final(t,ss,site){const r=rcfg(site),prof=t.mode==='profile',useH=!!t.hCoef,ratio=t.basis==='ratio',val=t.basis==='value',d=t.dec,u=vunit(t),nm=finName(t).replace(' 변화량','');
   const anyAbs=ss.some(s=>s.c);const critStr=s=>s.c?s.c.map(v=>critCell(t,v,s.inst)):(s.rc?s.rc.map(v=>t.rateDays==1?`${fmt(v,d)}${u}/<br>day`:`${fmt(v,d)}${u}<br>(${t.rateDays}일)`):['-','-','-']);
   const cs=ss.map(s=>critStr(s).join('|'));const merge=cs.every(x=>x===cs[0]);
-  const showIF=!val&&!prof;const nc=1+(useH?1:0)+(showIF?2:0)+(val?0:1)+(prof?1:0)+2+3+1;
-  let h=`<table class="g r5">${r5Cols(nc)}<thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${showIF?`<th rowspan="2">초기치<br>(${u})</th><th rowspan="2">최종값<br>(${u})</th>`:''}${val?'':`<th rowspan="2">최종<br>${nm}<br>(${u})</th>`}${prof?'<th rowspan="2">깊이</th>':''}<th rowspan="2">${val?'최대값':'최대<br>'+nm}<br>(${u})</th><th rowspan="2">발생일</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr><tr><th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
+  const showIF=!val&&!prof;const nc=1+(useH?1:0)+(showIF?2:0)+(val?0:1)+(prof?1:0)+1+3+1;
+  let h=`<table class="g r5">${r5Cols(nc)}<thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${showIF?`<th rowspan="2">초기치<br>(${u})</th><th rowspan="2">최종값<br>(${u})</th>`:''}${val?'':`<th rowspan="2">최종<br>${nm}<br>(${u})</th>`}${prof?'<th rowspan="2">깊이</th>':''}<th rowspan="2">${val?'최대값':'최대<br>'+nm}<br>(${u})</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr><tr><th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
   ss.forEach((s,j)=>{const i=s.inst,f=finInfo(s,t,r.end);
     h+=`<tr${f&&f.fl>=1?' class="hl"':''}><td class="c"><b>${esc(i.no)}</b></td>${useH?`<td class="c">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}`;
-    if(!f)h+=`<td class="c st-cell" colspan="${(showIF?2:0)+(val?0:1)+(prof?1:0)+2}">${esc(s.state||'미측정')}</td>`;
+    if(!f)h+=`<td class="c st-cell" colspan="${(showIF?2:0)+(val?0:1)+(prof?1:0)+1}">${esc(s.state||'미측정')}</td>`;
     else{const iv=ratio?mval(t,base0(i)):base0(i),fv=ratio?mval(t,+f.cur.value):+f.cur.value,mv=f.mx?f.mx.v:null;
-      h+=(showIF?`<td class="n">${fmt(iv,d)}</td><td class="n">${fmt(fv,d)}</td>`:'')+(val?'':`<td class="n">${sgn(f.fv,d)}</td>`)+(prof?`<td class="c">${f.cur.depth!=null?'-'+f.cur.depth+'m':'-'}</td>`:'')+`<td class="n">${mv==null?'-':val?fmt(mv,d):sgn(mv,d)}${prof&&f.mx&&f.mx.r.depth!=null?`<div style="font-size:7pt">(-${f.mx.r.depth}m)</div>`:''}</td><td class="c ed">${f.mx?esc(dday(f.mx.r.date)):'-'}</td>`;}
+      h+=(showIF?`<td class="n">${fmt(iv,d)}</td><td class="n">${fmt(fv,d)}</td>`:'')+(val?'':`<td class="n">${sgn(f.fv,d)}</td>`)+(prof?`<td class="c">${f.cur.depth!=null?'-'+f.cur.depth+'m':'-'}</td>`:'')+`<td class="n">${mv==null?'-':val?fmt(mv,d):sgn(mv,d)}${prof&&f.mx&&f.mx.r.depth!=null?`<div style="font-size:7pt">(-${f.mx.r.depth}m)</div>`:''}</td>`;}
     if(!merge)h+=critStr(s).map(x=>`<td class="c">${x}</td>`).join('');else if(j===0)h+=critStr(s).map(x=>`<td class="c" rowspan="${ss.length}">${x}</td>`).join('');
     h+=`<td class="c">${f?`<b class="jd jd${f.fl}">${ST[f.fl].k}</b>`:'-'}</td></tr>`;});
   h+='</table>'+(val?'<p class="note">※ 최대값 : 계측기간 중 측정된 최대값</p>':`<p class="note">※ 최종 ${nm} = 최종값 − 초기치, 최대 ${nm} = 계측기간 중 초기치 대비 최대값${prof?' (심도별 최대)':''}</p>`);
