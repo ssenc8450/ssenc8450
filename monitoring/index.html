@@ -2333,59 +2333,15 @@ async function xtplAdd(f,want){const buf=new Uint8Array(await f.arrayBuffer());
    인쇄용 보고서 화면을 숨은 틀에 그린 뒤 글자 크기·굵기·정렬·배경·테두리·표 칸 병합을 옮기고,
    그래프(SVG)는 그림으로 바꿔 한글 문서(.hwpx, 한글 2014 이상에서 열림)로 만든다. 장(쪽 묶음)마다 새 쪽 */
 let HWPXLIB=null;async function hwpxLib(){if(HWPXLIB)return HWPXLIB;return HWPXLIB=await import(new URL('lib/hwpx/hwp-convert.mjs',location.href).href);}
-async function hwpxFromDoc(doc,lib,opt){
-  const W=doc.defaultView;const PB='§PB§';
-  const svgPng=async el=>{const r=el.getBoundingClientRect();const w=Math.max(1,Math.round(r.width)),h=Math.max(1,Math.round(r.height));
-    const c=el.cloneNode(true);c.setAttribute('width',w);c.setAttribute('height',h);c.setAttribute('xmlns','http://www.w3.org/2000/svg');
-    const src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(c));
-    const im=new Image();await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=src;});
-    const k=2,cv=document.createElement('canvas');cv.width=w*k;cv.height=h*k;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(im,0,0,cv.width,cv.height);
-    return `<img src="${cv.toDataURL('image/png')}" width="${w}" height="${h}">`;};
-  /* 한글 파일엔 data: 형식 PNG·JPEG만 들어가므로 클라우드 주소·WebP 사진은 받아서 바꿔 넣음 */
-  const imgData=async src=>{if(!src)return '';if(/^data:image\/(png|jpe?g|gif|bmp)/i.test(src))return src;
-    try{const bl=await (await fetch(src)).blob(),bm=await createImageBitmap(bl),cv=document.createElement('canvas');cv.width=bm.width;cv.height=bm.height;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);g.drawImage(bm,0,0);return cv.toDataURL('image/jpeg',.9);}catch(e){console.warn('사진을 한글 파일에 넣지 못함',e);return '';}};
-  const E=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  const TAG={P:'p',DIV:'div',SECTION:'div',SPAN:'span',B:'b',STRONG:'b',I:'i',EM:'i',H1:'h1',H2:'h2',H3:'h3',H4:'h4',TABLE:'table',THEAD:'thead',TBODY:'tbody',TR:'tr',TH:'th',TD:'td',BR:'br',SMALL:'span',SUP:'sup',SUB:'sub',UL:'ul',OL:'ol',LI:'li',FIGURE:'div',FIGCAPTION:'p',LABEL:'span',A:'span',COLGROUP:'colgroup',COL:'col'};
-  const css=(el,blk)=>{const s=W.getComputedStyle(el),o=[];const fs=parseFloat(s.fontSize);if(fs)o.push(`font-size:${fs.toFixed(1)}px`);
-    if(+s.fontWeight>=600)o.push('font-weight:bold');if(s.color&&s.color!=='rgb(25, 25, 25)')o.push(`color:${s.color}`);
-    if(blk&&s.textAlign&&s.textAlign!=='start'&&s.textAlign!=='left')o.push(`text-align:${s.textAlign}`);
-    const bg=s.backgroundColor;if(bg&&bg!=='rgba(0, 0, 0, 0)'&&bg!=='transparent')o.push(`background-color:${bg}`);
-    if(blk)['Top','Right','Bottom','Left'].forEach(d=>{const w=parseFloat(s['border'+d+'Width']);if(w>0&&s['border'+d+'Style']!=='none')o.push(`border-${d.toLowerCase()}:${Math.max(1,Math.round(w))}px ${s['border'+d+'Style']} ${s['border'+d+'Color']}`);});
-    if(el.tagName==='TD'||el.tagName==='TH'){o.push(`vertical-align:${s.verticalAlign==='top'?'top':'middle'}`);o.push(`padding:${Math.round(parseFloat(s.paddingTop))}px ${Math.round(parseFloat(s.paddingRight))}px`);}
-    const tall=el.getBoundingClientRect().height>780||el.querySelectorAll("tr").length>22;/* 한 쪽보다 긴 좌우 배치는 표로 묶으면 쪽을 못 넘기므로 위아래로 */
-    if(blk&&!tall&&(s.display==='grid'))o.push(`display:grid;grid-template-columns:${s.gridTemplateColumns}`);
-    if(blk&&!tall&&s.display==='flex'&&s.flexDirection==='row'&&el.children.length>1&&[...el.children].every(c=>W.getComputedStyle(c).display!=='inline'))o.push('display:flex');
-    return o.join(';');};
-  const walk=async el=>{if(el.nodeType===3){const ws=W.getComputedStyle(el.parentNode).whiteSpace;return /^pre/.test(ws)?E(el.nodeValue).replace(/\n/g,'<br>'):E(el.nodeValue.replace(/\s+/g,' '));}if(el.nodeType!==1)return '';
-    const s=W.getComputedStyle(el);if(s.display==='none'||s.visibility==='hidden')return '';
-    if(el.tagName.toLowerCase()==='svg')return await svgPng(el);
-    if(el.tagName==='IMG'){const r=el.getBoundingClientRect();const src=await imgData(el.src);return src?`<img src="${src}" width="${Math.round(r.width)}" height="${Math.round(r.height)}">`:'';}
-    if(el.tagName==='STYLE'||el.tagName==='SCRIPT')return '';
-    const t=TAG[el.tagName]||'span',blk=!/^(span|b|i|sup|sub)$/.test(t)&&s.display!=='inline';
-    let a='';if(el.rowSpan>1)a+=` rowspan="${el.rowSpan}"`;if(el.colSpan>1)a+=` colspan="${el.colSpan}"`;
-    if(t==='table')a+=' style="width:100%;border-collapse:collapse"';
-    if(t==='col'){const w=el.getBoundingClientRect().width;return w?`<col style="width:${Math.round(w)}px">`:'<col>';}
-    if(t==='br')return '<br>';
-    let inner='';for(const c of el.childNodes)inner+=await walk(c);
-    const pb=t==='div'&&(s.breakBefore==='page'||s.pageBreakBefore==='always')&&el.previousElementSibling?`<p>${PB}</p>`:'';
-    const st=t==='table'?'':css(el,blk);
-    return pb+`<${t}${a}${st?` style="${st}"`:''}>${inner}</${t}>`;};
-  let html='';const secs=[...doc.querySelectorAll('body > section, body > .pg, body > div.cover')];
-  const roots=secs.length?secs:[doc.body];
-  for(let k=0;k<roots.length;k++){if(k)html+=`<p>${PB}</p>`;html+=await walk(roots[k]);}
-  const d=lib.htmlToHwpDocument('<html><body>'+html+'</body></html>',{page:{size:'A4',orientation:'portrait',margins:{left:16,right:16,top:20,bottom:16,header:6,footer:6}}});
-  /* 글꼴: 보고서와 같은 맑은 고딕 (기본 함초롬바탕 대신) */
-  try{const F=d.docInfo.fontFaces;if(F[0]&&F[0][0])F[0][0].name='맑은 고딕';if(F[1]&&F[1][0])F[1][0].name='맑은 고딕';}catch(e){}
-  /* 쪽 나눔 표시 문단을 지우고 다음 문단을 새 쪽에서 시작 */
-  d.sections.forEach(sec=>{const P=sec.paragraphs;for(let i=P.length-1;i>=0;i--){if((P[i].text||'').includes(PB)){P.splice(i,1);if(P[i])P[i].pageBreak=true;}}});
-  return await lib.hwpDocumentToHwpx(d,{title:opt&&opt.title||'계측보고서',creator:opt&&opt.creator||''});
-}
-
-async function reportHwpx(site){const lib=await hwpxLib(),html=buildReport(site);
-  const f=document.createElement('iframe');f.style.cssText='position:fixed;left:-12000px;top:0;width:800px;height:1200px;border:0;visibility:visible';document.body.appendChild(f);
+let RHWPX=null;async function reportHwpx(site){const lib=await hwpxLib();if(!RHWPX)RHWPX=await import(new URL('lib/hwpx/report-hwpx.js',location.href).href);
+  let html=buildReport(site);const q=re=>{const m=re.exec(html);return m?JSON.parse(m[1]):'';};
+  const head={center:q(/@top-center\{content:("(?:[^"\\]|\\.)*")/),right:q(/@top-right\{content:("(?:[^"\\]|\\.)*")/)},foot={right:q(/@bottom-right\{content:("(?:[^"\\]|\\.)*")/)};
+  /* 인쇄 모양 그대로 재기: 인쇄용 규칙을 화면에도 적용, 본문 폭 178mm */
+  html=html.replace(/@media print\{/g,'@media all{').replace(/@media screen\{/g,'@media not all{').replace('</head>','<style>html,body{margin:0!important;padding:0!important;background:#fff!important;width:178mm}section{margin:0!important;box-shadow:none!important}</style></head>');
+  const f=document.createElement('iframe');f.style.cssText='position:fixed;left:-12000px;top:0;width:178mm;height:1200px;border:0;visibility:visible';document.body.appendChild(f);
   try{await new Promise(ok=>{f.onload=ok;f.srcdoc=html;});const doc=f.contentDocument;try{await doc.fonts.ready;}catch(e){}
     await Promise.all([...doc.images].map(im=>im.complete?0:new Promise(ok=>{im.onload=im.onerror=ok;})));await new Promise(ok=>setTimeout(ok,300));
-    return await hwpxFromDoc(doc,lib,{title:rName(site,'').slice(0,-1),creator:S.settings.company||''});}
+    return await RHWPX.reportToHwpx(doc,{JSZip:lib.JSZip,head,foot,title:rName(site,'').slice(0,-1),creator:S.settings.company||''});}
   finally{f.remove();}}
 async function rHwpx(){rSave();const site=curSite();toast('한글 파일 만드는 중…');try{const u8=await reportHwpx(site);download(rName(site,'hwpx'),u8,'application/hwp+zip');toast('한글(HWPX) 저장');}
   catch(e){console.error(e);alert('한글 파일을 만들지 못했습니다: '+(e&&e.message||e));}}
