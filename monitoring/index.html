@@ -157,7 +157,9 @@ const DEFAULT_TYPES=[
   desc:'주변구조물 및 지반 등의 균열 발생시에 이들의 크기와 변화상태를 측정하여 균열속도 등을 파악, 안정유무 판정'}
 ];
 const BASIS={change:'초기치 대비 변위량',value:'측정값',ratio:'허용치(설계값) 대비'};
-const STATES=['정상','망실','협의중','부재','미설치'];
+const STATES=['정상','종료','망실','협의중','부재','미설치'];
+/* 계측기 상태(보고 기준일 until 기준): 종료일이 아직 안 된 보고서에서는 정상으로 봄 */
+const stAt=(i,until)=>{const st=i.state&&i.state!=='정상'?i.state:null;if(st==='종료'&&i.endDate&&until&&until<i.endDate)return null;return st;};
 const ST=[{k:'안전',i:'●'},{k:'주의',i:'▲'},{k:'경고',i:'◆'},{k:'위험',i:'✖'}];
 const CAT=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'];
 const SEQ=['#84b9f3','#519ced','#257de0','#2370cd','#1757ac','#0e3d7e'];
@@ -247,7 +249,7 @@ function statusOf(inst,until){
   const cur=rs[rs.length-1]||null,prev=rs[rs.length-2]||null;
   const m=metricOf(inst,type,cur);const c=critOf(inst,type);const rc=rateOf(type);
   const rv=rc?rateVal(inst,type,rs):null;
-  const state=inst.state&&inst.state!=='정상'?inst.state:null;
+  const state=stAt(inst,until);
   let level=state?9:levelOf(m,c);
   if(!state&&level!==9&&rc&&rv!=null)level=Math.max(level,levelOf(rv,rc));
   return {inst,type,cur,prev,m,c,rc,rv,level,state,count:rs.length};
@@ -486,7 +488,7 @@ function vInput(){
   if(mode==='file'){$('#main').innerHTML=nav+fileHtml();return;}
   if(!insts.length){$('#main').innerHTML=nav+'<div class="card empty">계측기를 먼저 등록하거나, [엑셀·CSV 파일 가져오기]로 계측기와 값을 한 번에 불러오세요.</div>';return;}
   if(mode==='grid'){$('#main').innerHTML=nav+gridHtml(site);bindGrid();return;}
-  if(mode==='inst'){$('#main').innerHTML=nav+manHtml(site,insts);return;}MANP=null;
+  if(mode==='inst'){$('#main').innerHTML=nav+manHtml(site,instsOf(site.id).filter(i=>i.state!=='미설치'));return;}MANP=null;
   const singles=insts.filter(i=>typeById(i.typeId).mode!=='profile'),profs=insts.filter(i=>typeById(i.typeId).mode==='profile');
   let h=nav+`<div class="card"><div class="row"><label>측정일<input type="date" id="inDate" value="${inDate}" onchange="inDate=this.value;vInput()"></label>
    <button class="btn" onclick="inDate=addDays(inDate,-1);vInput()">‹ 전날</button><button class="btn" onclick="inDate=addDays(inDate,1);vInput()">다음날 ›</button>
@@ -562,7 +564,7 @@ function manHtml(site,insts){const sel=MAN&&insts.find(i=>i.id===MAN)?MAN:null;
   let h=`<div class="card"><h2>✍ 계측기별 수기 입력</h2><p class="muted">계측기를 고르면 회사 엑셀 시트와 같은 칸으로 측정 기록을 직접 적을 수 있습니다. 적은 값은 보고서·부록 데이터시트·엑셀 파일에 그대로 들어갑니다. <b>자료가 없는 계측기</b>는 빨간 글씨로 표시됩니다.</p><div class="tchips">`;
   let lastT=null;insts.slice().sort((a,b)=>S.types.indexOf(typeById(a.typeId))-S.types.indexOf(typeById(b.typeId))||String(a.no).localeCompare(String(b.no),undefined,{numeric:true})).forEach(i=>{const t=typeById(i.typeId);
     if(lastT!==t.id){lastT=t.id;h+=`</div><div style="font-weight:700;margin:8px 0 4px">${esc(t.name)}</div><div class="tchips">`;}
-    const n=readsOf(i.id).length;h+=`<button class="${sel===i.id?'on':''}" onclick="MAN='${i.id}';MANP=null;vInput()" style="${n?'':'color:#d92d20;border-color:#f3b1ab'}">${esc(i.no)} <b>${n||'자료 없음'}</b></button>`;});
+    const n=readsOf(i.id).length,ed=i.state==='종료';h+=`<button class="${sel===i.id?'on':''}" onclick="MAN='${i.id}';MANP=null;vInput()" style="${ed?'color:#667085;border-style:dashed':n?'':'color:#d92d20;border-color:#f3b1ab'}">${esc(i.no)} <b>${ed?'종료':n||'자료 없음'}</b></button>`;});
   h+='</div></div>';
   if(sel){const si=insts.find(i=>i.id===sel);h+=typeById(si.typeId).mode==='profile'?incSheet(si):manSheet(si);}return h;}
 /* ---------- 지중경사계 수기 입력: 회사 엑셀처럼 심도(행) × 측정일(열) ---------- */
@@ -990,7 +992,7 @@ function vInstPage(id){
   const tile=(kk,vv,sub)=>`<div class="tile"><div class="k">${kk}</div><div class="v" style="font-size:19px">${vv}</div>${sub?`<div class="muted" style="font-size:11.5px">${sub}</div>`:''}</div>`;
   let h=`<div class="crumb"><a onclick="instNav('all')">계측기</a> › <a onclick="instNav('${t.id}')">${esc(t.name)}</a> › <b>${esc(i.no)}</b><span style="flex:1"></span>${pv?`<button class="btn sm" onclick="instNav('${t.id}','${pv.id}')">‹ ${esc(pv.no)}</button>`:''}${nx?`<button class="btn sm" onclick="instNav('${t.id}','${nx.id}')">${esc(nx.no)} ›</button>`:''}</div>
    <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><div><h2 style="margin:0">${esc(i.no)} ${s.state?pill(9,s.state):pill(s.level)}</h2><div class="muted">${esc(t.name)} · ${esc(i.location||'위치 미입력')}</div></div>
-    <div class="row"><button class="btn" onclick="instPrint(['${id}'])">🖨 개별표 출력</button><button class="btn" onclick="editInst('${id}')">정보 수정</button></div></div></div>
+    <div class="row"><button class="btn" onclick="instPrint(['${id}'])">🖨 개별표 출력</button><button class="btn" onclick="editInst('${id}')">정보 수정</button>${i.state==='종료'?`<button class="btn" onclick="instEnd('${id}',true)">↩ 종료 취소</button>`:`<button class="btn dan" onclick="instEnd('${id}')">⏹ 계측 종료</button>`}</div></div>${i.state==='종료'?`<div class="muted" style="margin-top:6px">계측 종료일 <b>${esc(i.endDate||'-')}</b> — 이 날짜 이후 보고서에서는 '종료'로 표시되고, 마지막 측정값은 전주 칸에, 금주 칸은 빈칸으로 나옵니다.</div>`:''}</div>
    <div class="tiles">${t.mode==='profile'?tile('설치 심도',i.depth?i.depth+' m':'-',`간격 ${i.interval||0.5} m`):tile('초기치',i.initial===''||i.initial==null?'-':fmt(+i.initial,t.dec)+' '+esc(t.unit),i.installDate?'설치 '+i.installDate:'')}
     ${tile(t.mode==='profile'?'최대 변위':t.basis==='change'?'누적 변위량':'최근 측정값',v==null?'-':sgn(v,t.dec)+' '+esc(t.unit),s.cur?s.cur.date+(s.cur.depth!=null?` · GL-${s.cur.depth}m`:''):'미측정')}
     ${t.basis==='ratio'?tile('허용치 대비',s.m==null?'-':fmt(s.m,1)+' %',i.design?'허용치 '+fmt(+i.design,t.dec)+' '+esc(t.unit):'허용치 미입력'):''}
@@ -1047,7 +1049,8 @@ function editInst(id,typeId){
    <label>계측기 번호<input id="fNo" value="${esc(i.no)}" placeholder="예: INC-1"></label>
    <label class="full">설치 위치<input id="fLoc" value="${esc(i.location)}" placeholder="예: 북측 흙막이 배면"></label>
    <label>설치일<input type="date" id="fInst" value="${esc(i.installDate)}"></label>
-   <label>상태<select id="fState">${STATES.map(s=>`<option${(i.state||'정상')===s?' selected':''}>${s}</option>`).join('')}</select></label>
+   <label>상태<select id="fState" onchange="$('#wEnd').style.display=this.value==='종료'?'':'none'">${STATES.map(s=>`<option${(i.state||'정상')===s?' selected':''}>${s}</option>`).join('')}</select></label>
+   <label id="wEnd" style="${i.state==='종료'?'':'display:none'}">계측 종료일<input type="date" id="fEnd" value="${esc(i.endDate||'')}"></label>
    <label id="wInit">초기치<input type="number" step="any" id="fInit" value="${esc(i.initial)}"></label>
    <label id="wDesign">허용치 (설계하중·허용응력)<input type="number" step="any" id="fDesign" value="${esc(i.design)}"></label>
    <label id="wExcav">굴착고 H (mm)<input type="number" step="any" id="fExcav" value="${esc(i.excav)}"></label>
@@ -1070,9 +1073,15 @@ function saveInst(id){
   if(S.instruments.some(x=>x.siteId===S.cur&&x.id!==id&&String(x.no).toUpperCase()===no.toUpperCase())){alert('같은 번호의 계측기가 이미 있습니다');return;}
   const c=[num($('#fC1').value),num($('#fC2').value),num($('#fC3').value)];
   const o={typeId:$('#fType').value,no,location:$('#fLoc').value.trim(),installDate:$('#fInst').value,state:$('#fState').value,initial:$('#fInit').value,design:$('#fDesign').value,excav:$('#fExcav').value,depth:$('#fDepth').value,interval:$('#fIntv').value,crit:full3(c)?c:null,memo:$('#fMemo').value};
-  if(id)Object.assign(S.instruments.find(x=>x.id===id),o);else{const ni=Object.assign({id:uid(),siteId:S.cur,log:[]},o);S.instruments.push(ni);S.sub=S.sub||{};S.sub.inst={type:ni.typeId,id:ni.id};S.tab='inst';}
+  if(o.state==='종료')o.endDate=$('#fEnd').value||today();
+  if(id){const oi=S.instruments.find(x=>x.id===id);Object.assign(oi,o);if(o.state!=='종료')delete oi.endDate;}else{const ni=Object.assign({id:uid(),siteId:S.cur,log:[]},o);S.instruments.push(ni);S.sub=S.sub||{};S.sub.inst={type:ni.typeId,id:ni.id};S.tab='inst';}
   save();closeDlg();render();toast('저장됨');
 }
+function instEnd(id,undo){const i=S.instruments.find(x=>x.id===id);if(!i)return;
+  if(undo){if(!confirm(`${i.no} 계측 종료를 취소하고 다시 측정 중으로 바꿀까요?`))return;i.state='정상';(i.log=i.log||[]).push({id:uid(),date:today(),text:`계측 종료 취소 (종료일 ${i.endDate||'-'})`});delete i.endDate;save();render();toast('종료 취소됨');return;}
+  const last=(readsOf(id).slice(-1)[0]||{}).date;const d=prompt(`${i.no} 계측을 종료합니다.\n종료일을 적어 주세요 (YYYY-MM-DD).${last?`\n마지막 측정일: ${last}`:''}`,today());if(d==null)return;
+  const dd=normDate(d);if(!dd){alert('날짜 형식이 맞지 않습니다. 예: 2026-12-15');return;}
+  i.state='종료';i.endDate=dd;(i.log=i.log||[]).push({id:uid(),date:dd,text:'계측 종료'});save();render();toast(`${i.no} 계측 종료`);}
 function delInst(id){const n=readsOf(id).length;if(!confirm(`이 계측기와 측정기록 ${n}건을 삭제할까요?`))return;
   S.instruments=S.instruments.filter(x=>x.id!==id);S.readings=S.readings.filter(r=>r.instId!==id);if(S.sub&&S.sub.inst&&S.sub.inst.id===id)S.sub.inst.id=null;save();closeDlg();render();}
 function bulkInst(typeId){const t0=typeById(typeId)||S.types[0];
@@ -1355,7 +1364,8 @@ const opTpl=t=>(t.op&&t.op.trim())||DEF_OP[t.code]||DEF_OP._;
 function typeBullets(t,ss,site){
   const w=PW(site),u=t.unit,act=ss.filter(s=>!s.state),meas=act.filter(s=>s.cur);
   const rg=(a,d)=>{const lo=Math.min(...a),hi=Math.max(...a);return lo===hi?`${fmt(lo,d)}${u}`:`${fmt(lo,d)}${u} ~ ${fmt(hi,d)}${u}`;};
-  const V={'항목':t.name,'개소':ss.length,'측정개소':meas.length,'금주':w.c,'주간':w.w,'목적':t.goal||'계측 대상의 거동을'};
+  const ended=ss.filter(s=>s.state==='종료');
+  const V={'항목':t.name,'개소':ended.length?`${ss.length}개소 중 ${ss.length-ended.length}`:ss.length,'측정개소':meas.length,'금주':w.c,'주간':w.w,'목적':t.goal||'계측 대상의 거동을'};
   if(meas.length){
     const vals=meas.map(s=>shownOf(s.inst,t,s.cur));V['범위']=rg(vals,t.dec);V['측정범위']=rg(meas.map(s=>+s.cur.value),t.dec);
     const mx=meas.reduce((p,s)=>Math.abs(shownOf(s.inst,t,s.cur))>Math.abs(shownOf(p.inst,t,p.cur))?s:p);
@@ -1370,7 +1380,7 @@ function typeBullets(t,ss,site){
     if(!meas.length&&NEED.test(x)){if(!noData){noData=true;L.push('금회 계측 기간 중 측정된 자료가 없다.');}return;}
     L.push(x.replace(/\{([^{}]+)\}/g,(m0,k)=>k in V?String(V[k]):m0).replace(/\(\s*\)/g,'').replace(/\s{2,}/g,' ').replace(/\s+([,.])/g,'$1'));});
   const byState={};ss.filter(s=>s.state).forEach(s=>{(byState[s.state+'|'+(s.inst.memo||'')]=byState[s.state+'|'+(s.inst.memo||'')]||[]).push(s.inst.no);});
-  Object.keys(byState).forEach(k=>{const [st,memo]=k.split('|');L.push(`${byState[k].join(', ')} ${memo?memo:st}${memo&&!memo.includes(st)?` (${st})`:''}`);});
+  Object.keys(byState).forEach(k=>{const [st,memo]=k.split('|');if(st==='종료'){L.push(`계측 종료 : ${byState[k].map(no=>{const i=ss.find(s=>s.inst.no===no).inst;return no+(i.endDate?`(${i.endDate})`:'');}).join(', ')}${memo?` — ${memo}`:''}`);return;}L.push(`${byState[k].join(', ')} ${memo?memo:st}${memo&&!memo.includes(st)?` (${st})`:''}`);});
   return L;
 }
 /* 이번 회차 보고서에 들어갈 항목 소견(직접 고친 것이 있으면 그것) */
@@ -1392,7 +1402,8 @@ function autoOpinion(site){
     let ref='';if(mx.c){const pct=Math.abs(mx.m)/mx.c[0]*100;ref=` — 1차 관리기준(${fmt(mx.c[0],mdec(t))}${munit(t)})의 ${fmt(pct,0)}%${pct>100?'로 초과':' 수준'}`;}
     else if(mx.rc&&mx.rv!=null)ref=` — ${t.rateDays==1?'일':t.rateDays+'일간'} 변화량 ${sgn(mx.rv,t.dec)}${t.unit}`;
     L.push(`   - ${t.name} : ${val}${ref}`);});
-  const lost=sts.filter(s=>s.state);if(lost.length)L.push(`${k++}. 망실·협의중 등 측정 불가 계측기 : ${lost.map(s=>s.inst.no+'('+s.state+')').join(', ')}`);
+  const fin=sts.filter(s=>s.state==='종료');if(fin.length)L.push(`${k++}. 계측 종료 계측기 : ${fin.map(s=>s.inst.no+(s.inst.endDate?'('+s.inst.endDate+')':'')).join(', ')}`);
+  const lost=sts.filter(s=>s.state&&s.state!=='종료');if(lost.length)L.push(`${k++}. 망실·협의중 등 측정 불가 계측기 : ${lost.map(s=>s.inst.no+'('+s.state+')').join(', ')}`);
   if(T('opEnd').trim())L.push(`${k++}. ${T('opEnd').trim()}`);
   return L.join('\n');
 }
@@ -1485,12 +1496,13 @@ function ch5Table(t,ss,site){
   ss.forEach((s,j)=>{const i=s.inst;
     const pv=s.prev?shownOf(i,t,s.prev):null,cv=s.cur?shownOf(i,t,s.cur):null;
     h+=`<tr${s.level>=1&&s.level<9?' class="hl"':''}><td class="c"><b>${esc(i.no)}</b></td>${useH?`<td class="c">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}${init?`<td class="n">${i.initial===''||i.initial==null?'-':fmt(+i.initial,d)}</td>`:''}${ratio?`<td class="n">${+i.design?fmt(+i.design,d):'-'}</td>`:''}`;
-    if(s.state)h+=`<td class="c st-cell" colspan="${prof?5:3}">${esc(s.state)}</td>`;
+    if(s.state==='종료'){const lv=s.cur?shownOf(i,t,s.cur):null;h+=prof?`<td class="n">${fmt(lv,d)}</td><td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td><td></td><td></td><td class="c">-</td>`:`<td class="n">${fmt(lv,d)}</td><td></td><td class="c">-</td>`;}
+    else if(s.state)h+=`<td class="c st-cell" colspan="${prof?5:3}">${esc(s.state)}</td>`;
     else h+=prof?`<td class="n">${fmt(pv,d)}</td><td class="c">${s.prev?'-'+s.prev.depth+'m':'-'}</td><td class="n">${fmt(cv,d)}</td><td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td><td class="n">${s.cur&&s.prev?sgn(cv-pv,d):'-'}</td>`
       :`<td class="n">${fmt(pv,d)}</td><td class="n">${fmt(cv,d)}${s.cur&&s.cur.date<rcfg(site).start?'<br><small>(기간 외)</small>':''}</td><td class="n">${s.cur&&s.prev?sgn(cv-pv,d):'-'}</td>`;
     if(!merge)h+=critStr(s).map(x=>`<td class="c">${x}</td>`).join('');
     else if(j===0)h+=critStr(s).map(x=>`<td class="c" rowspan="${ss.length}">${x}</td>`).join('');
-    h+=`<td class="c">${s.state?'-':s.level===9?'미측정':`<b class="jd jd${s.level}">${ST[s.level].k}</b>`}</td></tr>`;});
+    h+=`<td class="c">${s.state==='종료'?`<b>종료</b>${i.endDate?`<br><small>(${i.endDate.slice(5).replace('-','/')})</small>`:''}`:s.state?'-':s.level===9?'미측정':`<b class="jd jd${s.level}">${ST[s.level].k}</b>`}</td></tr>`;});
   h+='</table>';
   if(t.basis==='ratio')h+=`<p class="note">※ 관리기준치 = 허용치 × ${full3(t.levels)?t.levels.map(v=>+(v/100).toFixed(2)).join(' / '):'-'} (1차/2차/3차)</p>`;
   if(full3(t.rate)&&anyAbs)h+=`<p class="note">※ 변화속도 기준 : ${t.rate.map((v,k)=>`${k+1}차 δ=${v}${u}(${t.rateDays==1?'1일':t.rateDays+'일간'})`).join(', ')} — 절대치와 변화속도 중 높은 단계로 판정</p>`;
@@ -2069,11 +2081,11 @@ function buildReport(site){
   m+=`<section class="pg">${CH(n3,esc(T('ch3')))}${H2(n3+'.1 계측기 계획수량 및 설치현황')}${SEC(n3+'.1.1','계측기 설치수량')}
    <table class="g qty"><thead><tr><th>구 분</th><th>계 측 항 목</th><th>계 획 수 량<br>(개소)</th><th>설 치 수 량<br>(개소)</th><th>잔 여 수 량<br>(개소)</th><th>운 용 현 황</th></tr></thead>`+
    qTypes.map((t,j)=>{const li=insts.filter(i=>i.typeId===t.id);const inst=li.filter(i=>i.state!=='미설치').length;const plan=site.plan[t.id]!=null?+site.plan[t.id]:li.length;tp+=plan;ti+=inst;
-     const bad={};li.forEach(i=>{if(i.state&&i.state!=='정상'&&i.state!=='미설치')(bad[i.state]=bad[i.state]||[]).push(i.no);});
+     const bad={};li.forEach(i=>{const st=stAt(i,r.end);if(st&&st!=='미설치')(bad[st]=bad[st]||[]).push(i.no);});
      return `<tr>${j?'':`<td class="c" rowspan="${qTypes.length+1}">계 측</td>`}<td class="c">${esc(t.name)}</td><td class="c">${plan}</td><td class="c">${inst}</td><td class="c">${Math.max(0,plan-inst)}</td><td class="c"><small>${Object.keys(bad).map(k=>`${k} : ${bad[k].join(', ')}`).join('<br>')||'-'}</small></td></tr>`;}).join('')+
    `<tr class="tot"><td class="c">합 계</td><td class="c">${tp}</td><td class="c">${ti}</td><td class="c">${Math.max(0,tp-ti)}</td><td></td></tr></table><p class="note">${cellH(T('qtyNote'))}</p>`;
   if(LY('inst312'))m+=`${SEC(n3+'.1.2','계측기 현황')}<table class="g sm"><thead><tr><th>계측항목</th><th>관리번호</th><th>설치위치</th><th>설치일</th><th>상태</th></tr></thead>`+
-   types.map(t=>{const li=insts.filter(i=>i.typeId===t.id);return li.map((i,j)=>`<tr>${j?'':`<td class="c" rowspan="${li.length}">${esc(t.name)}</td>`}<td class="c">${esc(i.no)}</td><td>${esc(i.location)}</td><td class="c">${esc(i.installDate||'-')}</td><td class="c">${esc(i.state||'정상')}</td></tr>`).join('');}).join('')+'</table>';
+   types.map(t=>{const li=insts.filter(i=>i.typeId===t.id);return li.map((i,j)=>`<tr>${j?'':`<td class="c" rowspan="${li.length}">${esc(t.name)}</td>`}<td class="c">${esc(i.no)}</td><td>${esc(i.location)}</td><td class="c">${esc(i.installDate||'-')}</td><td class="c">${esc(stAt(i,r.end)==='종료'?'종료'+(i.endDate?' ('+i.endDate+')':''):(stAt(i,r.end)||'정상'))}</td></tr>`).join('');}).join('')+'</table>';
   m+='</section>';
   /* 제4장 */
   if(CN.ch4){
@@ -2083,14 +2095,14 @@ function buildReport(site){
   }
   /* 제5장 */
   m+=`<section class="pg">${CH(c5,esc(T('ch5')))}<p class="period">■ 계측기간 : ${kdot(r.start)} ~ ${kdot(r.end)} (제 ${r.round} 회)</p>`;
-  types.forEach((t,k)=>{const ss=sts.filter(s=>s.type.id===t.id);const li=insts.filter(i=>i.typeId===t.id&&!(i.state&&i.state!=='정상'&&i.state!=='부재'));
+  types.forEach((t,k)=>{const ss=sts.filter(s=>s.type.id===t.id);const li=insts.filter(i=>i.typeId===t.id&&(!stAt(i,r.end)||stAt(i,r.end)==='부재'));
     m+=`<div class="t5">${SEC(c5+'.'+(k+1),esc(t.name))}${ch5Table(t,ss,site)}${BOX(BUL(opLines(site,t).map(esc)))}${LY('charts5')&&li.length?typeCharts(t,li,r.end,{W:680,H:220,per:8,last:12}).map(c=>`<div class="fig">${c.html}</div>`).join(''):''}</div>`;});
   m+=`<div class="t5">${SEC(c5+'.'+(types.length+1),'종합 분석 소견')}<div class="op">${esc(opinion)}</div></div></section>`;
   /* 부록 */
   if(LY('apx')){
     m+=`<section class="pg apx-cover"><div class="apx-t">부 &nbsp; 록</div><div class="apx-s">${esc(T('apxSub'))}</div><table class="apx-l">${['계측기 평면도'].concat(types.map(t=>t.name)).map((x,k)=>`<tr><td>${k+1}.</td><td>${esc(x)}</td></tr>`).join('')}</table></section>`;
     m+=`<section class="pg">${SEC('부록 1','계측기 평면도')}${site.planImg?`<div class="plan"><img src="${site.planImg}"></div>`:'<div class="noimg tall">계측기 평면도 (보고서 화면에서 평면도를 올려주세요)</div>'}</section>`;
-    types.forEach((t,k)=>{const li=insts.filter(i=>i.typeId===t.id&&(!i.state||i.state==='정상'||i.state==='부재'||readsOf(i.id).length));
+    types.forEach((t,k)=>{const li=insts.filter(i=>i.typeId===t.id&&(!stAt(i,r.end)||stAt(i,r.end)==='부재'||readsOf(i.id).length));
       m+=`<section class="pg">${SEC('부록 '+(k+2),esc(t.name)+' Data Sheet')}${dataSheet(t,li,r)||'<p class="para">측정 기록 없음</p>'}</section>`;});
   }
   const css=RCSS+`@page{@top-center{content:${cssq(title.split('').join(' '))};font-size:9pt;color:#555;border-bottom:.6pt solid #888;vertical-align:bottom;padding-bottom:2mm}@top-right{content:${cssq('제'+r.round+'회')};font-size:8pt;color:#888;vertical-align:bottom;padding-bottom:2mm}@bottom-center{content:"- " counter(page) " -";font-size:9pt;color:#555}@bottom-right{content:${cssq(co)};font-size:8pt;color:#999}}@page:first{@top-center{content:none;border:0}@top-right{content:none}@bottom-center{content:none}@bottom-right{content:none}}`;
