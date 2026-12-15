@@ -1654,7 +1654,10 @@ const finName=t=>t.basis==='value'?'최대값':t.code==='SG'?(sgForce(t)?'축력
 function finInfo(s,t,until){const i=s.inst,rs=readsOf(i.id,until);if(!rs.length)return null;const c=critOf(i,t);
   let mx=null,hl=0;rs.forEach(r=>{const v=t.basis==='value'?+r.value:shownOf(i,t,r);if(v==null||!isFinite(v))return;if(!mx||Math.abs(v)>Math.abs(mx.v))mx={v,r};const lv=levelOf(metricOf(i,t,r),c);if(lv<9&&lv>hl)hl=lv;});
   const cur=rs[rs.length-1],fv=shownOf(i,t,cur);let fl=levelOf(metricOf(i,t,cur),c);const rc=rateOf(t);if(rc){const rv=rateVal(i,t,rs);if(rv!=null)fl=Math.max(fl===9?0:fl,levelOf(rv,rc));}if(fl===9)fl=0;
-  return {cur,fv,mx,hl:Math.max(hl,fl),fl};}
+  /* 주간 최대 변화량: 측정일(그날 마지막 값)끼리 직전 대비 변화가 가장 큰 값 */
+  let wk=null,pv=null;const byDay=[];rs.forEach(r=>{if(byDay.length&&dday(byDay[byDay.length-1].date)===dday(r.date))byDay[byDay.length-1]=r;else byDay.push(r);});
+  byDay.forEach(r=>{const v=shownOf(i,t,r);if(v==null||!isFinite(v))return;if(pv!=null){const dv=v-pv;if(!wk||Math.abs(dv)>Math.abs(wk.v))wk={v:dv,r};}pv=v;});
+  return {cur,fv,mx,wk,hl:Math.max(hl,fl),fl};}
 function finBullets(t,ss,site){const r=rcfg(site),u=vunit(t),nm=finName(t);
   const F=ss.map(s=>({s,f:finInfo(s,t,r.end)})).filter(x=>x.f);if(!F.length)return [`${t.name}는 계측기간 중 측정된 자료가 없다.`];
   const rg=a=>{a=a.filter(x=>x!=null&&isFinite(x));if(!a.length)return '-';const lo=fmt(Math.min(...a),t.dec),hi=fmt(Math.max(...a),t.dec);return lo===hi?`${lo}${u}`:`${lo}${u} ~ ${hi}${u}`;};
@@ -1673,15 +1676,15 @@ function ch5Final(t,ss,site){const r=rcfg(site),prof=t.mode==='profile',useH=!!t
   const anyAbs=ss.some(s=>s.c);const critStr=s=>s.c?s.c.map(v=>critCell(t,v,s.inst)):(s.rc?s.rc.map(v=>t.rateDays==1?`${fmt(v,d)}${u}/<br>day`:`${fmt(v,d)}${u}<br>(${t.rateDays}일)`):['-','-','-']);
   const cs=ss.map(s=>critStr(s).join('|'));const merge=cs.every(x=>x===cs[0]);
   const showIF=!val&&!prof;const nc=1+(useH?1:0)+(showIF?2:0)+(val?0:1)+(prof?1:0)+1+3+1;
-  let h=`<table class="g r5">${r5Cols(nc)}<thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${showIF?`<th rowspan="2">초기치<br>(${u})</th><th rowspan="2">${LV}<br>(${u})</th>`:''}${val?'':`<th rowspan="2">${W}<br>${nm}<br>(${u})</th>`}${prof?'<th rowspan="2">깊이</th>':''}<th rowspan="2">${val?'최대값':'최대<br>'+nm}<br>(${u})</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr><tr><th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
+  let h=`<table class="g r5">${r5Cols(nc)}<thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${showIF?`<th rowspan="2">초기치<br>(${u})</th><th rowspan="2">${LV}<br>(${u})</th>`:''}${val?'':`<th rowspan="2">${W}<br>${nm}<br>(${u})</th>`}${prof?'<th rowspan="2">깊이</th>':''}<th rowspan="2">${val?'최대값':'주간 최대<br>변화량'}<br>(${u})</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr><tr><th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
   ss.forEach((s,j)=>{const i=s.inst,f=finInfo(s,t,r.end);
     h+=`<tr${f&&f.fl>=1?' class="hl"':''}><td class="c"><b>${esc(i.no)}</b></td>${useH?`<td class="c">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}`;
     if(!f)h+=`<td class="c st-cell" colspan="${(showIF?2:0)+(val?0:1)+(prof?1:0)+1}">${esc(s.state||'미측정')}</td>`;
-    else{const iv=ratio?mval(t,base0(i)):base0(i),fv=ratio?mval(t,+f.cur.value):+f.cur.value,mv=f.mx?f.mx.v:null;
-      h+=(showIF?`<td class="n">${fmt(iv,d)}</td><td class="n">${fmt(fv,d)}</td>`:'')+(val?'':`<td class="n">${sgn(f.fv,d)}</td>`)+(prof?`<td class="c">${f.cur.depth!=null?'-'+f.cur.depth+'m':'-'}</td>`:'')+`<td class="n">${mv==null?'-':val?fmt(mv,d):sgn(mv,d)}${prof&&f.mx&&f.mx.r.depth!=null?`<div style="font-size:7pt">(-${f.mx.r.depth}m)</div>`:''}</td>`;}
+    else{const iv=ratio?mval(t,base0(i)):base0(i),fv=ratio?mval(t,+f.cur.value):+f.cur.value,mv=val?(f.mx?f.mx.v:null):(f.wk?f.wk.v:null);
+      h+=(showIF?`<td class="n">${fmt(iv,d)}</td><td class="n">${fmt(fv,d)}</td>`:'')+(val?'':`<td class="n">${sgn(f.fv,d)}</td>`)+(prof?`<td class="c">${f.cur.depth!=null?'-'+f.cur.depth+'m':'-'}</td>`:'')+`<td class="n">${mv==null?'-':val?fmt(mv,d):sgn(mv,d)}</td>`;}
     if(!merge)h+=critStr(s).map(x=>`<td class="c">${x}</td>`).join('');else if(j===0)h+=critStr(s).map(x=>`<td class="c" rowspan="${ss.length}">${x}</td>`).join('');
     h+=`<td class="c">${s.state==='종료'?'<b>종료</b>':f?`<b class="jd jd${f.fl}">${ST[f.fl].k}</b>`:'-'}</td></tr>`;});
-  h+='</table>'+(val?'<p class="note">※ 최대값 : 계측기간 중 측정된 최대값</p>':`<p class="note">※ ${W} ${nm} = ${LV} − 초기치, 최대 ${nm} = 계측기간 중 초기치 대비 최대값${prof?' (심도별 최대)':''}</p>`);
+  h+='</table>'+(val?'<p class="note">※ 최대값 : 계측기간 중 측정된 최대값</p>':`<p class="note">※ ${W} ${nm} = ${LV} − 초기치, 주간 최대 변화량 = 계측기간 중 직전 측정 대비 변화가 가장 컸던 값</p>`);
   if(ratio)h+=`<p class="note">※ 관리기준치 = 허용치 × ${full3(t.levels)?t.levels.map(v=>+(v/100).toFixed(2)).join(' / '):'-'} (1차/2차/3차, 3차 = 허용치) — 초기치 대비 변화량에 적용</p>`;
   return h;}
 const r5Cols=n=>`<colgroup><col style="width:13%">${Array.from({length:n-2},()=>`<col style="width:${(78/(n-2)).toFixed(3)}%">`).join('')}<col style="width:9%"></colgroup>`;
