@@ -2374,6 +2374,8 @@ async function hwpxFromDoc(doc,lib,opt){
   const roots=secs.length?secs:[doc.body];
   for(let k=0;k<roots.length;k++){if(k)html+=`<p>${PB}</p>`;html+=await walk(roots[k]);}
   const d=lib.htmlToHwpDocument('<html><body>'+html+'</body></html>',{page:{size:'A4',orientation:'portrait',margins:{left:16,right:16,top:20,bottom:16,header:6,footer:6}}});
+  /* 글꼴: 보고서와 같은 맑은 고딕 (기본 함초롬바탕 대신) */
+  try{const F=d.docInfo.fontFaces;if(F[0]&&F[0][0])F[0][0].name='맑은 고딕';if(F[1]&&F[1][0])F[1][0].name='맑은 고딕';}catch(e){}
   /* 쪽 나눔 표시 문단을 지우고 다음 문단을 새 쪽에서 시작 */
   d.sections.forEach(sec=>{const P=sec.paragraphs;for(let i=P.length-1;i>=0;i--){if((P[i].text||'').includes(PB)){P.splice(i,1);if(P[i])P[i].pageBreak=true;}}});
   return await lib.hwpDocumentToHwpx(d,{title:opt&&opt.title||'계측보고서',creator:opt&&opt.creator||''});
