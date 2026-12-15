@@ -1499,11 +1499,12 @@ function ch5Table(t,ss,site){
     if(s.state==='종료'){const lv=s.cur?shownOf(i,t,s.cur):null;h+=prof?`<td class="n">${fmt(lv,d)}</td><td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td><td></td><td></td><td class="c">-</td>`:`<td class="n">${fmt(lv,d)}</td><td></td><td class="c">-</td>`;}
     else if(s.state)h+=`<td class="c st-cell" colspan="${prof?5:3}">${esc(s.state)}</td>`;
     else h+=prof?`<td class="n">${fmt(pv,d)}</td><td class="c">${s.prev?'-'+s.prev.depth+'m':'-'}</td><td class="n">${fmt(cv,d)}</td><td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td><td class="n">${s.cur&&s.prev?sgn(cv-pv,d):'-'}</td>`
-      :`<td class="n">${fmt(pv,d)}</td><td class="n">${fmt(cv,d)}${s.cur&&s.cur.date<rcfg(site).start?'<br><small>(기간 외)</small>':''}</td><td class="n">${s.cur&&s.prev?sgn(cv-pv,d):'-'}</td>`;
+      :`<td class="n">${fmt(pv,d)}</td><td class="n">${fmt(cv,d)}${s.cur&&s.cur.date<rcfg(site).start?'*':''}</td><td class="n">${s.cur&&s.prev?sgn(cv-pv,d):'-'}</td>`;
     if(!merge)h+=critStr(s).map(x=>`<td class="c">${x}</td>`).join('');
     else if(j===0)h+=critStr(s).map(x=>`<td class="c" rowspan="${ss.length}">${x}</td>`).join('');
-    h+=`<td class="c">${s.state==='종료'?`<b>종료</b>${i.endDate?`<br><small>(${i.endDate.slice(5).replace('-','/')})</small>`:''}`:s.state?'-':s.level===9?'미측정':`<b class="jd jd${s.level}">${ST[s.level].k}</b>`}</td></tr>`;});
+    h+=`<td class="c">${s.state==='종료'?'<b>종료</b>':s.state?'-':s.level===9?'미측정':`<b class="jd jd${s.level}">${ST[s.level].k}</b>`}</td></tr>`;});
   h+='</table>';
+  if(!prof&&ss.some(s=>!s.state&&s.cur&&s.cur.date<rcfg(site).start))h+='<p class="note">※ * 표시는 금회 계측 기간 이전의 마지막 측정값</p>';
   if(t.basis==='ratio')h+=`<p class="note">※ 관리기준치 = 허용치 × ${full3(t.levels)?t.levels.map(v=>+(v/100).toFixed(2)).join(' / '):'-'} (1차/2차/3차)</p>`;
   if(full3(t.rate)&&anyAbs)h+=`<p class="note">※ 변화속도 기준 : ${t.rate.map((v,k)=>`${k+1}차 δ=${v}${u}(${t.rateDays==1?'1일':t.rateDays+'일간'})`).join(', ')} — 절대치와 변화속도 중 높은 단계로 판정</p>`;
   return h;
@@ -2112,7 +2113,7 @@ function buildReport(site){
      return `<tr>${j?'':`<td class="c" rowspan="${qTypes.length+1}">계 측</td>`}<td class="c">${esc(t.name)}</td><td class="c">${plan}</td><td class="c">${inst}</td><td class="c">${Math.max(0,plan-inst)}</td><td class="c"><small>${Object.keys(bad).map(k=>`${k} : ${bad[k].join(', ')}`).join('<br>')||'-'}</small></td></tr>`;}).join('')+
    `<tr class="tot"><td class="c">합 계</td><td class="c">${tp}</td><td class="c">${ti}</td><td class="c">${Math.max(0,tp-ti)}</td><td></td></tr></table><p class="note">${cellH(T('qtyNote'))}</p>`;
   if(LY('inst312'))m+=`${SEC(n3+'.1.2','계측기 현황')}<table class="g sm"><thead><tr><th>계측항목</th><th>관리번호</th><th>설치위치</th><th>설치일</th><th>상태</th></tr></thead>`+
-   types.map(t=>{const li=insts.filter(i=>i.typeId===t.id);return li.map((i,j)=>`<tr>${j?'':`<td class="c" rowspan="${li.length}">${esc(t.name)}</td>`}<td class="c">${esc(i.no)}</td><td>${esc(i.location)}</td><td class="c">${esc(i.installDate||'-')}</td><td class="c">${esc(stAt(i,r.end)==='종료'?'종료'+(i.endDate?' ('+i.endDate+')':''):(stAt(i,r.end)||'정상'))}</td></tr>`).join('');}).join('')+'</table>';
+   types.map(t=>{const li=insts.filter(i=>i.typeId===t.id);return li.map((i,j)=>`<tr>${j?'':`<td class="c" rowspan="${li.length}">${esc(t.name)}</td>`}<td class="c">${esc(i.no)}</td><td>${esc(i.location)}</td><td class="c">${esc(i.installDate||'-')}</td><td class="c">${esc(stAt(i,r.end)||'정상')}</td></tr>`).join('');}).join('')+'</table>';
   m+='</section>';
   /* 제4장 */
   if(CN.ch4){
@@ -2200,7 +2201,7 @@ table.crit td{font-size:9pt}table.r5{font-size:8.8pt}table.r5 th{font-size:8.4pt
 table.act4 td{font-size:8.8pt;vertical-align:top}table.act4 td.c{vertical-align:middle}
 .lv0{background:#e8f7eb!important}.lv1{background:#fff6dc!important}.lv2{background:#fdeee6!important}.lv3{background:#fbe4e4!important}
 .role{margin-top:10px}.role-h{font-weight:800;font-size:11pt;padding:6px 12px;border:1.5px solid #333;border-bottom:0;margin-top:14px}
-table.roles{table-layout:fixed;margin-top:0}table.roles th{background:#5b6470;color:#fff;letter-spacing:2px}table.roles td{font-size:8.8pt;vertical-align:top;line-height:1.55}
+table.roles{table-layout:fixed;margin-top:0}table.roles th{letter-spacing:2px}table.roles td{font-size:8.8pt;vertical-align:top;line-height:1.55}
 .note{font-size:8.6pt;color:#444;margin:2px 0 8px;break-before:avoid}
 .fcap{text-align:center;font-size:9pt;font-weight:600;margin:2px 0 10px}
 .period{font-weight:700;margin:12px 0 4px}
