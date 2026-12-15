@@ -68,7 +68,7 @@ iframe.prev{width:100%;height:80vh;border:1px solid var(--line);border-radius:8p
 .toast.on{opacity:1}
 .clk{cursor:pointer}.clk:hover{background:#f5f8fc}
 .imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
-.man input{width:100%;min-width:92px;padding:6px}.man input.md{min-width:135px}.man tr.del td,.man td.del,.man th.del{opacity:.35;text-decoration:line-through}.man.inc input.pc{min-width:78px;text-align:right}.man.inc input.md{min-width:130px}.man td{padding:3px}
+.man input{width:100%;min-width:92px;padding:6px}.man input.md{min-width:135px}.man tr.del td,.man td.del,.man th.del{opacity:.35;text-decoration:line-through}.man.inc input.pc{min-width:78px;text-align:right}.man.inc input.pc.auto{background:#f2f4f7;color:#475467;border-color:#e4e7ec}.man.inc input.md{min-width:130px}.man td{padding:3px}
 .slot{border:1px dashed #b8c2cc;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;background:#fafbfc}
 .slot .ph{height:130px;display:flex;align-items:center;justify-content:center;background:#eef1f4;border-radius:6px;overflow:hidden;color:#888;font-size:12px}
 .slot .ph img{max-width:100%;max-height:100%;object-fit:contain}
@@ -525,6 +525,7 @@ function upsert(instId,date,value,profile,x){
   let r=S.readings.find(x=>x.instId===instId&&x.date===date);
   if(!r){r={id:uid(),instId,date};S.readings.push(r);}
   if(x)r.x=x;else if(r.x&&r.value!==value)delete r.x; /* 값을 손으로 고치면 엑셀 원자료(A·B, Hz 등)는 더 이상 맞지 않으므로 버림 */
+  if(profile){profile=profFill(profile);value=profileSummary(profile)[1];}
   r.value=value;if(profile){r.profile=profile;r.depth=profileSummary(profile)[0];}
 }
 function saveInput(){
@@ -570,35 +571,49 @@ const zk=z=>String(+(+z).toFixed(3));
 function incDepths(i,cols){const st=+i.interval||0.5,D=+i.depth||20,set=new Set();
   for(let k=1;k*st<=D+1e-9;k++)set.add(zk(k*st));cols.forEach(c=>Object.keys(c.vals).forEach(z=>set.add(z)));
   return [...set].map(Number).sort((a,b)=>a-b).map(zk);}
+/* 0.5·1.5·2.5…m를 실측하고, 정수 심도(1·2·3…m)는 (위 + 아래) ÷ 2 */
+const isMid=(z,depths)=>Math.abs(z%1)<1e-9&&depths.includes(zk(z-0.5))&&depths.includes(zk(z+0.5));
+function incAuto(c,depths){depths.forEach(z=>{if(!isMid(+z,depths)||(c.fixed&&c.fixed[z]))return;const a=c.vals[zk(+z-0.5)],b=c.vals[zk(+z+0.5)];if(a!=null&&b!=null)c.vals[z]=+((a+b)/2).toFixed(6);else delete c.vals[z];});return c;}
+function profFill(pts){/* 가져온 자료: 비어 있는 정수 심도만 (위 + 아래) ÷ 2로 채움 */const m=new Map(pts.map(p=>[zk(p[0]),p[1]]));const add=[];
+  pts.forEach(p=>{const z=+p[0];if(Math.abs((z+0.5)%1)>1e-9)return;const up=zk(z+0.5),dn=zk(z+1);if(m.has(dn)&&!m.has(up))add.push([+up,+((p[1]+m.get(dn))/2).toFixed(6)]);});
+  return add.length?pts.concat(add).sort((a,b)=>a[0]-b[0]):pts;}
 function incState(i){if(MANP&&MANP.id===i.id)return MANP;
   const cols=readsOf(i.id).filter(r=>r.profile&&r.profile.length).map(r=>({rid:r.id,date:r.date,vals:Object.fromEntries(r.profile.map(p=>[zk(p[0]),p[1]]))}));
   for(let k=0;k<2;k++)cols.push({rid:'',date:'',vals:{}});
-  return MANP={id:i.id,cols,depths:incDepths(i,cols),all:false};}
+  const depths=incDepths(i,cols);
+  cols.forEach(c=>{c.fixed={};depths.forEach(z=>{if(!isMid(+z,depths)||c.vals[z]==null)return;const a=c.vals[zk(+z-0.5)],b=c.vals[zk(+z+0.5)];if(a==null||b==null||Math.abs((a+b)/2-c.vals[z])>1e-6)c.fixed[z]=1;});});
+  return MANP={id:i.id,cols,depths,all:false};}
 function incShown(P){const n=P.cols.length;return P.all?P.cols.map((c,k)=>k):P.cols.map((c,k)=>k).filter(k=>k>=n-12);}
 function incSheet(i){const t=typeById(i.typeId),P=incState(i),ks=incShown(P),nrec=P.cols.filter(c=>c.rid).length;
   const mx=c=>{const pts=Object.keys(c.vals).filter(z=>c.vals[z]!=null).map(z=>[+z,c.vals[z]]);return pts.length?profileSummary(pts):null;};
   const foot=k=>{const m=mx(P.cols[k]);return m?`${sgn(m[1],t.dec)}<div class="muted" style="font-size:11px">GL-${m[0]}m</div>`:'';};
   return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${esc(t.name)} ${esc(i.no)} <span class="muted" style="font-size:13px">${nrec}회 기록</span></h2><button class="btn pri" onclick="incSave('${i.id}')">💾 저장</button></div>
-   <p class="muted">회사 엑셀처럼 <b>행 = 심도(m)</b>, <b>열 = 측정일</b>입니다. 맨 위에 측정일을 고르고 심도별 누적 변위(${esc(t.unit)})를 적어 주세요. 엑셀에서 한 열(또는 여러 열)을 복사해 첫 칸에 붙여넣으면 아래·옆으로 채워집니다. 빈 칸은 측정하지 않은 심도로 봅니다. 열 위의 ✕를 누른 측정일은 저장할 때 지워집니다.</p>
+   <p class="muted">회사 엑셀처럼 <b>행 = 심도(m)</b>, <b>열 = 측정일</b>입니다. 맨 위에 측정일을 고르고 <b>0.5·1.5·2.5…m 실측 변위(${esc(t.unit)})</b>를 적어 주세요. 회색 <b>정수 심도(1·2·3…m)는 (위 + 아래) ÷ 2로 자동 계산</b>됩니다. 하점(설치 심도)은 8.5m처럼 .5로 끝나게 적어 주세요. 엑셀에서 실측값 한 열(또는 여러 열)을 복사해 첫 칸에 붙여넣으면 .5 칸에 차례로 들어갑니다(0.5m 간격 전체를 붙여넣으면 그대로 들어갑니다). 빈 칸은 측정하지 않은 심도로 봅니다. 열 위의 ✕를 누른 측정일은 저장할 때 지워집니다.</p>
    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><label class="muted">설치 심도(m) <input id="incD" type="number" step="any" value="${esc(i.depth||20)}" style="width:80px"></label><label class="muted">간격(m) <input id="incS" type="number" step="any" value="${esc(i.interval||0.5)}" style="width:70px"></label><button class="btn sm" onclick="incDepthSet('${i.id}')">심도 칸 다시 만들기</button>
     ${P.cols.length>12?`<button class="btn sm" onclick="incGrab();MANP.all=!MANP.all;vInput()">${P.all?'최근 12회만 보기':`이전 기록까지 모두 보기 (${P.cols.length}열)`}</button>`:''}</div>
    <div class="tw" style="max-height:70vh;overflow:auto"><table class="t man inc" onpaste="incPaste(event)" oninput="incFoot(event)"><thead><tr><th style="position:sticky;left:0;background:#f6f8fb;z-index:2">심도(m)</th>${ks.map(k=>{const c=P.cols[k];return `<th data-c="${k}"${c.del?' class="del"':''}><div style="display:flex;gap:4px;align-items:center"><input type="date" class="md" data-c="${k}" value="${c.date}"><button class="btn sm dan" title="이 측정일 지우기" onclick="incGrab();MANP.cols[${k}].del=!MANP.cols[${k}].del;vInput()">✕</button></div></th>`;}).join('')}</tr></thead>
-    <tbody id="incB">${P.depths.map((z,j)=>`<tr><th style="position:sticky;left:0;background:#fff;text-align:right">${z}</th>${ks.map(k=>{const v=P.cols[k].vals[z];return `<td${P.cols[k].del?' class="del"':''}><input class="pc" data-c="${k}" data-r="${j}" type="number" step="any" inputmode="decimal" value="${v==null?'':v}"></td>`;}).join('')}</tr>`).join('')}</tbody>
+    <tbody id="incB">${P.depths.map((z,j)=>{const au=isMid(+z,P.depths);return `<tr${au?' class="auto"':''}><th style="position:sticky;left:0;background:${au?'#f2f4f7':'#fff'};text-align:right">${z}${au?'<div class="muted" style="font-size:10px;font-weight:400">자동</div>':''}</th>${ks.map(k=>{const c=P.cols[k],v=c.vals[z],fx=au&&c.fixed&&c.fixed[z];return `<td${c.del?' class="del"':''}><input class="pc${au?' auto':''}" data-c="${k}" data-r="${j}" type="${au?'text':'number'}" step="any" inputmode="decimal" value="${v==null?'':au?fmt(v,t.dec):v}"${au?` readonly tabindex="-1" title="${fx?'가져온 자료의 값 (그대로 둠)':'(위 + 아래) ÷ 2 자동 계산'}"`:''}></td>`;}).join('')}</tr>`;}).join('')}</tbody>
     <tfoot><tr><th style="position:sticky;left:0;background:#f6f8fb">최대 변위</th>${ks.map(k=>`<td class="n" id="incF${k}">${foot(k)}</td>`).join('')}</tr></tfoot></table></div>
    <div class="row" style="margin-top:8px"><button class="btn" onclick="incGrab();for(let k=0;k<3;k++)MANP.cols.push({rid:'',date:'',vals:{}});vInput()">+ 측정일 3개 추가</button><span style="flex:1"></span><button class="btn pri" onclick="incSave('${i.id}')">💾 저장</button></div></div>`;}
 function incGrab(){const P=MANP;if(!P)return;document.querySelectorAll('#main .inc input.md').forEach(el=>{P.cols[+el.dataset.c].date=el.value;});
-  document.querySelectorAll('#incB input.pc').forEach(el=>{const c=P.cols[+el.dataset.c],z=P.depths[+el.dataset.r],v=num(el.value);if(v==null)delete c.vals[z];else c.vals[z]=v;});}
+  document.querySelectorAll('#incB input.pc:not(.auto)').forEach(el=>{const c=P.cols[+el.dataset.c],z=P.depths[+el.dataset.r],v=num(el.value),o=c.vals[z];if(v==null)delete c.vals[z];else c.vals[z]=v;
+    if(c.fixed&&o!==c.vals[z]){delete c.fixed[zk(+z-0.5)];delete c.fixed[zk(+z+0.5)];}});
+  P.cols.forEach(c=>incAuto(c,P.depths));}
 function incFoot(e){const el=e.target;if(!el.classList||!el.classList.contains('pc'))return;incGrab();const k=+el.dataset.c,c=MANP.cols[k];const i=S.instruments.find(x=>x.id===MANP.id),t=typeById(i.typeId);
+  document.querySelectorAll(`#incB input.pc.auto[data-c="${k}"]`).forEach(a=>{const v=c.vals[MANP.depths[+a.dataset.r]];a.value=v==null?'':fmt(v,t.dec);});
   const pts=Object.keys(c.vals).map(z=>[+z,c.vals[z]]);const f=$('#incF'+k);if(f)f.innerHTML=pts.length?(m=>`${sgn(m[1],t.dec)}<div class="muted" style="font-size:11px">GL-${m[0]}m</div>`)(profileSummary(pts)):'';}
 function incPaste(e){const el=e.target;if(!el.classList||!el.classList.contains('pc'))return;const txt=(e.clipboardData||window.clipboardData).getData('text');if(!/[\t\n]/.test(txt.trim()))return;
   e.preventDefault();incGrab();const P=MANP,ks=incShown(P);let c0=ks.indexOf(+el.dataset.c),r0=+el.dataset.r;
   const rows=txt.replace(/\r/g,'').replace(/\n+$/,'').split('\n').map(l=>l.split('\t'));
-  rows.forEach((cells,dr)=>cells.forEach((cv,dc)=>{const r=r0+dr;if(r>=P.depths.length)return;while(c0+dc>=ks.length){P.cols.push({rid:'',date:'',vals:{}});ks.push(P.cols.length-1);}
-    const c=P.cols[ks[c0+dc]],v=num(cv);if(v==null)delete c.vals[P.depths[r]];else c.vals[P.depths[r]]=v;}));vInput();}
+  const all=P.depths.map((z,j)=>j).filter(j=>j>=r0),ed=all.filter(j=>!isMid(+P.depths[j],P.depths));
+  const tgt=rows.length>ed.length?all:ed;/* 줄 수가 실측 칸보다 많으면 0.5m 간격 전체를 붙여넣은 것으로 봄 */
+  rows.forEach((cells,dr)=>cells.forEach((cv,dc)=>{if(dr>=tgt.length)return;const r=tgt[dr];while(c0+dc>=ks.length){P.cols.push({rid:'',date:'',vals:{}});ks.push(P.cols.length-1);}
+    const c=P.cols[ks[c0+dc]],z=P.depths[r],v=num(cv);c.fixed=c.fixed||{};if(isMid(+z,P.depths)){if(v==null)delete c.fixed[z];else c.fixed[z]=1;}if(v==null)delete c.vals[z];else c.vals[z]=v;}));
+  P.cols.forEach(c=>incAuto(c,P.depths));vInput();}
 function incDepthSet(id){incGrab();const i=S.instruments.find(x=>x.id===id);const D=num($('#incD').value),st=num($('#incS').value);
   if(!(D>0)||!(st>0)){alert('설치 심도와 간격을 숫자로 적어 주세요.');return;}i.depth=D;i.interval=st;
   const keep=new Set(MANP.cols.flatMap(c=>Object.keys(c.vals)));const fresh=incDepths(i,[]);const drop=MANP.depths.filter(z=>!fresh.includes(z)&&!keep.has(z));
-  MANP.depths=[...new Set([...fresh,...keep])].map(Number).sort((a,b)=>a-b).map(zk);save();vInput();if(drop.length)toast('빈 심도 칸을 정리했습니다');}
+  MANP.depths=[...new Set([...fresh,...keep])].map(Number).sort((a,b)=>a-b).map(zk);MANP.cols.forEach(c=>incAuto(c,MANP.depths));save();vInput();if(Math.abs(D%1-0.5)>1e-9)toast('하점(설치 심도)은 보통 8.5m처럼 .5로 끝납니다');if(drop.length)toast('빈 심도 칸을 정리했습니다');}
 function incSave(id){incGrab();const P=MANP,i=S.instruments.find(x=>x.id===id),t=typeById(i.typeId);let n=0,d=0;const bad=[],seen=new Set();
   P.cols.forEach(c=>{if(c.del){if(c.rid){S.readings=S.readings.filter(r=>r.id!==c.rid);d++;}return;}
     const pts=Object.keys(c.vals).filter(z=>c.vals[z]!=null).map(z=>[+z,c.vals[z]]).sort((a,b)=>a[0]-b[0]);
