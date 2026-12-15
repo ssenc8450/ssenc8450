@@ -748,9 +748,10 @@ function knownSheet(sh){
     const h=hdr(/^(Date|날짜|측정일|계측일)$/i);if(h)R(h[0]).forEach((v,c)=>{if(!/^(Date|날짜|측정일|계측일)$/i.test(dsp(v)))return;let d0=h[0]+1;while(d0<rows.length&&d0<h[0]+6&&!cellDate2(R(d0)[c]))d0++;
       const xc=[c+1,c+2,c+3,c+4];rowsFrom(h[0]+1,c,(row,d)=>{const x=num2(row[c+1]);if(x!=null)rd.push({no,date:d,value:x,x:rawRow(rows,h[0],d0,row,xc)});});});}
   else if(f.code==='SE'||f.code==='L'){const h=hdr(/^날짜$|^Date$/i,0);if(h){const hr=R(h[0]);let end=hr.length;hr.forEach((v,c)=>{if(c>0&&/^비고/.test(dsp(v))&&c<end)end=c;});
-      const cols=[];for(let c=1;c<end;c++)if(idLike(String(hr[c]==null?'':hr[c])))cols.push(c);out.nos=cols.map(c=>cleanNo(hr[c]));
+      const idOf=v=>{const t=String(v==null?'':v).trim();if(idLike(t))return t;const m=f.code==='L'&&t.match(/^(\S+)\s*계측값/);return m&&idLike(m[1])?m[1]:null;};
+      const cols=[];for(let c=1;c<end;c++)if(idOf(hr[c]))cols.push(c);out.nos=cols.map(c=>cleanNo(idOf(hr[c])));
       cols.forEach((c,k)=>{const vc=f.code==='L'?c+1:c;rowsFrom(h[0]+1,0,(row,d)=>{const x=num2(row[vc]);if(x==null)return;const o={no:out.nos[k],date:d,value:x};if(f.code==='L'&&num2(row[c])!=null)o.x={'@0':num2(row[c])};rd.push(o);});});
-      if(f.code==='L')out.unitFrom='ton';}}
+      if(f.code==='L'){const ut=rows.slice(Math.max(0,h[0]-2),h[0]+3).map(r=>(r||[]).map(dsp).join(' ')).join(' ');if(!/kN/i.test(ut)||/ton/i.test(ut))out.unitFrom='ton';}}}
   else{const no=cleanNo(lab(f.code==='T'||f.code==='C'?/관리번호/:/계측기번호|관리번호/));out.nos=[no];
     const h=hdr(/^(계측일자|계측일|날짜|측정일|Date)$/i,0);if(h){let vc={T:4,C:2,V:4,SG:4}[f.code];
       for(let r=h[0];r<h[0]+3;r++)R(r).forEach((v,c)=>{const t=dsp(v);if(f.code==='T'&&/\(A-B\)\/2/i.test(t))vc=c;if(f.code==='C'&&/InstrumentReading/i.test(t))vc=c;if(f.code==='V'&&/PVS|PPV/i.test(t))vc=c;if(f.code==='SG'&&/응력/.test(t))vc=c;});
@@ -1511,7 +1512,7 @@ function dsSheets(t,li,site,until,full){
   case 'V':li.forEach(i=>per(i,rs=>out.push({inst:i,name:dsNum(i.no),title:'진동측정계',info:[['현 장 명',sname],['설치위치',loc(i)],['계측기 번호',i.no],['초기치 날짜',rs[0].date]],
       head:[['날짜','X-Axis','Y-Axis','Z-Axis','PVS(mm/s)','비고']],rows:rs.map(x=>[x.date,r2(rawGet(x,'#X'),2),r2(rawGet(x,'#Y'),2),r2(rawGet(x,'#Z'),2),r2(x.value,d),'일 최대값']),dec:[null,2,2,2,d]})));break;
   case 'SG':li.forEach(i=>per(i,rs=>{const ds=+i.design||null;out.push({inst:i,name:dsNum(i.no),title:'변형률계 (Strain Gauge Data)',info:[['현 장 명',sname],['설치위치',loc(i)],['계측기 번호',i.no]].concat(ds?[['허용응력',ds+' '+t.unit]]:[]),
-      head:[['계측일','Reading(Hz)',`응력(${t.unit})`,'전회 변화량'].concat(ds?['허용치 대비(%)']:[]).concat(['비고'])],rows:rs.map((x,k)=>[x.date,r2(rawGet(x,'#HZ'),1),r2(x.value,2),k?r2(x.value-rs[k-1].value,2):0].concat(ds?[r2(x.value/ds*100,1)]:[]).concat([k?'':'초기치'])),dec:[null,1,2,2,1]});}));break;
+      head:[['계측일','Reading(Hz)',`응력(${t.unit})`,'전회 변화량'].concat(ds?['허용치 대비(%)']:[]).concat(['비고'])],rows:rs.map((x,k)=>[x.date,r2(rawGet(x,'#HZ'),2),r2(x.value,2),k?r2(x.value-rs[k-1].value,2):0].concat(ds?[r2(x.value/ds*100,1)]:[]).concat([k?'':'초기치'])),dec:[null,2,2,2,1]});}));break;
   case 'L':for(let g=0;g<li.length;g+=2){const L=li.slice(g,g+2);const dates=[...new Set(L.flatMap(i=>R(i).map(x=>x.date)))].sort();if(!dates.length)continue;
       out.push({insts:L,name:L.map(i=>dsNum(i.no)).join(',').replace(/^(\d+)-(\d+),\1-(\d+)$/,'$1-$2,$3'),title:'하중계(LOAD CELL)',info:[['현 장 명',sname],['설치위치','도면참조'],['계측기 번호',L.map(i=>i.no).join(', ')]],
         head:[['날짜',...L.flatMap(i=>[`${i.no} 계측값(10³Hz²)`,`하중(${t.unit})`,'전회 변화량','초기대비 변화량']),'비고']],
@@ -1650,6 +1651,109 @@ async function tplScan(u8){await loadXLSX();const sheets=(await readXlsx(u8.buff
   const cnt={};res.forEach(x=>{if(x.code&&x.site)cnt[normKey(x.site)]=(cnt[normKey(x.site)]||0)+1;});const main=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
   res.forEach(x=>{x.mine=!!x.code&&(!x.site||!main||normKey(x.site)===main);});return res;}
 /* ---- 채우기 ---- */
+/* ---- 엑셀 수식 계산(간이): 채운 파일의 수식 칸에 계산 결과를 미리 넣어 둠
+   → 엑셀로 열기 전에도 값이 보이고(휴대폰 미리보기 등), 이 프로그램으로 다시 가져올 수 있음.
+   계산 못 하는 수식은 비워 두고 엑셀이 열 때 계산함(fullCalcOnLoad). ---- */
+const XERR=e=>({err:e});const isErr=v=>v&&typeof v==='object'&&'err' in v;
+function xfTok(f){const T=[];let i=0;const s=f;
+  while(i<s.length){const ch=s[i];
+    if(/\s/.test(ch)){i++;continue;}
+    if(ch==='"'){let j=i+1,o='';while(j<s.length){if(s[j]==='"'){if(s[j+1]==='"'){o+='"';j+=2;continue;}break;}o+=s[j++];}T.push({t:'str',v:o});i=j+1;continue;}
+    if(ch==='#'){const m=s.slice(i).match(/^#(REF!|DIV\/0!|N\/A|VALUE!|NAME\?|NUM!|NULL!)/);if(m){T.push({t:'err',v:m[0]});i+=m[0].length;continue;}}
+    let m=s.slice(i).match(/^(?:'((?:[^']|'')+)'|([A-Za-z_ㄱ-힝][A-Za-z0-9_.ㄱ-힝]*))!(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?/);
+    if(m){T.push({t:'ref',sh:(m[1]!=null?m[1].replace(/''/g,"'"):m[2]),a:m[3],b:m[4]});i+=m[0].length;continue;}
+    m=s.slice(i).match(/^(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?(?![A-Za-z0-9_(])/);
+    if(m){T.push({t:'ref',sh:null,a:m[1],b:m[2]});i+=m[0].length;continue;}
+    m=s.slice(i).match(/^(\d+\.?\d*(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?)/);if(m){T.push({t:'num',v:+m[0]});i+=m[0].length;continue;}
+    m=s.slice(i).match(/^([A-Za-z_][A-Za-z0-9_.]*)\s*\(/);if(m){T.push({t:'fn',v:m[1].toUpperCase().replace(/^_XLFN\./,'')});i+=m[0].length;continue;}
+    m=s.slice(i).match(/^(TRUE|FALSE)(?![A-Za-z0-9_])/i);if(m){T.push({t:'bool',v:m[1].toUpperCase()==='TRUE'});i+=m[0].length;continue;}
+    m=s.slice(i).match(/^(<>|<=|>=|[-+*\/^&=<>(),%:])/);if(m){T.push({t:'op',v:m[0]});i+=m[0].length;continue;}
+    throw new Error('tok '+s.slice(i,i+10));}
+  return T;}
+function xfParse(f){const T=xfTok(f);let k=0;const pk=()=>T[k],nx=()=>T[k++];const isOp=(v)=>pk()&&pk().t==='op'&&pk().v===v;
+  const prim=()=>{const t=nx();if(!t)throw new Error('end');
+    if(t.t==='num')return {k:'n',v:t.v};if(t.t==='str')return {k:'s',v:t.v};if(t.t==='bool')return {k:'b',v:t.v};if(t.t==='err')return {k:'e',v:t.v};
+    if(t.t==='ref')return {k:'r',sh:t.sh,a:t.a,b:t.b};
+    if(t.t==='fn'){const args=[];if(isOp(')')){nx();return {k:'f',n:t.v,args};}while(true){if(isOp(',')){args.push({k:'empty'});nx();continue;}args.push(cmp());if(isOp(',')){nx();if(isOp(')')){args.push({k:'empty'});}continue;}if(isOp(')')){nx();break;}throw new Error('fn args');}return {k:'f',n:t.v,args};}
+    if(t.t==='op'&&t.v==='('){const e=cmp();if(!isOp(')'))throw new Error(')');nx();return e;}
+    if(t.t==='op'&&(t.v==='-'||t.v==='+')){const e=unary();return t.v==='-'?{k:'neg',e}:e;}
+    throw new Error('prim '+JSON.stringify(t));};
+  const unary=()=>{if(isOp('-')){nx();return {k:'neg',e:unary()};}if(isOp('+')){nx();return unary();}let e=prim();while(isOp('%')){nx();e={k:'bin',o:'/',a:e,b:{k:'n',v:100}};}return e;};
+  const pow=()=>{let e=unary();while(isOp('^')){nx();e={k:'bin',o:'^',a:e,b:unary()};}return e;};
+  const mul=()=>{let e=pow();while(isOp('*')||isOp('/')){const o=nx().v;e={k:'bin',o,a:e,b:pow()};}return e;};
+  const add=()=>{let e=mul();while(isOp('+')||isOp('-')){const o=nx().v;e={k:'bin',o,a:e,b:mul()};}return e;};
+  const cat=()=>{let e=add();while(isOp('&')){nx();e={k:'bin',o:'&',a:e,b:add()};}return e;};
+  const cmp=()=>{let e=cat();while(pk()&&pk().t==='op'&&['=','<>','<','>','<=','>='].includes(pk().v)){const o=nx().v;e={k:'bin',o,a:e,b:cat()};}return e;};
+  const e=cmp();if(k<T.length)throw new Error('rest');return e;}
+function wbCalc(Z,wbDoc,wbRelsDoc,wbP){
+  const rels={};[...wbRelsDoc.getElementsByTagNameNS(PR_NS,'Relationship')].forEach(r=>rels[r.getAttribute('Id')]=r.getAttribute('Target'));
+  const SH={};[...wbDoc.getElementsByTagNameNS(XL_NS,'sheet')].forEach(e=>{const t=rels[e.getAttributeNS(XR_NS,'id')||e.getAttribute('r:id')];if(t)SH[e.getAttribute('name').toUpperCase()]={path:relPath(wbP,t)};});
+  let ss=[];if(Z.has('xl/sharedStrings.xml')){const d=xparse(Z.get('xl/sharedStrings.xml'));ss=[...d.getElementsByTagNameNS(XL_NS,'si')].map(si=>[...si.getElementsByTagNameNS(XL_NS,'t')].filter(t=>!(t.parentNode&&t.parentNode.localName==='rPh')).map(t=>t.textContent).join(''));}
+  const parseA=a=>{const m=a.replace(/\$/g,'').match(/^([A-Z]+)(\d+)$/);return [colNum(m[1]),+m[2]-1];};
+  const load=nm=>{const S0=SH[nm];if(!S0)return null;if(S0.cells)return S0;if(!Z.has(S0.path))return null;S0.d=xparse(Z.get(S0.path));S0.cells=new Map();S0.dirty=false;
+    const master={};[...S0.d.getElementsByTagNameNS(XL_NS,'f')].forEach(f=>{if(f.getAttribute('t')==='shared'&&f.textContent){const c=f.parentNode.getAttribute('r');master[f.getAttribute('si')]={f:f.textContent,c:colNum(c.replace(/\d+/g,'')),r:+c.replace(/[A-Z]+/g,'')-1};}});
+    const fOf=(fEl,r)=>{if(!fEl||fEl.getAttribute('t')==='array')return null;if(fEl.textContent)return fEl.textContent;if(fEl.getAttribute('t')!=='shared')return null;const m=master[fEl.getAttribute('si')];if(!m)return null;
+      const [c,rr]=parseA(r);try{return shiftRel(m.f,rr-m.r,c-m.c);}catch(e){return null;}};
+    [...S0.d.getElementsByTagNameNS(XL_NS,'c')].forEach(el=>{const r=el.getAttribute('r');if(!r)return;const fEl=el.getElementsByTagNameNS(XL_NS,'f')[0],vEl=el.getElementsByTagNameNS(XL_NS,'v')[0],t=el.getAttribute('t');
+      let v=null;if(t==='inlineStr'){v=[...el.getElementsByTagNameNS(XL_NS,'t')].map(x=>x.textContent).join('');}else if(vEl){const x=vEl.textContent;v=t==='s'?(ss[+x]??''):t==='str'?x:t==='b'?x==='1':t==='e'?XERR(x):(x===''?null:+x);}
+      const ff=fOf(fEl,r);S0.cells.set(r,{el,f:ff,v,done:!ff});});return S0;};
+  const get=(sh,ref,depth)=>{const S0=load(sh);if(!S0)return XERR('#REF!');const c=S0.cells.get(ref);if(!c)return null;if(c.done)return c.v;
+    if(c.busy)throw new Error('circular');c.busy=true;try{c.v=ev(c.ast||(c.ast=xfParse(c.f)),sh,depth+1);if(Array.isArray(c.v))c.v=c.v[0]&&c.v[0][0];c.ok=true;}catch(e){c.v=XERR('#CALC');c.ok=false;}c.busy=false;c.done=true;return c.v;};
+  const rng=(sh,a,b,depth)=>{const [c1,r1]=parseA(a),[c2,r2]=parseA(b);const out=[];for(let r=Math.min(r1,r2);r<=Math.max(r1,r2);r++){const row=[];for(let c=Math.min(c1,c2);c<=Math.max(c1,c2);c++)row.push(get(sh,A1(c,r),depth));out.push(row);}return out;};
+  const num=v=>{if(isErr(v))throw v;if(v==null||v==='')return 0;if(typeof v==='boolean')return v?1:0;if(typeof v==='number')return v;const n=+v;if(isNaN(n))throw XERR('#VALUE!');return n;};
+  const str=v=>{if(isErr(v))throw v;if(v==null)return '';if(typeof v==='boolean')return v?'TRUE':'FALSE';if(typeof v==='number')return String(+v.toPrecision(15));return String(v);};
+  const flat=v=>Array.isArray(v)?v.flat():[v];
+  const nums=args=>{const o=[];args.forEach(a=>{if(Array.isArray(a))a.flat().forEach(x=>{if(isErr(x))throw x;if(typeof x==='number')o.push(x);});else o.push(num(a));});return o;};
+  const sc=v=>Array.isArray(v)?(v[0]&&v[0][0]):v;
+  const rnd=(x,n,mode)=>{const p=Math.pow(10,n);const y=Math.abs(x)*p;const r=mode==='up'?Math.ceil(y-1e-9):mode==='down'?Math.floor(y+1e-9):Math.round(y+1e-9);return Math.sign(x)*r/p;};
+  const ev=(n,sh,depth)=>{if(depth>4000)throw new Error('deep');
+    switch(n.k){case 'n':case 's':case 'b':return n.v;case 'e':return XERR(n.v);case 'empty':return null;
+      case 'r':{const s2=n.sh?n.sh.toUpperCase():sh;return n.b?rng(s2,n.a,n.b,depth):get(s2,n.a.replace(/\$/g,''),depth);}
+      case 'neg':return -num(sc(ev(n.e,sh,depth)));
+      case 'bin':{const a=sc(ev(n.a,sh,depth)),b=sc(ev(n.b,sh,depth));
+        switch(n.o){case '+':return num(a)+num(b);case '-':return num(a)-num(b);case '*':return num(a)*num(b);case '/':{const d=num(b);if(d===0)return XERR('#DIV/0!');return num(a)/d;}case '^':return Math.pow(num(a),num(b));case '&':return str(a)+str(b);}
+        if(isErr(a))return a;if(isErr(b))return b;
+        const A=a==null?(typeof b==='string'?'':0):a,B=b==null?(typeof a==='string'?'':0):b;let c;
+        if(typeof A==='string'&&typeof B==='string')c=A.toUpperCase()<B.toUpperCase()?-1:A.toUpperCase()>B.toUpperCase()?1:0;else if(typeof A==='string')c=1;else if(typeof B==='string')c=-1;else c=num(A)<num(B)?-1:num(A)>num(B)?1:0;
+        return {'=':c===0,'<>':c!==0,'<':c<0,'>':c>0,'<=':c<=0,'>=':c>=0}[n.o];}
+      case 'f':{const F=n.n,A=n.args,E=i=>A[i]?ev(A[i],sh,depth):null,S=i=>sc(E(i));
+        switch(F){
+          case 'IF':{const c=S(0);if(isErr(c))return c;const t=typeof c==='string'?(()=>{throw XERR('#VALUE!');})():num(c);return t?(A.length>1?S(1):true):(A.length>2?S(2):false);}
+          case 'IFERROR':{let v;try{v=S(0);}catch(e){if(isErr(e))v=e;else throw e;}return isErr(v)?S(1):v;}
+          case 'AND':return A.map((x,i)=>E(i)).every(v=>flat(v).every(x=>x==null||!!num(x)));
+          case 'OR':return A.map((x,i)=>E(i)).some(v=>flat(v).some(x=>x!=null&&!!num(x)));
+          case 'NOT':return !num(S(0));
+          case 'SUM':return nums(A.map((x,i)=>E(i))).reduce((a,b)=>a+b,0);
+          case 'AVERAGE':{const l=nums(A.map((x,i)=>E(i)));return l.length?l.reduce((a,b)=>a+b,0)/l.length:XERR('#DIV/0!');}
+          case 'MAX':{const l=nums(A.map((x,i)=>E(i)));return l.length?Math.max(...l):0;}
+          case 'MIN':{const l=nums(A.map((x,i)=>E(i)));return l.length?Math.min(...l):0;}
+          case 'COUNT':return A.map((x,i)=>E(i)).flatMap(flat).filter(x=>typeof x==='number').length;
+          case 'COUNTA':return A.map((x,i)=>E(i)).flatMap(flat).filter(x=>x!=null&&x!=='').length;
+          case 'ABS':return Math.abs(num(S(0)));case 'SQRT':{const x=num(S(0));return x<0?XERR('#NUM!'):Math.sqrt(x);}
+          case 'INT':return Math.floor(num(S(0)));case 'PI':return Math.PI;case 'POWER':return Math.pow(num(S(0)),num(S(1)));
+          case 'TAN':return Math.tan(num(S(0)));case 'SIN':return Math.sin(num(S(0)));case 'COS':return Math.cos(num(S(0)));case 'ATAN':return Math.atan(num(S(0)));
+          case 'DEGREES':return num(S(0))*180/Math.PI;case 'RADIANS':return num(S(0))*Math.PI/180;
+          case 'ROUND':return rnd(num(S(0)),A.length>1?num(S(1)):0);case 'ROUNDUP':return rnd(num(S(0)),A.length>1?num(S(1)):0,'up');case 'ROUNDDOWN':return rnd(num(S(0)),A.length>1?num(S(1)):0,'down');
+          case 'ISBLANK':{const v=S(0);return v==null;}case 'ISNUMBER':{const v=S(0);return typeof v==='number';}
+          case 'CONCATENATE':return A.map((x,i)=>str(S(i))).join('');
+          case 'INDEX':{const R=E(0);if(!Array.isArray(R))return R;let r=num(S(1)),c=A.length>2?num(S(2)):1;if(R.length===1&&A.length<3){c=r;r=1;}if(r<1||c<1||!R[r-1]||R[r-1][c-1]===undefined)return XERR('#REF!');return R[r-1][c-1];}
+          case 'MATCH':{const x=S(0),L=flat(E(1)),ty=A.length>2?num(S(2)):1;if(isErr(x))return x;
+            if(ty===0){const k=L.findIndex(v=>v!=null&&(typeof v==='string'&&typeof x==='string'?v.toUpperCase()===x.toUpperCase():v===x));return k<0?XERR('#N/A'):k+1;}
+            let best=-1;L.forEach((v,k)=>{if(typeof v!==typeof x||v==null)return;if(ty>0?v<=x:v>=x)best=k;});return best<0?XERR('#N/A'):best+1;}
+          case 'LOOKUP':{const x=S(0),L=flat(E(1)),R=A.length>2?flat(E(2)):L;if(isErr(x))return x;let best=-1;L.forEach((v,k)=>{if(v==null||isErr(v)||typeof v!==typeof x)return;if(v<=x)best=k;});return best<0?XERR('#N/A'):R[best]??null;}
+        }throw new Error('fn '+F);}}
+    throw new Error('node');};
+  Object.keys(SH).forEach(nm=>{const S0=load(nm);if(!S0)return;let any=false;
+    S0.cells.forEach((c,ref)=>{if(!c.f)return;any=true;get(nm,ref,0);});if(!any)return;
+    S0.cells.forEach(c=>{if(!c.f)return;const el=c.el;[...el.childNodes].forEach(x=>{if(x.localName==='v'||x.localName==='is')el.removeChild(x);});el.removeAttribute('t');
+      let v=c.v;if(Array.isArray(v))v=v[0]&&v[0][0];if(!c.ok||isErr(v))return;
+      const vEl=el.ownerDocument.createElementNS(XL_NS,'v');
+      if(typeof v==='number'){if(!isFinite(v))return;vEl.textContent=String(+v.toPrecision(15));}
+      else if(typeof v==='boolean'){el.setAttribute('t','b');vEl.textContent=v?'1':'0';}
+      else if(v==null){vEl.textContent='0';}
+      else{el.setAttribute('t','str');vEl.textContent=String(v);}
+      el.appendChild(vEl);});
+    Z.set(S0.path,xstr(S0.d));});}
 async function tplFill(dataUrl,site,b,until){await loadXLSX();const u8=b64buf(dataUrl);const Z=zOpen(u8);const scan=await tplScan(u8);
   const wbP='xl/workbook.xml',wb=xparse(Z.get(wbP)),wbRelsP=relsOf(wbP),wbRels=xparse(Z.get(wbRelsP)),ct=xparse(Z.get('[Content_Types].xml'));
   const rels=[...wbRels.getElementsByTagNameNS(PR_NS,'Relationship')];const relById=id=>rels.find(r=>r.getAttribute('Id')===id);
@@ -1729,6 +1833,7 @@ async function tplFill(dataUrl,site,b,until){await loadXLSX();const u8=b64buf(da
       if(x!==x0)Z.set(s.path,x);});}
   /* 다른 시트(보고서 등) 수식의 캐시 값 지우기 → 열 때 다시 계산 */
   Z.list().filter(p=>/^xl\/worksheets\/sheet\d+\.xml$/.test(p)).forEach(p=>{const x=Z.get(p);if(/<f[ >]/.test(x)&&!newSheets.length)return;Z.set(p,x.replace(/(<c [^>]*?)( t="(?:str|e|b|n)")?(>(?:<f[^>]*>[^<]*<\/f>|<f[^>]*\/>))<v>[^<]*<\/v>/g,'$1$3'));});
+  if(newSheets.length){try{wbCalc(Z,wb,wbRels,wbP);}catch(e){console.warn('수식 미리 계산 생략',e);}}
   Z.set(wbP,xstr(wb));Z.set(wbRelsP,xstr(wbRels));Z.set('[Content_Types].xml',xstr(ct));
   /* app.xml 의 시트 목록은 엑셀이 다시 만듦 → 어긋나지 않게 지움 */
   if(Z.has('docProps/app.xml')){const a=Z.get('docProps/app.xml').replace(/<HeadingPairs>[\s\S]*?<\/HeadingPairs>/,'').replace(/<TitlesOfParts>[\s\S]*?<\/TitlesOfParts>/,'');Z.set('docProps/app.xml',a);}
@@ -1756,7 +1861,7 @@ function tplWrite(W,T,site,until,sheetName,X){const t=T.t,L=T.P.L,i0=T.insts[0],
     rowCols(r).forEach(c=>{const el=W.cell(r,c);const f=el&&el.getElementsByTagNameNS(XL_NS,'f')[0];if(f&&f.getAttribute('t')!=='array')F.set(c,f.textContent);});
     const deps=new Map();F.forEach((f,c)=>{const l=[];mapRefs(f,ref=>{if(ref.sheet==null||ref.sheet===sheetName)l.push(ref);});deps.set(c,l);});
     const K=new Set(F.keys());let ch=true;while(ch){ch=false;K.forEach(c=>{const dat=vals.get(c)&&vals.get(c).data;const ok=deps.get(c).every(d=>(d.row<L.d0&&!dat)||(d.row>=L.d0&&d.row<=newEnd&&!(d.col===c&&d.row===r)&&(D.has(d.col)||K.has(d.col))));if(!ok){K.delete(c);ch=true;}});}
-    new Set([...rowCols(r),...vals.keys()]).forEach(c=>{if(K.has(c)){W.keepFormula(r,c);return;}const o=vals.get(c);if(o&&o.v!=null&&o.v!==''){W.set(r,c,o.v);return;}const el=W.cell(r,c);if(el)W.clear(el);});};
+    new Set([...rowCols(r),...vals.keys()]).forEach(c=>{if(K.has(c)&&!(vals.get(c)&&vals.get(c).force)){W.keepFormula(r,c);return;}const o=vals.get(c);if(o&&o.v!=null&&o.v!==''){W.set(r,c,o.v);return;}const el=W.cell(r,c);if(el)W.clear(el);});};
   /* 남는 행: 비우되 테두리는 남김. 아주 많이 남고(진동계 원자료 수만 행 등) 아래에 다른 내용이 없으면 행째 지움 */
   const clearRest=()=>{const below=[...W.rows.keys()].some(r=>r>L.end+1&&W.row(r).getElementsByTagNameNS(XL_NS,'c').length);
     const cut=!below&&L.end-newEnd>60?newEnd+6:L.end+1;
@@ -1767,7 +1872,7 @@ function tplWrite(W,T,site,until,sheetName,X){const t=T.t,L=T.P.L,i0=T.insts[0],
   if(t.mode==='profile'){setLabel('no',i0.no);const all=readsOf(i0.id,until).filter(x=>x.profile&&x.profile.length);setLabel('init',all.length?all[0].date:'');
     const rs=T.reads;const depths=[...new Set(rs.flatMap(x=>x.profile.map(p=>+p[0])))].sort((a,b)=>a-b);fitRows(depths.length);
     L.dateCols.forEach((c,k)=>W.set(L.hr,c,rs[k]?ymdSerial(rs[k].date):null));
-    depths.forEach((z,j)=>{const m=new Map([[0,{v:L.neg?-z:z,data:true}]]);L.dateCols.forEach((c,k)=>{const p=rs[k]&&rs[k].profile.find(q=>+q[0]===z);m.set(c,{v:p?num(p[1]):null,data:!!p});});fillRow(L.d0+j,m);});
+    depths.forEach((z,j)=>{const m=new Map([[0,{v:L.neg?-z:z,data:true}]]);L.dateCols.forEach((c,k)=>{const p=rs[k]&&rs[k].profile.find(q=>+q[0]===z);m.set(c,{v:p?num(p[1]):null,data:!!p,force:!!p});});fillRow(L.d0+j,m);});
     clearRest();return;}
   if(t.code==='SE'||t.code==='L'){setLabel('nos',T.insts.map(i=>i.no).join(','));const firsts=T.insts.map(i=>(readsOf(i.id,until)[0]||{}).date).filter(Boolean).sort();setLabel('init',firsts[0]||'');
     const dates=[...new Set(T.insts.flatMap(i=>readsOf(i.id,until).map(x=>x.date)))].sort();fitRows(dates.length);
