@@ -2235,7 +2235,11 @@ table.dsp-d td{height:var(--rh);padding:0 4px;text-align:center;border-bottom:.4
 .dsx{margin:4px 0 14px;break-inside:avoid-page}.dsx-t{text-align:center;font-weight:800;font-size:12pt;letter-spacing:1px;padding:5px 0;border-top:2px solid #333;border-bottom:1px solid #333;margin-bottom:4px}table.dsx-i{width:100%;border-collapse:collapse;font-size:8.6pt;margin-bottom:4px}table.dsx-i th{text-align:left;color:#444;font-weight:700;padding:2px 6px;width:15%;white-space:nowrap}table.dsx-i td{padding:2px 6px;width:35%}.dsx-s{font-size:8.4pt;text-align:right;color:#444;margin:2px 0}table.dsx-d td,table.dsx-d th{white-space:nowrap}.prof2{display:flex;gap:16px;align-items:flex-start}.prof2>div:first-child{flex:0 0 330px}
 table.dt{margin-top:4px}
 .lg{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:8.2pt;color:#444;margin:4px 0;justify-content:center}.lg span{display:inline-flex;align-items:center;gap:4px}.lg i{display:inline-block;width:14px;height:3px;border-radius:2px}.lg i.d{height:0;border-top:2px dashed}
-svg{margin:0 auto}.empty{color:#888;padding:10px;text-align:center}`;
+svg{margin:0 auto}.empty{color:#888;padding:10px;text-align:center}
+/* 쪽 나눔: 상자·그림·표 한 줄은 쪽 끝에서 잘리지 않고 통째로 다음 쪽으로, 제목은 내용과 같은 쪽에 */
+.box,.op,.fig,.flow,.steps,.role,.note,.lg,figure,tr,img,svg{break-inside:avoid;page-break-inside:avoid}
+.sec,.h2s,.dash,.role-h,.dsh{break-after:avoid;page-break-after:avoid}
+.box,.op,.fig,.note{break-before:auto}`;
 
 /* 현장관리 앱 안에 한 화면으로 들어가 있을 때(embed=1): 자체 머리줄 대신 앱의 머리줄을 씀 */
 const EMBED=new URLSearchParams(location.search).get('embed')==='1';
