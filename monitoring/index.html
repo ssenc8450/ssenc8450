@@ -402,7 +402,16 @@ function kakaoLoad(){if(window.kakao&&kakao.maps&&kakao.maps.services)return Pro
   return _kP;}
 function kakaoFind(addr){return new Promise(ok=>{const S2=kakao.maps.services;new S2.Geocoder().addressSearch(addr,(r,st)=>{if(st===S2.Status.OK&&r[0]){ok({lat:+r[0].y,lng:+r[0].x,label:r[0].address_name});return;}
     new S2.Places().keywordSearch(addr,(r2,st2)=>{ok(st2===S2.Status.OK&&r2[0]?{lat:+r2[0].y,lng:+r2[0].x,label:r2[0].road_address_name||r2[0].address_name||r2[0].place_name}:null);});});});}
-let KM=null;
+/* 주소 : 시·도부터 끝까지 (카카오 주소 검색으로 채움) + 보고서에는 '일대' */
+const SIDO={'서울':'서울특별시','서울시':'서울특별시','부산':'부산광역시','부산시':'부산광역시','대구':'대구광역시','대구시':'대구광역시','인천':'인천광역시','인천시':'인천광역시','광주':'광주광역시','광주시':'광주광역시','대전':'대전광역시','대전시':'대전광역시','울산':'울산광역시','울산시':'울산광역시','세종':'세종특별자치시','세종시':'세종특별자치시','경기':'경기도','강원':'강원특별자치도','강원도':'강원특별자치도','충북':'충청북도','충남':'충청남도','전북':'전북특별자치도','전라북도':'전북특별자치도','전남':'전라남도','경북':'경상북도','경남':'경상남도','제주':'제주특별자치도','제주도':'제주특별자치도'};
+const sidoFull=a=>{a=String(a||'').trim();const m=a.match(/^(\S+)(\s|$)/);return m&&SIDO[m[1]]?SIDO[m[1]]+a.slice(m[1].length):a;};
+const addrRep=a=>{a=sidoFull(a);return !a?'':/(일대|일원)$/.test(a)?a:a+' 일대';};
+function addrComplete(){const site=curSite();if(!site)return;const a=(site.location||'').trim();if(!a)return;
+  kakaoLoad().then(()=>{const S2=kakao.maps.services;new S2.Geocoder().addressSearch(a.replace(/\s*(일대|일원)$/,''),(r,st)=>{if(st!==S2.Status.OK||!r[0])return;const x=r[0];
+    const road=/ROAD/.test(x.address_type||'')&&x.road_address;let full=road?x.road_address.address_name:(x.address&&x.address.address_name)||x.address_name;if(!full)return;
+    full=sidoFull(full)+((a.match(/\s*(일대|일원)$/)||[''])[0]);const st2=curSite();if(st2!==site||(site.location||'').trim()!==a||full===a)return;
+    site.location=full;save();const e=$('#rAddr');if(e)e.value=full;toast('주소를 자세히 채웠습니다 : '+full);if($('#rFrame'))rPreview();});}).catch(()=>{});}
+let KM=null,ADDR_TRY=null;
 async function kmapOpen(){rSave();const site=curSite();const addr=(site.location||'').trim();
   /* 주소가 없으면 현장관리 앱에 저장된 현장 위치(GPS)를 씀 */
   const ag=(()=>{try{const a=site.link&&appSites().find(x=>x.s.name===site.link);return a&&a.s.geo&&a.s.geo.lat?a.s.geo:null;}catch(e){return null;}})();
@@ -1395,12 +1404,13 @@ function finSpan(site){const ids=new Set(instsOf(site.id).map(i=>i.id));let a=nu
 function rcfgW(site){site.report=site.report||{};const r=site.report;
   if(!r.end)r.end=today();if(!r.start)r.start=addDays(r.end,-(+site.freq||7)+1);if(!r.date)r.date=r.end;if(!r.round)r.round=1;if(r.author==null)r.author=S.settings.author||site.manager||'';if(r.opinion==null)r.opinion='';
   r.photos=r.photos||[];r.notes=r.notes||{};return r;}
-function vReport(){stampFix();setTimeout(mapFix,50);
+function vReport(){stampFix();setTimeout(mapFix,50);{const s0=curSite(),a=s0&&(s0.location||'').trim();if(a&&!Object.values(SIDO).some(v=>a.startsWith(v))&&ADDR_TRY!==a){ADDR_TRY=a;setTimeout(addrComplete,300);}}
   const site=curSite(),r=rcfg(site),types=S.types.filter(t=>instsOf(site.id).some(i=>i.typeId===t.id));
   const slot=(img,cap,onPick,onDel,capId,ih)=>`<div class="slot"><div class="ph">${img?(ih||`<img src="${img}">`):'사진 없음'}</div>${capId?`<input id="${capId}" value="${esc(cap||'')}" placeholder="사진 설명">`:`<div class="muted">${esc(cap)}</div>`}<div class="row"><button class="btn sm" onclick="${onPick}">사진 선택</button>${img?`<button class="btn sm dan" onclick="${onDel}">삭제</button>`:''}</div></div>`;
   $('#main').innerHTML=`<div class="card"><h2>보고서 작성 — ${esc(site.name)}</h2>
    <label style="display:block;margin-bottom:10px">공사명 <span class="muted">(표지·공사개요에 들어가는 정식 명칭 — 현장 약칭과 따로 씁니다)</span><input id="rTitle" value="${esc(site.title||'')}" placeholder="예: 서초동 1542-5 SLI 평생교육원 사옥 신축공사" style="width:100%;margin-top:4px"></label>
-   <label style="display:block;margin-bottom:10px">현장 주소 <span class="muted">(공사위치로 보고서에 들어가고, 위치도 지도를 이 주소로 만듭니다)</span><span class="row" style="margin-top:4px;flex-wrap:nowrap"><input id="rAddr" value="${esc(site.location||'')}" placeholder="예: 서울특별시 서초구 서초동 1542-5" style="flex:1;min-width:0" onkeydown="if(event.key==='Enter'){event.preventDefault();kmapOpen();}"><button class="btn" style="white-space:nowrap" onclick="kmapOpen()">🗺 카카오맵 위치도</button></span></label>
+   <label style="display:block;margin-bottom:10px">현장 주소 <span class="muted">(공사위치로 보고서에 들어가고, 위치도 지도를 이 주소로 만듭니다 · 동·번지만 적어도 카카오맵으로 시·도부터 채우고, 보고서에는 끝에 '일대'를 붙입니다)</span><span class="row" style="margin-top:4px;flex-wrap:nowrap"><input id="rAddr" value="${esc(site.location||'')}" placeholder="예: 서울특별시 서초구 서초동 1542-5" style="flex:1;min-width:0" onkeydown="if(event.key==='Enter'){event.preventDefault();kmapOpen();}"><button class="btn" style="white-space:nowrap" onclick="kmapOpen()">🗺 카카오맵 위치도</button></span></label>
+   <div style="margin-bottom:10px"><div>현장적용 계측빈도 <span class="muted">(보고서 2장 표 — 같은 계측항목을 여러 줄에 쓰면 표에서 한 칸으로 합쳐집니다)</span></div>${freqEd(site)}</div>
    <div class="row" style="margin-bottom:10px;align-items:center"><span class="muted">보고서 종류</span><div class="subnav" style="margin:0">${[['','주간보고서'],['final','최종보고서']].map(([k,v])=>`<button class="${(site.rkind||'')===k?'on':''}" onclick="rSave();curSite().rkind='${k}';save();vReport()">${v}</button>`).join('')}</div>${isFin(site)?'<span class="muted" style="font-size:12.5px">계측 전체 기간의 최종 결과로 만듭니다 (초기치 · 최종값 · 최종 변위량 · 최대 변위량). 주간보고서 회차·소견은 그대로 남아 있습니다.</span>':''}</div>
    <div class="row">${isFin(site)?`<input type="hidden" id="rRound" value="${r.round}"><button class="btn sm" style="align-self:flex-end" onclick="const sp=finSpan(curSite());$('#rStart').value=sp[0]||'';$('#rEnd').value=sp[1]||'';rSave();rPreview();">↺ 첫 측정일 ~ 마지막 측정일</button>`:`<label>회차<input type="number" id="rRound" value="${r.round}" min="1" style="width:80px"></label>`}<label>계측 기간 시작<input type="date" id="rStart" value="${r.start}"></label><label>계측 기간 종료<input type="date" id="rEnd" value="${r.end}"></label><label>보고일<input type="date" id="rDate" value="${r.date}"></label></div>${(r.hist||[]).length?`<details style="margin-top:8px"><summary class="muted" style="cursor:pointer">발행 이력 ${r.hist.length}건</summary><table class="t" style="margin-top:6px"><tr><th>회차</th><th>계측 기간</th><th>보고일</th><th>종합 판정</th></tr>${r.hist.slice().reverse().map(x=>`<tr><td>제${x.round}회</td><td>${x.start} ~ ${x.end}</td><td>${x.date}</td><td>${x.lv>=0?pill(x.lv):pill(9)}</td></tr>`).join('')}</table></details>`:''}</div>
    <div class="card"><h2>사진 · 도면</h2><p class="muted">사진은 자동으로 줄여서 저장됩니다. 위치도·평면도는 현장마다 한 번만 올리면 매 회차 그대로 쓰입니다.</p>
@@ -1421,7 +1431,14 @@ function vReport(){stampFix();setTimeout(mapFix,50);
   document.querySelectorAll('#main input,#main textarea').forEach(el=>{if(el.type!=='file')el.addEventListener('change',()=>{rSave();rPreview();});});
   rPreview();
 }
-function rSave(){const r=rcfg(curSite());if(!$('#rRound'))return;if($('#rAddr')){const v=$('#rAddr').value.trim();if(v)curSite().location=v;else delete curSite().location;}if($('#rTitle')){const v=$('#rTitle').value.trim();if(v)curSite().title=v;else delete curSite().title;}r.round=+$('#rRound').value||1;r.start=$('#rStart').value;r.end=$('#rEnd').value;r.date=$('#rDate').value;r.opinion=$('#rOp').value;
+/* 현장적용 계측빈도 편집 (site.freqText : 한 줄에 '계측항목 | 빈도') */
+const freqRows=site=>String(site.freqText==null?DEF_FREQ:site.freqText).split(/\n/).map(l=>l.split('|').map(x=>x.trim())).filter(a=>a[0]||a[1]);
+const frqRow=(a,b)=>`<div class="row frq" style="gap:6px;margin-top:6px;flex-wrap:nowrap"><input class="fa" value="${esc(a||'')}" placeholder="계측항목 (예: 모든 계측기)" style="flex:1;min-width:0"><input class="fb" value="${esc(b||'')}" placeholder="측정빈도 (예: 굴착 중 2회 / 1주)" style="flex:1.3;min-width:0"><button class="btn sm dan" onclick="this.parentNode.remove();frqSave()">✕</button></div>`;
+const freqEd=site=>`<div id="frqEd">${freqRows(site).map(a=>frqRow(a[0],a[1])).join('')}</div><div class="row" style="margin-top:6px"><button class="btn sm" onclick="frqAdd()">+ 줄 추가</button><button class="btn sm" onclick="if(confirm('계측빈도를 기본값으로 되돌릴까요?')){curSite().freqText=null;save();vReport();}">↺ 기본값</button></div>`;
+function frqSave(quiet){const site=curSite(),ed=$('#frqEd');if(!site||!ed)return;const L=[...ed.querySelectorAll('.frq')].map(r=>[r.querySelector('.fa').value.trim().replace(/\|/g,'/'),r.querySelector('.fb').value.trim().replace(/\|/g,'/')]).filter(a=>a[0]||a[1]);
+  const t=L.map(a=>a[0]+' | '+a[1]).join('\n');if(t!==String(site.freqText==null?DEF_FREQ:site.freqText))site.freqText=t;if(!quiet){save();if($('#rFrame'))rPreview();}}
+function frqAdd(){const ed=$('#frqEd');if(!ed)return;const last=[...ed.querySelectorAll('.frq .fa')].pop();ed.insertAdjacentHTML('beforeend',frqRow(last?last.value:'',''));const n=ed.lastElementChild;n.querySelectorAll('input').forEach(el=>el.addEventListener('change',()=>{rSave();rPreview();}));n.querySelector('.fb').focus();}
+function rSave(){const r=rcfg(curSite());if(!$('#rRound'))return;if($('#rAddr')){const v=$('#rAddr').value.trim(),old=curSite().location||'';if(v)curSite().location=v;else delete curSite().location;if(v&&v!==old)setTimeout(addrComplete,0);}if($('#frqEd'))frqSave(true);if($('#rTitle')){const v=$('#rTitle').value.trim();if(v)curSite().title=v;else delete curSite().title;}r.round=+$('#rRound').value||1;r.start=$('#rStart').value;r.end=$('#rEnd').value;r.date=$('#rDate').value;r.opinion=$('#rOp').value;
   r.ops=r.ops||{};document.querySelectorAll('[data-op]').forEach(el=>{const id=el.dataset.op;if(el.value.trim()===el.dataset.gen.trim()){delete r.ops[id];}else if(!el.value.trim()){delete r.ops[id];}else{r.ops[id]=el.value;}if(!(id in r.ops))delete r.notes[id];});
   [0,1,2,3].forEach(k=>{const el=$('#rCap'+k);if(el&&r.photos[k])r.photos[k].cap=el.value;else if(el&&el.value){r.photos[k]={cap:el.value};}});save();}
 function rPreview(){rSave();const site=curSite(),r=rcfg(site);document.querySelectorAll('[data-op]').forEach(el=>{const id=el.dataset.op;if(r.ops&&r.ops[id]!=null){const st=$('#opst_'+id);if(st)st.textContent='✎ 이번 회차 직접 수정함';return;}const t=typeById(id);if(!t)return;const g=opGen(site,t);el.dataset.gen=g;el.value=g;});$('#rFrame').srcdoc=buildReport(site);}
@@ -2287,7 +2304,7 @@ function buildReport0(site){
    ${LY('steps')?`<div class="steps">${lines(T('steps')).map((x,k)=>`<div><span>${k+1}</span>${esc(x)}</div>`).join('')}</div>`:''}
    </section><section class="pg">${H2('1.2 과업구간')}${SEC('1.2.1','공사개요')}
    ${BOX(BUL([['공&nbsp;&nbsp;사&nbsp;&nbsp;명',ttl(site)],['굴 착 깊 이',site.excav],['흙막이공법',site.wall],['차 수 공 법',site.water],['버 팀 공 법',site.support],['과 업 기 간',site.period],['발&nbsp;&nbsp;주&nbsp;&nbsp;처',site.client],['시&nbsp;&nbsp;공&nbsp;&nbsp;사',site.builder],['건설사업관리단',site.cm]].filter(x=>x[1]).map(([k,v])=>`<span class="k">${k}</span> : ${esc(v)}`)))}
-   ${SEC('1.2.2','과업대상 구간')}${site.mapImg?`<div class="map">${mapHtml(site)}</div>`:'<div class="noimg">위치도 (보고서 화면에서 위치도를 올려주세요)</div>'}${site.location?BOX(BUL([`공사위치 : ${esc(site.location)}`])):''}
+   ${SEC('1.2.2','과업대상 구간')}${site.mapImg?`<div class="map">${mapHtml(site)}</div>`:'<div class="noimg">위치도 (보고서 화면에서 위치도를 올려주세요)</div>'}${site.location?BOX(BUL([`공사위치 : ${esc(addrRep(site.location))}`])):''}
    ${hasPhotos?SEC('1.2.3','사진 대지')+photoGrid(r.photos):''}</section>`;
   /* 제2장 */
   const n2=CN.ch2;
