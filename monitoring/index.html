@@ -226,7 +226,7 @@ const rateOf=type=>full3(type.rate)?type.rate.map(Number):null;
 function metricOf(inst,type,r){
   if(!r)return null;
   if(type.basis==='change')return r.value-(type.mode==='profile'?0:(+inst.initial||0));
-  if(type.basis==='ratio'){const d=+inst.design,v=mval(type,r.value-base0(inst));return d&&v!=null?v/d*100:null;}
+  if(type.basis==='ratio'){const d=+inst.design,v=mval(sgT(type,inst.siteId),r.value-base0(inst));return d&&v!=null?v/d*100:null;}
   return r.value;
 }
 /* 초기치: 계측기에 적은 초기치, 없으면 첫 측정값 — 관리기준은 초기 대비 총 변화량에 적용 */
@@ -235,12 +235,17 @@ function base0(inst){{const t=typeById(inst.typeId);if(t&&t.code==='SG'){if(sgHz
   const k=inst.id,c=B0C.get(k),n=S.readings.length;if(c&&c.n===n&&c.r===S.readings)return c.v;
   let f=null;S.readings.forEach(r=>{if(r.instId===k&&(!f||r.date<f.date))f=r;});const v=f?+f.value||0:0;B0C.set(k,{n,r:S.readings,v});return v;}
 /* 변형률계 관리 데이터(관리자 선택): 응력(MPa) 또는 축력(kN = 응력 × 단면적 / 10). 측정값은 항상 응력으로 저장 */
-const sgForce=t=>!!t&&t.code==='SG'&&t.sgBasis==='force';
+/* 현장별 변형률계 설정 site.sg={E,A,basis,chart} — 없으면 관리자 기본값(계측항목) 사용 */
+let _SGSID=null;
+const sgCf=t=>{if(!t)return {};const s=siteById(t.__sid||_SGSID||S.cur);return s&&s.sg||{};};
+const sgT=(t,sid)=>t&&t.code==='SG'&&sid?Object.assign({},t,{__sid:sid}):t;
+const sgDef=t=>t?Object.assign({},t,{__sid:'-'}):t;
+const sgForce=t=>!!t&&t.code==='SG'&&(sgCf(t).basis||t.sgBasis)==='force';
 const sgKN=(t,v)=>v==null||!isFinite(v)||!sgA(t)?null:+(v*sgA(t)/10).toFixed(2);
 const mval=(t,v)=>sgForce(t)?sgKN(t,v):v;
 const vunit=t=>sgForce(t)?'kN':t.unit;
 /* 표에 보여줄 값 : 변위량(변화 기준) 또는 측정값 */
-const shownOf=(inst,type,r)=>r?(type.basis==='change'?metricOf(inst,type,r):type.basis==='ratio'?mval(type,r.value-base0(inst)):mval(type,r.value)):null;
+const shownOf=(inst,type,r)=>r?(type.basis==='change'?metricOf(inst,type,r):type.basis==='ratio'?mval(sgT(type,inst.siteId),r.value-base0(inst)):mval(type,r.value)):null;
 function levelOf(m,c){if(m==null)return 9;if(!c)return 0;const a=Math.abs(m)+1e-12;return a>c[2]?3:a>c[1]?2:a>c[0]?1:0;}
 const munit=t=>t.basis==='ratio'?'%':t.unit;
 const mdec=t=>t.basis==='ratio'?1:t.dec;
@@ -580,12 +585,18 @@ const sgHz0=i=>i&&i.initial!==''&&i.initial!=null&&isFinite(+i.initial)&&+i.init
 function sgRecalc(i){const t=typeById(i.typeId);if(!t||t.code!=='SG')return;const rs=readsOf(i.id);const b=rs.find(r=>rawGet(r,'#HZ')!=null);const h0=sgHz0(i)??(b?rawGet(b,'#HZ'):null);if(h0==null)return;
   rs.forEach(r=>{const hz=rawGet(r,'#HZ');if(hz!=null&&r.x&&r.x['#HZ']!=null&&r.x['#v']==null)r.value=kMul(rawCalc(t,i,{'#HZ':hz},h0),kOf(r));});}
 /* 변형률계 고정값(관리자 › 계측항목에서 변경): 탄성계수 MPa, 단면적 cm² — 회사 엑셀 기본값 */
-const sgE=t=>t&&+t.sgE>0?+t.sgE:210000,sgA=t=>t&&t.sgA!=null&&t.sgA!==''?(+t.sgA>0?+t.sgA:null):119.8;
+const sgE=t=>{const c=sgCf(t);return +c.E>0?+c.E:t&&+t.sgE>0?+t.sgE:210000;},sgA=t=>{const c=sgCf(t),v=c.A!=null&&c.A!==''?c.A:t?t.sgA:null;return v!=null&&v!==''?(+v>0?+v:null):119.8;};
+const sgChartF=t=>(sgCf(t).chart||(t&&t.sgChart))==='force';
+const sgSnap=(t,sid)=>{const x=sgT(t,sid);return {f:sgForce(x),A:sgA(x),E:sgE(x)};};
+/* 현장 설정을 바꾼 뒤: 그 현장 변형률계의 허용치 단위(MPa↔kN) 변환, 탄성계수가 바뀌면 Hz 응력 재계산 */
+function sgReconf(t,sid,b,skipId,o){const a=sgSnap(t,sid),L=S.instruments.filter(x=>x.typeId===t.id&&x.siteId===sid&&x.id!==skipId);let cvd=false;
+  if(a.f!==b.f){const A=b.f?b.A:a.A;if(A){const cv=x=>x===''||x==null||!isFinite(+x)?x:+(b.f?x*10/A:x*A/10).toFixed(2);(o?L.concat([o]):L).forEach(x=>{x.design=cv(x.design);if(full3(x.crit))x.crit=x.crit.map(cv);});cvd=true;}}
+  if(a.E!==b.E)L.forEach(sgRecalc);return cvd;}
 const rawSpec=t=>RAW[t.code]||[{k:'#v',h:`측정값(${t.unit})`,main:1}];
 /* 원자료 칸 찾기: 수기 입력('#A' 등) 또는 엑셀에서 가져온 머리글 */
 const RAWRE={'#A':/Instrument"?A"?|^A\(|측정치A/i,'#B':/Instrument"?B"?|^B\(/i,'#HZ':/Reading\(Hz\)|^Hz|\(Hz\)/i,'#X':/^X-?Axis/i,'#Y':/^Y-?Axis/i,'#Z':/^Z-?Axis/i};
 function rawGet(r,k){const x=r&&r.x;if(!x)return null;if(x[k]!=null)return x[k];const re=RAWRE[k];if(!re)return null;for(const key in x)if(re.test(key.replace(/\s+/g,'')))return x[key];return null;}
-function rawCalc(t,i,x,first){const n=k=>x[k]==null||x[k]===''?null:+x[k];
+function rawCalc(t,i,x,first){if(i&&i.siteId)t=sgT(t,i.siteId);const n=k=>x[k]==null||x[k]===''?null:+x[k];
   switch(t.code){
     case 'T':return n('#v')!=null?n('#v'):n('#A')!=null&&n('#B')!=null?+((n('#A')-n('#B'))/2).toFixed(4):null;
     case 'V':return n('#v')!=null?n('#v'):(n('#X')!=null||n('#Y')!=null||n('#Z')!=null?+Math.sqrt((n('#X')||0)**2+(n('#Y')||0)**2+(n('#Z')||0)**2).toFixed(3):null);
@@ -1097,7 +1108,7 @@ function editInst(id,typeId){
    <label>상태<select id="fState" onchange="$('#wEnd').style.display=this.value==='종료'?'':'none'">${STATES.map(s=>`<option${(i.state||'정상')===s?' selected':''}>${s}</option>`).join('')}</select></label>
    <label id="wEnd" style="${i.state==='종료'?'':'display:none'}">계측 종료일<input type="date" id="fEnd" value="${esc(i.endDate||'')}"></label>
    <label id="wInit"><span id="lInit">초기치</span><input type="number" step="any" id="fInit" value="${esc(i.initial)}"></label>
-   <div id="wSg" class="full" style="display:none;border:1px dashed #c9d1db;border-radius:8px;padding:8px 10px"><div class="row" style="gap:10px"><label style="flex:1">탄성계수 (MPa)<input type="number" step="any" id="fSgE"></label><label style="flex:1">단면적 (cm²)<input type="number" step="any" id="fSgA"></label></div><div class="row" style="gap:10px;margin-top:6px"><label style="flex:1">관리기준 (판정·결과표·소견)<select id="fSgB" onchange="$('#wDesign').firstChild.textContent='허용치 ('+(this.value==='force'?'허용 축력 kN':'허용 응력 MPa')+')'"><option value="stress">응력 (MPa)</option><option value="force">축력 (kN)</option></select></label><label style="flex:1">그래프<select id="fSgC"><option value="stress">응력 (MPa)</option><option value="force">축력 (kN)</option></select></label></div><div class="muted" style="font-size:12px;margin-top:4px">변형률계 모두에 같이 쓰는 설정입니다 (관리자 › 계측항목·관리기준 › 변형률계와 같은 값). 탄성계수를 바꾸면 Reading(Hz)으로 계산된 응력이 다시 계산되고, 관리기준을 응력↔축력으로 바꾸면 변형률계마다 허용치를 단면적으로 바꿔 줍니다(축력 kN = 응력 MPa × 단면적 / 10).</div></div>
+   <div id="wSg" class="full" style="display:none;border:1px dashed #c9d1db;border-radius:8px;padding:8px 10px"><div class="row" style="gap:10px"><label style="flex:1">탄성계수 (MPa)<input type="number" step="any" id="fSgE"></label><label style="flex:1">단면적 (cm²)<input type="number" step="any" id="fSgA"></label></div><div class="row" style="gap:10px;margin-top:6px"><label style="flex:1">관리기준 (판정·결과표·소견)<select id="fSgB" onchange="$('#wDesign').firstChild.textContent='허용치 ('+(this.value==='force'?'허용 축력 kN':'허용 응력 MPa')+')'"><option value="stress">응력 (MPa)</option><option value="force">축력 (kN)</option></select></label><label style="flex:1">그래프<select id="fSgC"><option value="stress">응력 (MPa)</option><option value="force">축력 (kN)</option></select></label></div><div class="muted" style="font-size:12px;margin-top:4px"><b>현장별 설정</b>입니다 — 이 현장의 변형률계에만 적용되고 다른 현장은 따로 정합니다. 탄성계수를 바꾸면 Reading(Hz)으로 계산된 응력이 다시 계산되고, 관리기준을 응력↔축력으로 바꾸면 이 현장 변형률계의 허용치를 단면적으로 바꿔 줍니다(축력 kN = 응력 MPa × 단면적 / 10).</div></div>
    <label id="wDesign">허용치 (설계하중·허용응력)<input type="number" step="any" id="fDesign" value="${esc(i.design)}"></label>
    <label id="wExcav">굴착고 H (mm)<input type="number" step="any" id="fExcav" value="${esc(i.excav)}"></label>
    <label id="wDepth">설치 심도 (m)<input type="number" step="any" id="fDepth" value="${esc(i.depth)}"></label>
@@ -1110,7 +1121,7 @@ function editInst(id,typeId){
 }
 function instFormSync(){const t=typeById($('#fType').value);
   $('#wInit').style.display=t.mode==='profile'?'none':'';$('#wDepth').style.display=$('#wIntv').style.display=t.mode==='profile'?'':'none';
-  $('#wDesign').style.display=t.basis==='ratio'?'':'none';{const sg=t.code==='SG';$('#wSg').style.display=sg?'':'none';$('#lInit').textContent=sg?'초기치 (초기 Reading, Hz)':'초기치';if(sg){if(!$('#fSgE').dataset.t||$('#fSgE').dataset.t!==t.id){$('#fSgE').value=sgE(t);$('#fSgA').value=sgA(t)??'';$('#fSgB').value=sgForce(t)?'force':'stress';$('#fSgC').value=t.sgChart==='force'?'force':'stress';$('#fSgE').dataset.t=t.id;}}}if(t.code==='SG')$('#wDesign').firstChild.textContent=`허용치 (${sgForce(t)?'허용 축력 kN':'허용 응력 MPa'})`;$('#wExcav').style.display=t.hCoef?'':'none';
+  $('#wDesign').style.display=t.basis==='ratio'?'':'none';{const sg=t.code==='SG';$('#wSg').style.display=sg?'':'none';$('#lInit').textContent=sg?'초기치 (초기 Reading, Hz)':'초기치';if(sg){if($('#fSgE').dataset.t!==t.id+'|'+S.cur){const tc=sgT(t,S.cur);$('#fSgE').value=sgE(tc);$('#fSgA').value=sgA(tc)??'';$('#fSgB').value=sgForce(tc)?'force':'stress';$('#fSgC').value=sgChartF(tc)?'force':'stress';$('#fSgE').dataset.t=t.id+'|'+S.cur;}}}if(t.code==='SG')$('#wDesign').firstChild.textContent=`허용치 (${sgForce(sgT(t,S.cur))?'허용 축력 kN':'허용 응력 MPa'})`;$('#wExcav').style.display=t.hCoef?'':'none';
   const base=full3(t.levels)?`기본값 ${t.levels.join(' / ')} ${munit(t)}`:t.hCoef?`3차 = ${t.hCoef}H, 1차 = ×0.6, 2차 = ×0.8`:'변화속도 기준만 사용';
   $('#critHint').innerHTML=`<span class="muted">${base} · ${BASIS[t.basis]}</span>`;
   if(!$('#fNo').value){const n=instsOf(S.cur).filter(x=>x.typeId===t.id).length;$('#fNo').placeholder='예: '+t.code+'-'+(n+1);}}
@@ -1122,10 +1133,7 @@ function saveInst(id){
   if(o.state==='종료')o.endDate=$('#fEnd').value||today();
   {const t=typeById(o.typeId);if(t&&t.code==='SG'){const e=num($('#fSgE').value),a=$('#fSgA').value.trim();if(!(e>0)){alert('탄성계수를 0보다 큰 숫자로 입력하세요');return;}
     const nb=$('#fSgB').value,nc=$('#fSgC').value;if((nb==='force'||nc==='force')&&!(num(a)>0)){alert('축력(kN)을 쓰려면 단면적이 필요합니다');return;}
-    const eOld=sgE(t),fOld=sgForce(t);t.sgE=e;t.sgA=a===''?'':num(a);t.sgBasis=nb;t.sgChart=nc;
-    if(sgForce(t)!==fOld&&sgA(t)){/* 허용치 단위 바꾸기 (MPa ↔ kN) */const A=sgA(t),cv=x=>x===''||x==null||!isFinite(+x)?x:+(fOld?x*10/A:x*A/10).toFixed(2);
-      S.instruments.filter(x=>x.typeId===t.id&&x.id!==id).forEach(x=>{x.design=cv(x.design);if(full3(x.crit))x.crit=x.crit.map(cv);});o.design=cv(o.design);if(full3(o.crit))o.crit=o.crit.map(cv);toast('허용치를 '+(sgForce(t)?'축력(kN)':'응력(MPa)')+'으로 바꿨습니다');}
-    if(eOld!==e)S.instruments.filter(x=>x.typeId===t.id&&x.id!==id).forEach(sgRecalc);}}
+    const site=curSite(),b=sgSnap(t,site.id);site.sg={E:e,A:a===''?'':num(a),basis:nb,chart:nc};if(sgReconf(t,site.id,b,id,o))toast('이 현장 허용치를 '+(nb==='force'?'축력(kN)':'응력(MPa)')+'으로 바꿨습니다');}}
   if(id){const oi=S.instruments.find(x=>x.id===id);Object.assign(oi,o);if(typeById(oi.typeId).code==='SG')sgRecalc(oi);if(o.state!=='종료')delete oi.endDate;}else{const ni=Object.assign({id:uid(),siteId:S.cur,log:[]},o);S.instruments.push(ni);S.sub=S.sub||{};S.sub.inst={type:ni.typeId,id:ni.id};S.tab='inst';}
   save();closeDlg();render();toast('저장됨');
 }
@@ -1262,9 +1270,9 @@ function editType(id){
    <fieldset class="fs full"><legend>① 절대치 관리기준 (1차 ≤ 2차 ≤ 3차, 허용치 대비는 %)</legend><span class="row"><input type="number" step="any" id="tL1" value="${v(L[0])}" placeholder="1차"><input type="number" step="any" id="tL2" value="${v(L[1])}" placeholder="2차"><input type="number" step="any" id="tL3" value="${v(L[2])}" placeholder="3차"></span></fieldset>
    <fieldset class="fs full"><legend>② 굴착고 비례 기준 (3차 = 계수 × H, 1차 = ×0.6, 2차 = ×0.8)</legend><span class="row"><label>계수<input type="number" step="any" id="tH" value="${v(t.hCoef)}" placeholder="예: 0.002"></label><span class="muted">계측기마다 굴착고 H(mm)를 입력하면 기준이 자동 계산됩니다.</span></span></fieldset>
    <fieldset class="fs full"><legend>③ 변화속도 기준 (기간 동안의 변화량)</legend><span class="row"><input type="number" step="any" id="tR1" value="${v(R[0])}" placeholder="1차"><input type="number" step="any" id="tR2" value="${v(R[1])}" placeholder="2차"><input type="number" step="any" id="tR3" value="${v(R[2])}" placeholder="3차"><label>기간(일)<input type="number" id="tRD" value="${v(t.rateDays||7)}" style="width:70px"></label></span></fieldset>
-   ${t.code==='SG'?`<fieldset class="fs full"><legend>변형률계 고정값 (회사 엑셀과 같은 계산: 응력 = 변형률 × 탄성계수 / 10⁶, 축력(kN) = 응력 × 단면적 / 10)</legend><span class="row"><label>탄성계수 (MPa)<input type="number" step="any" id="tSgE" value="${v(sgE(t))}"></label><label>단면적 (cm²)<input type="number" step="any" id="tSgA" value="${v(sgA(t))}"></label></span>
-     <span class="row" style="margin-top:8px"><label>관리기준 데이터 (판정·결과표·소견)<select id="tSgB"><option value="stress"${sgForce(t)?'':' selected'}>응력 (MPa)</option><option value="force"${sgForce(t)?' selected':''}>축력 (kN)</option></select></label><label>그래프<select id="tSgC"><option value="stress"${t.sgChart==='force'?'':' selected'}>응력 (MPa)</option><option value="force"${t.sgChart==='force'?' selected':''}>축력 (kN)</option></select></label></span>
-     <span class="muted" style="font-size:12px;display:block">관리기준 데이터를 바꾸면 계측기마다 적어 둔 허용치를 단면적으로 바꿔 줍니다(응력 MPa × 단면적 / 10 = 축력 kN).</span><span class="muted" style="font-size:12px">바꾸면 Reading(Hz)으로 계산된 응력이 모두 다시 계산됩니다. 직접 적은 응력은 그대로 둡니다.</span></fieldset>`:''}
+   ${t.code==='SG'&&curSite()?(tc=>`<fieldset class="fs full"><legend>변형률계 설정 — 현재 현장: ${esc(curSite().name)} (현장마다 따로 저장 · 응력 = 변형률 × 탄성계수 / 10⁶, 축력(kN) = 응력 × 단면적 / 10)</legend><span class="row"><label>탄성계수 (MPa)<input type="number" step="any" id="tSgE" value="${v(sgE(tc))}"></label><label>단면적 (cm²)<input type="number" step="any" id="tSgA" value="${v(sgA(tc))}"></label></span>
+     <span class="row" style="margin-top:8px"><label>관리기준 데이터 (판정·결과표·소견)<select id="tSgB"><option value="stress"${sgForce(tc)?'':' selected'}>응력 (MPa)</option><option value="force"${sgForce(tc)?' selected':''}>축력 (kN)</option></select></label><label>그래프<select id="tSgC"><option value="stress"${sgChartF(tc)?'':' selected'}>응력 (MPa)</option><option value="force"${sgChartF(tc)?' selected':''}>축력 (kN)</option></select></label></span>
+     <span class="muted" style="font-size:12px;display:block">관리기준 데이터를 바꾸면 계측기마다 적어 둔 허용치를 단면적으로 바꿔 줍니다(응력 MPa × 단면적 / 10 = 축력 kN).</span><span class="muted" style="font-size:12px">바꾸면 Reading(Hz)으로 계산된 응력이 모두 다시 계산됩니다. 직접 적은 응력은 그대로 둡니다. 다른 현장 설정은 바뀌지 않습니다.</span></fieldset>`)(sgT(t,S.cur)):''}
    <label class="full">설치목적 및 기대효과 (보고서 2.1.2)<textarea id="tDesc" style="min-height:60px">${esc(t.desc)}</textarea></label>
    <label class="full">소견 문구 ("터파기 시 ○○ 확인하기 위해")<input id="tGoal" value="${esc(t.goal)}" placeholder="예: 발생하는 지반의 거동을"></label>
    <label class="full">관리기준표 비고<input id="tNote" value="${esc(t.note)}"></label>
@@ -1276,15 +1284,13 @@ function saveType(id){const g=k=>num($('#'+k).value);const L=[g('tL1'),g('tL2'),
   const o={name:$('#tName').value.trim(),code:$('#tCode').value.trim().toUpperCase(),unit:$('#tUnit').value.trim(),dec:Math.max(0,Math.min(4,+$('#tDec').value||0)),mode:$('#tMode').value,basis:$('#tBasis').value,
     levels:L,hCoef:g('tH'),rate:full3(R)?R:null,rateDays:Math.max(1,+$('#tRD').value||7),desc:$('#tDesc').value.trim(),goal:$('#tGoal').value.trim(),note:$('#tNote').value.trim()};
   {const v=$('#tOp').value.trim(),d=DEF_OP[o.code]||DEF_OP._;o.op=(v&&v!==d)?v:'';}
-  if($('#tSgE')){const e=num($('#tSgE').value),a=$('#tSgA').value.trim();if(!(e>0)){alert('탄성계수를 0보다 큰 숫자로 입력하세요');return;}o.sgE=e;o.sgA=a===''?'':num(a);o.sgBasis=$('#tSgB').value;o.sgChart=$('#tSgC').value;if((o.sgBasis==='force'||o.sgChart==='force')&&!(o.sgA>0)){alert('축력(kN)을 쓰려면 단면적을 입력하세요');return;}}
+  if($('#tSgE')){const e=num($('#tSgE').value),a=$('#tSgA').value.trim();if(!(e>0)){alert('탄성계수를 0보다 큰 숫자로 입력하세요');return;}var sgN={E:e,A:a===''?'':num(a),basis:$('#tSgB').value,chart:$('#tSgC').value};if((sgN.basis==='force'||sgN.chart==='force')&&!(sgN.A>0)){alert('축력(kN)을 쓰려면 단면적을 입력하세요');return;}}
   if(!o.name||!o.code){alert('항목명과 코드를 입력하세요');return;}
   const chk=a=>a.every(x=>x==null)||(full3(a)&&a[0]<=a[1]&&a[1]<=a[2]);
   if(!chk(L)||!chk(R)){alert('관리기준은 3개를 모두 1차 ≤ 2차 ≤ 3차 순서로 입력하거나 모두 비워 두세요');return;}
   if(!full3(L)&&!o.hCoef&&!o.rate&&!confirm('관리기준이 하나도 없습니다. 판정 없이 저장할까요?'))return;
-  if(id){const t0=typeById(id),eOld=sgE(t0),fOld=sgForce(t0);Object.assign(t0,o);
-    if(t0.code==='SG'&&sgForce(t0)!==fOld&&sgA(t0)){/* 허용치 단위 바꾸기 (MPa ↔ kN) */const A=sgA(t0),cv=x=>x===''||x==null||!isFinite(+x)?x:+(fOld?x*10/A:x*A/10).toFixed(2);
-      S.instruments.filter(i=>i.typeId===id).forEach(i=>{i.design=cv(i.design);if(full3(i.crit))i.crit=i.crit.map(cv);});}
-    if(t0.code==='SG'&&sgE(t0)!==eOld)/* 탄성계수가 바뀌면 Hz로 계산한 응력을 다시 계산 */S.instruments.filter(i=>i.typeId===id).forEach(sgRecalc);}
+  if(id){const t0=typeById(id);Object.assign(t0,o);
+    if(t0.code==='SG'&&typeof sgN!=='undefined'&&curSite()){const site=curSite(),b=sgSnap(t0,site.id);site.sg=sgN;sgReconf(t0,site.id,b,'',null);}}
   else{const nt=Object.assign({id:uid()},o);S.types.push(nt);if(S.tab==='inst'&&curSite()){save();closeDlg();toast('새 계측 항목을 만들었습니다. 첫 계측기를 등록하세요');editInst('',nt.id);return;}}save();closeDlg();render();toast('저장됨');}
 function delType(id){if(S.instruments.some(i=>i.typeId===id)){alert('이 항목을 쓰는 계측기가 있어 삭제할 수 없습니다.');return;}if(!confirm('삭제할까요?'))return;S.types=S.types.filter(t=>t.id!==id);save();closeDlg();render();}
 
@@ -1360,7 +1366,7 @@ function resetAll(){if(!confirm('모든 현장·계측기·측정기록을 삭�
 function appNav(show){try{if(window.parent!==window){const bn=window.parent.document.getElementById('bottomNav');if(bn)bn.style.visibility=show?'visible':'hidden';}}catch(e){}}
 function openDlg(t,h){$('#dlgT').textContent=t;$('#dlgB').innerHTML=h;const d=$('#dlg');if(!d.open)d.showModal();appNav(false);}
 function closeDlg(){$('#dlg').close();}
-{const hook=()=>{const d=$('#dlg');if(d&&!d._nav){d._nav=1;d.addEventListener('close',()=>appNav(true));}};hook();document.addEventListener('DOMContentLoaded',hook);}
+{const hook=()=>{const d=$('#dlg');if(d&&!d._nav){d._nav=1;d.addEventListener('close',()=>appNav(!document.querySelector('dialog[open]')));}};hook();document.addEventListener('DOMContentLoaded',hook);}
 function download(name,data,type){const b=new Blob([data],{type:type||'text/plain'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
 
 /* ================= 보고서 화면 ================= */
@@ -1660,7 +1666,8 @@ function sgSheet(s,t){const E=sgE(t),A=sgA(t),H0=9;const aoa=[[s.title],['현 �
       if(k===base)cells[XLSX.utils.encode_cell({r,c:4})]={t:'n',v:x[4]==null?0:x[4]};else fc(r,4,`ROUND((D${R})*$B$5/100000,1)/10`,x[4]);}
     if(x[4]!=null&&A!=null){if(hz&&k===base&&!x[4])cells[XLSX.utils.encode_cell({r,c:5})]={t:'n',v:0};else fc(r,5,`ROUND((E${R}*$B$6)/10,2)`,x[5]);}});
   return {aoa,cells};}
-async function dsXlsx(site,b,until){await loadXLSX();const wb=XLSX.utils.book_new();const used=new Set();
+async function dsXlsx(site,b,until){const p=_SGSID;_SGSID=site&&site.id;try{return await dsXlsx0(site,b,until);}finally{_SGSID=p;}}
+async function dsXlsx0(site,b,until){await loadXLSX();const wb=XLSX.utils.book_new();const used=new Set();
   const add=(name,aoa,w,merge)=>{let n=String(name).replace(/[\\\/\?\*\[\]:]/g,'-').slice(0,31)||'Sheet';let m=n,q=2;while(used.has(m))m=(n.slice(0,28)+'('+(q++)+')');used.add(m);
     const ws=XLSX.utils.aoa_to_sheet(aoa);if(merge)ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:Math.max(0,w-1)}}];ws['!cols']=Array.from({length:w},(_,c)=>({wch:c===0?12:11}));XLSX.utils.book_append_sheet(wb,ws,m);};
   const summ=[['관리번호','계측항목','초기치','현재값','측정일','초기대비 변화량','전회 대비','판정']];
@@ -1915,7 +1922,8 @@ function chartFit(Z,calc,sheetNames,fix){const names=new Set(sheetNames.map(n=>S
       if(mu&&span>0&&!(tmin!=null&&tmax==null)){mu.setAttribute('val',String(axStep(span/8)));const mi=[...ax.children].find(e=>e.localName==='minorUnit');if(mi)mi.setAttribute('val',String(axStep(span/8)/5));}
       touched=true;});
     if(touched)Z.set(p,xstr(d));});}
-async function tplFill(dataUrl,site,b,until){await loadXLSX();const u8=b64buf(dataUrl);const Z=zOpen(u8);const scan=await tplScan(u8);
+async function tplFill(dataUrl,site,b,until){const p=_SGSID;_SGSID=site&&site.id;try{return await tplFill0(dataUrl,site,b,until);}finally{_SGSID=p;}}
+async function tplFill0(dataUrl,site,b,until){await loadXLSX();const u8=b64buf(dataUrl);const Z=zOpen(u8);const scan=await tplScan(u8);
   const wbP='xl/workbook.xml',wb=xparse(Z.get(wbP)),wbRelsP=relsOf(wbP),wbRels=xparse(Z.get(wbRelsP)),ct=xparse(Z.get('[Content_Types].xml'));
   const rels=[...wbRels.getElementsByTagNameNS(PR_NS,'Relationship')];const relById=id=>rels.find(r=>r.getAttribute('Id')===id);
   const sheetsEl=wb.getElementsByTagNameNS(XL_NS,'sheets')[0];const sheetEls=[...sheetsEl.getElementsByTagNameNS(XL_NS,'sheet')];
@@ -2121,7 +2129,7 @@ const ymdS=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)?v.slice(0,4)+'/'+
 /* 변형률계 그래프 범위: ±3차 관리기준치(허용치 × 3차 비율), 허용치가 없으면 ±200 */
 /* 관리 단위(응력 MPa / 축력 kN)와 그래프 단위가 다르면 단면적으로 바꿔 씀 */
 const sgConv=(t,v,to)=>{const from=sgForce(t)?'kN':'MPa',A=sgA(t);if(v==null||from===to)return v;if(!A)return null;return to==='kN'?v*A/10:v*10/A;};
-const sgChartU=t=>t.sgChart==='force'&&sgA(t)?'kN':'MPa';
+const sgChartU=t=>sgChartF(t)&&sgA(t)?'kN':'MPa';
 const sgRange=(L,t,unit)=>{unit=unit||sgChartU(t);const l3=full3(t.levels)?+t.levels[2]:100;const m=Math.max(0,...L.map(i=>{const c=full3(i.crit)?+i.crit[2]:(+i.design||0)*l3/100;return sgConv(t,c||0,unit)||0;}));return m>0?m:(unit==='kN'?sgConv({code:'SG',sgA:t.sgA},200,'kN')||200:200);};
 const sgStep=(unit,M)=>unit==='MPa'?25:niceStep(2*M,16);
 function dsChart(s,t,until,H){const L=s.insts||(s.inst?[s.inst]:[]);if(!L.length)return '';
@@ -2172,7 +2180,8 @@ function profileTable(ser,full){
 
 /* 문단 끝 두 어절은 붙여서(“협조를 / 부탁드립니다.”처럼 끊기지 않게) */
 const keepEnd=h=>h.split(/(<br\s*\/?>)/i).map(seg=>/^<br/i.test(seg)?seg:seg.replace(/(\S+)\s+(\S+)\s*$/,'<span style="white-space:nowrap">$1 $2</span>')).join('');
-function buildReport(site){
+function buildReport(site){const p=_SGSID;_SGSID=site&&site.id;try{return buildReport0(site);}finally{_SGSID=p;}}
+function buildReport0(site){
   const r=rcfg(site),insts=instsOf(site.id),sts=insts.map(i=>statusOf(i,r.end)),st=S.settings,co=st.company||'',title=st.title||'계측주간보고서';
   const types=S.types.filter(t=>insts.some(i=>i.typeId===t.id));
   const opinion=(r.opinion&&r.opinion.trim())?opClean(r.opinion,site):autoOpinion(site);
