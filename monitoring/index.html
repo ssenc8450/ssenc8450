@@ -108,7 +108,7 @@ p,.muted{line-height:1.6}
 .subnav{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.subnav button{padding:8px 14px;border-radius:18px;border:1px solid #c9d1db;background:#fff;cursor:pointer;font-family:inherit;font-size:13px;color:#333}.subnav button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 table.gridt{width:auto}table.gridt td{padding:3px 4px}table.gridt th{text-align:center}table.gridt input{width:84px;padding:4px 6px;font-size:13px;text-align:right}table.gridt input.gd{width:112px;text-align:left;background:#f7f9fb}table.gridt th:first-child,table.gridt td:first-child{position:sticky;left:0;background:#fff;z-index:1}
 @media(max-width:640px){.grid2,.grid3{grid-template-columns:1fr}main{padding:10px}nav{top:86px}}
-html.embed body{font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:#f0f4f8}html.embed header{position:static;background:#fff;color:#0f172a;border-bottom:1px solid var(--line);padding:8px 12px}html.embed header h1,html.embed #backApp{display:none}html.embed #siteCnt{color:#64748b!important}html.embed #syncSt{color:#64748b}html.embed header select{flex:1;max-width:none;border:1px solid #cbd5e1;background:#f8fafc;padding:9px 10px;border-radius:10px}html.embed nav{top:0}html.embed dialog{margin:10px auto auto;max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px)}html.embed .dlg-b{padding-bottom:28px}html.embed main{padding-bottom:max(120px,calc(env(safe-area-inset-bottom) + 90px))}html.embed body{min-height:100%}
+html.embed body{font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:#f0f4f8}html.embed header{position:static;background:#fff;color:#0f172a;border-bottom:1px solid var(--line);padding:8px 12px}html.embed header h1,html.embed #backApp{display:none}html.embed #siteCnt{color:#64748b!important}html.embed #syncSt{color:#64748b}html.embed header select{flex:1;max-width:none;border:1px solid #cbd5e1;background:#f8fafc;padding:9px 10px;border-radius:10px}html.embed nav{top:0}html.embed dialog{margin:10px auto auto;max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px)}html.embed .dlg-b{padding-bottom:28px}html.embed main{padding-bottom:max(var(--navpad,190px),calc(env(safe-area-inset-bottom) + 170px))}html.embed body{min-height:100%}
 </style>
 </head>
 <body>
@@ -2355,6 +2355,10 @@ svg{margin:0 auto}.empty{color:#888;padding:10px;text-align:center}
 /* 현장관리 앱 안에 한 화면으로 들어가 있을 때(embed=1): 자체 머리줄 대신 앱의 머리줄을 씀 */
 const EMBED=new URLSearchParams(location.search).get('embed')==='1';
 if(EMBED)document.documentElement.classList.add('embed');
+/* 현장관리 앱의 떠 있는 아래 메뉴(bottomNav) 높이만큼 화면 아래에 여유를 둠 — 맨 아래 버튼이 메뉴에 가려지지 않게 */
+function navPad(){try{if(window.parent===window)return;const bn=window.parent.document.getElementById('bottomNav'),fr=window.frameElement;if(!bn||!fr)return;const st=window.parent.getComputedStyle(bn);if(st.display==='none')return;
+  const nb=bn.getBoundingClientRect(),fb=fr.getBoundingClientRect();const pad=Math.max(0,Math.round(fb.bottom-nb.top))+24;document.documentElement.style.setProperty('--navpad',pad+'px');}catch(e){}}
+if(EMBED){navPad();setTimeout(navPad,800);window.addEventListener('resize',navPad);}
 /* 앱이 이 화면을 다시 열 때 호출: 해당 현장으로 바꾸고 새 계측값을 가져옴 */
 window.msrOpen=async function(name){try{await cloudSync({pullOnly:true,render:false});}catch(e){}try{if(name)appEntry(name);appSyncAll();}catch(e){console.warn(e);}render();window.scrollTo(0,0);cloudSync();};
 /* ================= 현장관리 앱 연동 =================
