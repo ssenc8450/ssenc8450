@@ -337,7 +337,7 @@ function profileChart(o){
   const all=[];o.series.forEach(s=>s.pts.forEach(p=>all.push(p)));
   if(!all.length)return '<div class="empty">표시할 데이터가 없습니다</div>';
   const dmax=Math.max(...all.map(p=>p[0]));let m=Math.max(...all.map(p=>Math.abs(p[1])));if(o.crit)m=Math.max(m,o.crit[0]*1.08);if(!m)m=1;
-  const dmin=Math.min(...all.map(p=>p[0]));const tx=ticks(-m,m,6),ty=ticks(dmin,dmax,8),dx=stepDec(tx.step);/* 심도 축은 첫 측정 심도(예: 0.5m)부터 */if(ty.min<dmin){ty.min=dmin;ty.ticks=ty.ticks.filter(d=>d>=dmin-1e-9);if(ty.ticks[0]>dmin+1e-9)ty.ticks.unshift(dmin);}
+  const dmin=Math.min(...all.map(p=>p[0]));const tx=o.xr?{min:-o.xr,max:o.xr,step:o.xr/2,ticks:[-1,-.5,0,.5,1].map(k=>k*o.xr)}:ticks(-m,m,6),ty=ticks(dmin,dmax,8),dx=stepDec(tx.step);/* 심도 축은 첫 측정 심도(예: 0.5m)부터 */if(ty.min<dmin){ty.min=dmin;ty.ticks=ty.ticks.filter(d=>d>=dmin-1e-9);if(ty.ticks[0]>dmin+1e-9)ty.ticks.unshift(dmin);}
   const x=v=>L+(v-tx.min)/(tx.max-tx.min)*(W-L-R),y=d=>T+(d-ty.min)/(ty.max-ty.min)*(H-T-B);
   let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;display:block" xmlns="http://www.w3.org/2000/svg" font-family="Malgun Gothic,Apple SD Gothic Neo,sans-serif">`;
   ty.ticks.forEach(d=>{s+=`<line x1="${L}" x2="${W-R}" y1="${y(d)}" y2="${y(d)}" stroke="#ececec"/><text x="${L-6}" y="${y(d)+4}" text-anchor="end" font-size="11" fill="#666">${fmt(d,Math.max(stepDec(ty.step),Math.abs(d*10-Math.round(d*10))<1e-9&&!Number.isInteger(+d.toFixed(9))?1:0))}</text>`;});
@@ -2381,7 +2381,7 @@ function dsPages(s,t,until,first){
     const tbl=`${s.sub&&!pi?`<div class="dsp-s">${esc(s.sub)}</div>`:''}<table class="dsp-d" style="--rh:${rh.toFixed(2)}mm;font-size:${fs.toFixed(1)}pt;table-layout:fixed">${(n=>n?`<colgroup>${'<col>'.repeat(n)}</colgroup>`:'')(Math.max(0,...s.rows.map(r=>r.length)))}${head}<tbody>${rs.map(r=>`<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody></table>`;
     if(pi)return `<div class="dsp">${bar}<div class="dsp-cont">(계속)</div>${tbl}</div>`;
     if(prof){const i=s.inst;const ser=profileOf(i,until,6),c=critOf(i,t);
-      return `<div class="dsp${first?' f':''}">${bar}${info}<div class="dsp-p"><div>${tbl}</div><div class="dsp-pc"><div class="dsp-ct">누적 변위그래프</div>${legendP(ser,c)}${profileChart({series:ser,crit:c,W:300,H:560})}</div></div></div>`;}
+      return `<div class="dsp${first?' f':''}">${bar}${info}<div class="dsp-p"><div>${tbl}</div><div class="dsp-pc"><div class="dsp-ct">누적 변위그래프</div>${legendP(ser,c)}${profileChart({series:ser,crit:c,W:300,H:560,xr:100})}</div></div></div>`;}
     const ch=dsChart(s,t,until,chartH);
     return `<div class="dsp${first?' f':''}">${bar}${info}${below?'':ch}${tbl}${below?ch:''}</div>`;}).join('');}
 function dataSheet(t,li,r){
