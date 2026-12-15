@@ -2273,7 +2273,7 @@ function dsPages(s,t,until,first){
   else{/* 여러 쪽: 쪽마다 고르게 나눔 */const cap1=Math.floor(avail1/3),capN=Math.floor(availN/3);const np=1+Math.ceil(Math.max(0,rows.length-cap1)/capN);const per=Math.ceil(rows.length/np);
     const n1=Math.min(cap1,per);pages=[rows.slice(0,n1)];const restPer=Math.ceil((rows.length-n1)/(np-1||1));for(let k=n1;k<rows.length;k+=restPer)pages.push(rows.slice(k,k+restPer));}
   return pages.map((rs,pi)=>{const av=pi?availN:avail1;const rh=Math.max(MIN,Math.min(MAX,av/Math.max(1,rs.length)));const fs=Math.min(8.6,Math.max(5.6,rh*1.75));
-    const tbl=`${s.sub&&!pi?`<div class="dsp-s">${esc(s.sub)}</div>`:''}<table class="dsp-d" style="--rh:${rh.toFixed(2)}mm;font-size:${fs.toFixed(1)}pt">${head}<tbody>${rs.map(r=>`<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody></table>`;
+    const tbl=`${s.sub&&!pi?`<div class="dsp-s">${esc(s.sub)}</div>`:''}<table class="dsp-d" style="--rh:${rh.toFixed(2)}mm;font-size:${fs.toFixed(1)}pt;table-layout:fixed">${(n=>n?`<colgroup>${'<col>'.repeat(n)}</colgroup>`:'')(Math.max(0,...s.rows.map(r=>r.length)))}${head}<tbody>${rs.map(r=>`<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody></table>`;
     if(pi)return `<div class="dsp">${bar}<div class="dsp-cont">(계속)</div>${tbl}</div>`;
     if(prof){const i=s.inst;const ser=profileOf(i,until,6),c=critOf(i,t);
       return `<div class="dsp${first?' f':''}">${bar}${info}<div class="dsp-p"><div>${tbl}</div><div class="dsp-pc"><div class="dsp-ct">누적 변위그래프</div>${legend(ser,c)}${profileChart({series:ser,crit:c,W:300,H:560})}</div></div></div>`;}
