@@ -230,7 +230,7 @@ function readsOf(instId,until){
 /* ================= 판정 ================= */
 function critOf(inst,type){
   if(full3(inst.crit))return inst.crit.map(Number);
-  if(type.hCoef&&+inst.excav){const c3=type.hCoef*inst.excav;return [c3*0.6,c3*0.8,c3];}
+  if(type.hCoef&&+inst.excav){const c3=hcOf(type,inst.siteId)*inst.excav;return [c3*0.6,c3*0.8,c3];}
   if(full3(type.levels))return type.levels.map(Number);
   return null;
 }
@@ -249,6 +249,8 @@ function base0(inst){{const t=typeById(inst.typeId);if(t&&t.code==='SG'){if(sgHz
 /* 변형률계 관리 데이터(관리자 선택): 응력(MPa) 또는 축력(kN = 응력 × 단면적 / 10). 측정값은 항상 응력으로 저장 */
 /* 현장별 변형률계 설정 site.sg={E,A,basis,chart} — 없으면 관리자 기본값(계측항목) 사용 */
 let _SGSID=null;
+/* 굴착고 비례 계수(지중경사계 3차 = 계수×H): 현장별 값(site.hc[typeId]), 없으면 항목 기본값 */
+function hcOf(t,sid){if(!t)return null;const s=siteById(sid||_SGSID||S.cur),v=s&&s.hc&&s.hc[t.id];return +v>0?+v:+t.hCoef>0?+t.hCoef:null;}
 const sgCf=t=>{if(!t)return {};const s=siteById(t.__sid||_SGSID||S.cur);return s&&s.sg||{};};
 const sgT=(t,sid)=>t&&t.code==='SG'&&sid?Object.assign({},t,{__sid:sid}):t;
 const sgDef=t=>t?Object.assign({},t,{__sid:'-'}):t;
@@ -1058,7 +1060,7 @@ function gridSave(){let n=0,del=0;const bad=[];
 function instNav(type,id){S.sub=S.sub||{};S.sub.inst={type,id:id||null};save();render();window.scrollTo(0,0);}
 function instDetail(id){const i=S.instruments.find(x=>x.id===id);if(!i)return;closeDlg();S.cur=i.siteId;S.sub=S.sub||{};S.sub.inst={type:i.typeId,id};S.tab='inst';save();render();window.scrollTo(0,0);}
 function maxLv(li){return li.map(i=>statusOf(i)).reduce((m,s)=>s.level!==9&&s.level>m?s.level:m,-1);}
-function critText(t){const a=[];if(full3(t.levels))a.push(`${t.levels.map(v=>fmt(+v,mdec(t))).join(' / ')} ${munit(t)}`);if(t.hCoef)a.push(`굴착고 비례 (3차 ${t.hCoef}H)`);if(full3(t.rate))a.push(`속도 ${t.rate.join(' / ')} ${t.unit}/${t.rateDays==1?'일':t.rateDays+'일'}`);return a.join(' · ')||'기준 없음';}
+function critText(t){const a=[];if(full3(t.levels))a.push(`${t.levels.map(v=>fmt(+v,mdec(t))).join(' / ')} ${munit(t)}`);if(t.hCoef)a.push(`굴착고 비례 (3차 ${hcOf(t)}H)`);if(full3(t.rate))a.push(`속도 ${t.rate.join(' / ')} ${t.unit}/${t.rateDays==1?'일':t.rateDays+'일'}`);return a.join(' · ')||'기준 없음';}
 function spark(i,t){const rs=readsOf(i.id).slice(-14);if(rs.length<2)return '<div class="spk muted">측정 2회 이상부터 그래프</div>';
   const v=rs.map(r=>shownOf(i,t,r)),lo=Math.min(...v),hi=Math.max(...v),W=150,H=36,sx=k=>4+k*(W-8)/(v.length-1),sy=x=>hi===lo?H/2:H-4-(x-lo)/(hi-lo)*(H-8);
   return `<svg class="spk" viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none"><polyline fill="none" stroke="#257de0" stroke-width="1.8" points="${v.map((x,k)=>sx(k).toFixed(1)+','+sy(x).toFixed(1)).join(' ')}"/><circle cx="${sx(v.length-1)}" cy="${sy(v[v.length-1])}" r="2.6" fill="#257de0"/></svg>`;}
@@ -1171,6 +1173,7 @@ function editInst(id,typeId){
    <div id="wSg" class="full" style="display:none;border:1px dashed #c9d1db;border-radius:8px;padding:8px 10px"><div class="row" style="gap:10px"><label style="flex:1">탄성계수 (MPa)<input type="number" step="any" id="fSgE"></label><label style="flex:1">단면적 (cm²)<input type="number" step="any" id="fSgA"></label></div><div class="row" style="gap:10px;margin-top:6px"><label style="flex:1">관리기준 (판정·결과표·소견)<select id="fSgB" onchange="$('#wDesign').firstChild.textContent='허용치 ('+(this.value==='force'?'허용 축력 kN':'허용 응력 MPa')+')'"><option value="stress">응력 (MPa)</option><option value="force">축력 (kN)</option></select></label><label style="flex:1">그래프<select id="fSgC"><option value="stress">응력 (MPa)</option><option value="force">축력 (kN)</option></select></label></div><div class="muted" style="font-size:12px;margin-top:4px"><b>현장별 설정</b>입니다 — 이 현장의 변형률계에만 적용되고 다른 현장은 따로 정합니다. 탄성계수를 바꾸면 Reading(Hz)으로 계산된 응력이 다시 계산되고, 관리기준을 응력↔축력으로 바꾸면 이 현장 변형률계의 허용치를 단면적으로 바꿔 줍니다(축력 kN = 응력 MPa × 단면적 / 10).</div></div>
    <label id="wDesign">허용치 (설계하중·허용응력)<input type="number" step="any" id="fDesign" value="${esc(i.design)}"></label>
    <label id="wExcav">굴착고 H (mm)<input type="number" step="any" id="fExcav" value="${esc(i.excav)}"></label>
+   <label id="wHc">3차 관리기준 계수 (이 현장 공통, 3차 = 계수×H)<select id="fHc"></select></label>
    <label id="wDepth">설치 심도 (m)<input type="number" step="any" id="fDepth" value="${esc(i.depth)}"></label>
    <label id="wIntv">측정 간격 (m)<input type="number" step="any" id="fIntv" value="${esc(i.interval||0.5)}"></label>
    <label class="full">개별 관리기준 (비우면 항목 기본값 사용) <span id="critHint"></span>
@@ -1181,8 +1184,8 @@ function editInst(id,typeId){
 }
 function instFormSync(){const t=typeById($('#fType').value);
   $('#wInit').style.display=t.mode==='profile'?'none':'';$('#wDepth').style.display=$('#wIntv').style.display=t.mode==='profile'?'':'none';
-  $('#wDesign').style.display=t.basis==='ratio'?'':'none';{const sg=t.code==='SG';$('#wSg').style.display=sg?'':'none';$('#lInit').textContent=sg?'초기치 (초기 Reading, Hz)':'초기치';if(sg){if($('#fSgE').dataset.t!==t.id+'|'+S.cur){const tc=sgT(t,S.cur);$('#fSgE').value=sgE(tc);$('#fSgA').value=sgA(tc)??'';$('#fSgB').value=sgForce(tc)?'force':'stress';$('#fSgC').value=sgChartF(tc)?'force':'stress';$('#fSgE').dataset.t=t.id+'|'+S.cur;}}}if(t.code==='SG')$('#wDesign').firstChild.textContent=`허용치 (${sgForce(sgT(t,S.cur))?'허용 축력 kN':'허용 응력 MPa'})`;$('#wExcav').style.display=t.hCoef?'':'none';
-  const base=full3(t.levels)?`기본값 ${t.levels.join(' / ')} ${munit(t)}`:t.hCoef?`3차 = ${t.hCoef}H, 1차 = ×0.6, 2차 = ×0.8`:'변화속도 기준만 사용';
+  $('#wDesign').style.display=t.basis==='ratio'?'':'none';{const sg=t.code==='SG';$('#wSg').style.display=sg?'':'none';$('#lInit').textContent=sg?'초기치 (초기 Reading, Hz)':'초기치';if(sg){if($('#fSgE').dataset.t!==t.id+'|'+S.cur){const tc=sgT(t,S.cur);$('#fSgE').value=sgE(tc);$('#fSgA').value=sgA(tc)??'';$('#fSgB').value=sgForce(tc)?'force':'stress';$('#fSgC').value=sgChartF(tc)?'force':'stress';$('#fSgE').dataset.t=t.id+'|'+S.cur;}}}if(t.code==='SG')$('#wDesign').firstChild.textContent=`허용치 (${sgForce(sgT(t,S.cur))?'허용 축력 kN':'허용 응력 MPa'})`;$('#wExcav').style.display=$('#wHc').style.display=t.hCoef?'':'none';if(t.hCoef&&$('#fHc').dataset.t!==t.id){const v=hcOf(t,S.cur),o=[[0.002,'강성벽체 (콘크리트연속벽 t=600)'],[0.0025,'보통벽체 (콘크리트연속벽 t=400)'],[0.003,'연성벽체 (엄지말뚝+토류벽)']];if(!o.some(x=>x[0]===v))o.push([v,'직접 정한 값']);$('#fHc').innerHTML=o.map(([k,n])=>`<option value="${k}"${k===v?' selected':''}>${k}H · ${n}</option>`).join('');$('#fHc').dataset.t=t.id;}
+  const base=full3(t.levels)?`기본값 ${t.levels.join(' / ')} ${munit(t)}`:t.hCoef?`3차 = ${hcOf(t,S.cur)}H, 1차 = ×0.6, 2차 = ×0.8`:'변화속도 기준만 사용';
   $('#critHint').innerHTML=`<span class="muted">${base} · ${BASIS[t.basis]}</span>`;
   if(!$('#fNo').value){const n=instsOf(S.cur).filter(x=>x.typeId===t.id).length;$('#fNo').placeholder='예: '+t.code+'-'+(n+1);}}
 function saveInst(id){
@@ -1194,6 +1197,7 @@ function saveInst(id){
   {const t=typeById(o.typeId);if(t&&t.code==='SG'){const e=num($('#fSgE').value),a=$('#fSgA').value.trim();if(!(e>0)){alert('탄성계수를 0보다 큰 숫자로 입력하세요');return;}
     const nb=$('#fSgB').value,nc=$('#fSgC').value;if((nb==='force'||nc==='force')&&!(num(a)>0)){alert('축력(kN)을 쓰려면 단면적이 필요합니다');return;}
     const site=curSite(),b=sgSnap(t,site.id);site.sg={E:e,A:a===''?'':num(a),basis:nb,chart:nc};if(sgReconf(t,site.id,b,id,o))toast('이 현장 허용치를 '+(nb==='force'?'축력(kN)':'응력(MPa)')+'으로 바꿨습니다');}}
+  {const t=typeById(o.typeId);if(t&&t.hCoef&&$('#fHc').value){const site=curSite(),v=+$('#fHc').value;if(v!==hcOf(t,site.id)){site.hc=Object.assign({},site.hc,{[t.id]:v});toast(`이 현장 ${t.name} 3차 관리기준 = ${v}H`);}}}
   if(id){const oi=S.instruments.find(x=>x.id===id);Object.assign(oi,o);if(typeById(oi.typeId).code==='SG')sgRecalc(oi);if(o.state!=='종료')delete oi.endDate;}else{const ni=Object.assign({id:uid(),siteId:S.cur,log:[]},o);S.instruments.push(ni);S.sub=S.sub||{};S.sub.inst={type:ni.typeId,id:ni.id};S.tab='inst';}
   save();closeDlg();render();toast('저장됨');
 }
@@ -1306,7 +1310,7 @@ function delSite(id){const ii=instsOf(id).map(i=>i.id);if(!confirm(`현장과 �
 /* ---------- 계측항목 ---------- */
 function critSummary(t){
   const a=[];if(full3(t.levels))a.push(t.levels.map(v=>fmt(v,mdec(t))).join(' / ')+' '+munit(t));
-  if(t.hCoef)a.push(`3차 ${t.hCoef}H (1차×0.6, 2차×0.8)`);
+  if(t.hCoef)a.push(`3차 ${hcOf(t)}H (1차×0.6, 2차×0.8)`);
   if(full3(t.rate))a.push(`속도 ${t.rate.join(' / ')} ${t.unit}/${t.rateDays==1?'일':t.rateDays+'일'}`);
   return a.join('<br>')||'-';
 }
@@ -1349,7 +1353,7 @@ function saveType(id){const g=k=>num($('#'+k).value);const L=[g('tL1'),g('tL2'),
   const chk=a=>a.every(x=>x==null)||(full3(a)&&a[0]<=a[1]&&a[1]<=a[2]);
   if(!chk(L)||!chk(R)){alert('관리기준은 3개를 모두 1차 ≤ 2차 ≤ 3차 순서로 입력하거나 모두 비워 두세요');return;}
   if(!full3(L)&&!o.hCoef&&!o.rate&&!confirm('관리기준이 하나도 없습니다. 판정 없이 저장할까요?'))return;
-  if(id){const t0=typeById(id);Object.assign(t0,o);
+  if(id){const t0=typeById(id);{/* 지금 현장에 따로 정한 계수가 있으면 그것도 같이 바꿈 */const cs=curSite();if(cs&&cs.hc&&cs.hc[id]!=null&&o.hCoef!==t0.hCoef)cs.hc=Object.assign({},cs.hc,{[id]:o.hCoef});}Object.assign(t0,o);
     if(t0.code==='SG'&&typeof sgN!=='undefined'&&curSite()){const site=curSite(),b=sgSnap(t0,site.id);site.sg=sgN;sgReconf(t0,site.id,b,'',null);}}
   else{const nt=Object.assign({id:uid()},o);S.types.push(nt);if(S.tab==='inst'&&curSite()){save();closeDlg();toast('새 계측 항목을 만들었습니다. 첫 계측기를 등록하세요');editInst('',nt.id);return;}}save();closeDlg();render();toast('저장됨');}
 function delType(id){if(S.instruments.some(i=>i.typeId===id)){alert('이 항목을 쓰는 계측기가 있어 삭제할 수 없습니다.');return;}if(!confirm('삭제할까요?'))return;S.types=S.types.filter(t=>t.id!==id);save();closeDlg();render();}
@@ -1630,7 +1634,7 @@ const cellH=s=>esc(s).replace(/\n/g,'<br>').replace(/ {2}/g,'&nbsp;&nbsp;');
 const squeeze=s=>/^(\S )+\S$/.test(s)?s.replace(/ /g,''):s;
 function critRows(t){ // 2.2.2 관리기준표 행
   const rows=[];const ds=t.basis==='ratio'?'허용치':'3차 관리기준';
-  if(t.hCoef)rows.push([`${ds}×0.6`,`${ds}×0.8`,`${t.hCoef}H`,'H = 최대굴착깊이']);
+  if(t.hCoef)rows.push([`${ds}×0.6`,`${ds}×0.8`,`${hcOf(t)}H`,'H = 최대굴착깊이']);
   if(full3(t.levels)){if(t.basis==='ratio')rows.push(t.levels.map(v=>v===100?'허용치':`허용치×${+(v/100).toFixed(2)}`).concat([t.note||'구조계산서 참조']));
     else rows.push(t.levels.map(v=>t.unit==='°'?`${fracDeg(v)} (${fmt(v,3)}°)`:`${fmt(v,Math.max(t.dec,2))}${t.unit}`).concat([t.note||'']));}
   if(full3(t.rate))rows.push(t.rate.map(v=>t.rateDays==1?`${v}${t.unit}/day`:`δ=${v}${t.unit}(${t.rateDays}일간)`).concat([t.rateDays==1?(t.note||'일 변화량'):'변화속도 기준']));
@@ -1643,6 +1647,8 @@ function photoGrid(ph){const a=(ph||[]).filter(p=>p&&p.img);if(!a.length)return 
 
 /* 5장 결과표 열 너비: 관리번호 13% · 판정 9% 는 모든 표 같게, 나머지는 똑같이 나눔 */
 /* ================= 최종보고서 : 계측 전체 기간의 최종 결과 ================= */
+/* 최종보고서 낱말: 그 항목 계측기가 모두 종료됐으면 「최종」, 아직 측정 중인 것이 있으면 「누적」·「최근」 */
+const finEnd=ss=>ss.length>0&&ss.every(s=>s.state==='종료');
 const finName=t=>t.basis==='value'?'최대값':t.code==='SG'?(sgForce(t)?'축력 변화량':'응력 변화량'):t.code==='L'?'하중 변화량':'변위량';
 /* 계측기 하나: 최종값·최대값(발생일)·최종 판정·기간 중 최고 단계 */
 function finInfo(s,t,until){const i=s.inst,rs=readsOf(i.id,until);if(!rs.length)return null;const c=critOf(i,t);
@@ -1654,20 +1660,20 @@ function finBullets(t,ss,site){const r=rcfg(site),u=vunit(t),nm=finName(t);
   const rg=a=>{a=a.filter(x=>x!=null&&isFinite(x));if(!a.length)return '-';const lo=fmt(Math.min(...a),t.dec),hi=fmt(Math.max(...a),t.dec);return lo===hi?`${lo}${u}`:`${lo}${u} ~ ${hi}${u}`;};
   const vals=t.basis==='value'?F.map(x=>x.f.mx&&x.f.mx.v):F.map(x=>x.f.fv);
   const fmax=Math.max(...F.map(x=>x.f.fl)),hmax=Math.max(...F.map(x=>x.f.hl));
-  const jd=fmax>0?`최종 계측 결과 일부 계측기가 ${fmax}차 관리기준치를 초과한 것으로 나타났다.`:hmax>0?'계측기간 중 일부 계측기에서 관리기준치를 초과한 바 있으나, 최종 계측 결과는 1차 관리기준치 이내로 나타났다.':'계측기간 동안 1차 관리기준치 이내로 안정적으로 관리되었다.';
-  return [`${t.name} ${F.length}개소에 대하여 계측기간 동안 측정·분석한 결과, ${t.basis==='value'?'계측기간 중 '+nm:'초기치 대비 최종 '+nm}은 ${rg(vals)}로 ${jd}`];}
-function finOpinion(site){const r=rcfg(site),insts=instsOf(site.id),L=[];let k=1,fmax=0,hmax=0;const per=[];
+  const E=finEnd(ss),RW=E?'최종':'최근';const jd=fmax>0?`${RW} 계측 결과 일부 계측기가 ${fmax}차 관리기준치를 초과한 것으로 나타났다.`:hmax>0?'계측기간 중 일부 계측기에서 관리기준치를 초과한 바 있으나, '+RW+' 계측 결과는 1차 관리기준치 이내로 나타났다.':'계측기간 동안 1차 관리기준치 이내로 안정적으로 관리되었다.';
+  return [`${t.name} ${F.length}개소에 대하여 계측기간 동안 측정·분석한 결과, ${t.basis==='value'?'계측기간 중 '+nm:'초기치 대비 '+(E?'최종 ':'누적 ')+nm}은 ${rg(vals)}로 ${jd}`];}
+function finOpinion(site){const r=rcfg(site),insts=instsOf(site.id),L=[];let k=1,fmax=0,hmax=0,allEnd=true;const per=[];
   S.types.forEach(t=>{const ss=insts.filter(i=>i.typeId===t.id).map(i=>statusOf(i,r.end));const F=ss.map(s=>finInfo(s,t,r.end)).filter(Boolean);if(!F.length)return;
     F.forEach(f=>{fmax=Math.max(fmax,f.fl);hmax=Math.max(hmax,f.hl);});const v=(t.basis==='value'?F.map(f=>f.mx&&f.mx.v):F.map(f=>f.fv)).filter(x=>x!=null&&isFinite(x));if(!v.length)return;
-    const lo=fmt(Math.min(...v),t.dec),hi=fmt(Math.max(...v),t.dec),u=vunit(t);per.push(`   - ${t.name} : ${t.basis==='value'?'최대':'최종'} ${lo===hi?lo+u:`${lo}${u} ~ ${hi}${u}`}`);});
-  L.push(`${k++}. 계측기간(${kdot(r.start)} ~ ${kdot(r.end)}) 동안 측정·분석한 결과, `+(fmax>0?`최종 계측 결과 ${fmax}차 관리기준치를 초과한 계측기가 있어 해당 구간 주변 지반·시설물에 대한 점검 및 지속적인 관찰이 필요한 것으로 판단된다.`:hmax>0?'계측기간 중 일부 계측기에서 관리기준치를 초과한 바 있으나, 최종 계측 결과 전 계측기가 1차 관리기준치 이내로 나타나 흙막이 가시설 및 주변 지반·인접 구조물은 안정한 상태로 판단된다.':'전 계측기가 1차 관리기준치 이내로 관리되어 흙막이 가시설 및 주변 지반·인접 구조물은 안정한 상태로 판단된다.'));
+    if(!finEnd(ss))allEnd=false;const lo=fmt(Math.min(...v),t.dec),hi=fmt(Math.max(...v),t.dec),u=vunit(t);per.push(`   - ${t.name} : ${t.basis==='value'?'최대':finEnd(ss)?'최종':'누적'} ${lo===hi?lo+u:`${lo}${u} ~ ${hi}${u}`}`);});
+  L.push(`${k++}. 계측기간(${kdot(r.start)} ~ ${kdot(r.end)}) 동안 측정·분석한 결과, `+(fmax>0?`${allEnd?'최종':'최근'} 계측 결과 ${fmax}차 관리기준치를 초과한 계측기가 있어 해당 구간 주변 지반·시설물에 대한 점검 및 지속적인 관찰이 필요한 것으로 판단된다.`:hmax>0?'계측기간 중 일부 계측기에서 관리기준치를 초과한 바 있으나, '+(allEnd?'최종':'최근')+' 계측 결과 전 계측기가 1차 관리기준치 이내로 나타나 흙막이 가시설 및 주변 지반·인접 구조물은 안정한 상태로 판단된다.':'전 계측기가 1차 관리기준치 이내로 관리되어 흙막이 가시설 및 주변 지반·인접 구조물은 안정한 상태로 판단된다.'));
   L.push(...per);
   if(T('opEndF').trim())L.push(`${k++}. ${T('opEndF').trim()}`);return L.join('\n');}
-function ch5Final(t,ss,site){const r=rcfg(site),prof=t.mode==='profile',useH=!!t.hCoef,ratio=t.basis==='ratio',val=t.basis==='value',d=t.dec,u=vunit(t),nm=finName(t).replace(' 변화량','');
+function ch5Final(t,ss,site){const r=rcfg(site),prof=t.mode==='profile',useH=!!t.hCoef,ratio=t.basis==='ratio',val=t.basis==='value',d=t.dec,u=vunit(t),nm=finName(t).replace(' 변화량','');const E=finEnd(ss),W=E?'최종':'누적',LV=E?'최종값':'최근값';
   const anyAbs=ss.some(s=>s.c);const critStr=s=>s.c?s.c.map(v=>critCell(t,v,s.inst)):(s.rc?s.rc.map(v=>t.rateDays==1?`${fmt(v,d)}${u}/<br>day`:`${fmt(v,d)}${u}<br>(${t.rateDays}일)`):['-','-','-']);
   const cs=ss.map(s=>critStr(s).join('|'));const merge=cs.every(x=>x===cs[0]);
   const showIF=!val&&!prof;const nc=1+(useH?1:0)+(showIF?2:0)+(val?0:1)+(prof?1:0)+1+3+1;
-  let h=`<table class="g r5">${r5Cols(nc)}<thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${showIF?`<th rowspan="2">초기치<br>(${u})</th><th rowspan="2">최종값<br>(${u})</th>`:''}${val?'':`<th rowspan="2">최종<br>${nm}<br>(${u})</th>`}${prof?'<th rowspan="2">깊이</th>':''}<th rowspan="2">${val?'최대값':'최대<br>'+nm}<br>(${u})</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr><tr><th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
+  let h=`<table class="g r5">${r5Cols(nc)}<thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${showIF?`<th rowspan="2">초기치<br>(${u})</th><th rowspan="2">${LV}<br>(${u})</th>`:''}${val?'':`<th rowspan="2">${W}<br>${nm}<br>(${u})</th>`}${prof?'<th rowspan="2">깊이</th>':''}<th rowspan="2">${val?'최대값':'최대<br>'+nm}<br>(${u})</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr><tr><th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
   ss.forEach((s,j)=>{const i=s.inst,f=finInfo(s,t,r.end);
     h+=`<tr${f&&f.fl>=1?' class="hl"':''}><td class="c"><b>${esc(i.no)}</b></td>${useH?`<td class="c">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}`;
     if(!f)h+=`<td class="c st-cell" colspan="${(showIF?2:0)+(val?0:1)+(prof?1:0)+1}">${esc(s.state||'미측정')}</td>`;
@@ -1675,7 +1681,7 @@ function ch5Final(t,ss,site){const r=rcfg(site),prof=t.mode==='profile',useH=!!t
       h+=(showIF?`<td class="n">${fmt(iv,d)}</td><td class="n">${fmt(fv,d)}</td>`:'')+(val?'':`<td class="n">${sgn(f.fv,d)}</td>`)+(prof?`<td class="c">${f.cur.depth!=null?'-'+f.cur.depth+'m':'-'}</td>`:'')+`<td class="n">${mv==null?'-':val?fmt(mv,d):sgn(mv,d)}${prof&&f.mx&&f.mx.r.depth!=null?`<div style="font-size:7pt">(-${f.mx.r.depth}m)</div>`:''}</td>`;}
     if(!merge)h+=critStr(s).map(x=>`<td class="c">${x}</td>`).join('');else if(j===0)h+=critStr(s).map(x=>`<td class="c" rowspan="${ss.length}">${x}</td>`).join('');
     h+=`<td class="c">${s.state==='종료'?'<b>종료</b>':f?`<b class="jd jd${f.fl}">${ST[f.fl].k}</b>`:'-'}</td></tr>`;});
-  h+='</table>'+(val?'<p class="note">※ 최대값 : 계측기간 중 측정된 최대값</p>':`<p class="note">※ 최종 ${nm} = 최종값 − 초기치, 최대 ${nm} = 계측기간 중 초기치 대비 최대값${prof?' (심도별 최대)':''}</p>`);
+  h+='</table>'+(val?'<p class="note">※ 최대값 : 계측기간 중 측정된 최대값</p>':`<p class="note">※ ${W} ${nm} = ${LV} − 초기치, 최대 ${nm} = 계측기간 중 초기치 대비 최대값${prof?' (심도별 최대)':''}</p>`);
   if(ratio)h+=`<p class="note">※ 관리기준치 = 허용치 × ${full3(t.levels)?t.levels.map(v=>+(v/100).toFixed(2)).join(' / '):'-'} (1차/2차/3차, 3차 = 허용치) — 초기치 대비 변화량에 적용</p>`;
   return h;}
 const r5Cols=n=>`<colgroup><col style="width:13%">${Array.from({length:n-2},()=>`<col style="width:${(78/(n-2)).toFixed(3)}%">`).join('')}<col style="width:9%"></colgroup>`;
