@@ -345,7 +345,7 @@ function stampClean(src){return new Promise((ok,no)=>{const im=new Image();im.on
   const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(im,0,0,w,h);const d=g.getImageData(0,0,w,h),p=d.data;
   let x0=w,y0=h,x1=-1,y1=-1;
   /* 인주가 옅게 찍힌 사진도 되도록: 가장 빨간 쪽(상위 2%) 기준으로 문턱을 정함 */
-  const rs=[];for(let i=0;i<p.length;i+=4)rs.push(p[i]-Math.max(p[i+1],p[i+2]));rs.sort((x,y)=>y-x);const m=Math.max(30,rs[Math.floor(rs.length*.02)]);const lo=Math.max(14,m*.16),hi=Math.max(lo+12,m*.5);
+  const rs=[];for(let i=0;i<p.length;i+=4)rs.push(p[i]-Math.max(p[i+1],p[i+2]));rs.sort((x,y)=>y-x);const m=Math.max(30,rs[Math.floor(rs.length*.02)]);const lo=Math.max(18,m*.34),hi=Math.max(lo+14,m*.72);
   for(let i=0;i<p.length;i+=4){const r=p[i],gg=p[i+1],b=p[i+2];const red=r-Math.max(gg,b);let a=Math.max(0,Math.min(1,(red-lo)/(hi-lo)));if(r<90)a=0;
     if(a>0){/* 인주 색은 또렷한 주홍빛으로 */p[i]=Math.round(r*.45+215*.55);p[i+1]=Math.round(gg*.45+35*.55);p[i+2]=Math.round(b*.45+30*.55);}
     p[i+3]=Math.round(a*255);if(a>.35){const q=i/4,x=q%w,y=(q-x)/w;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
@@ -353,6 +353,9 @@ function stampClean(src){return new Promise((ok,no)=>{const im=new Image();im.on
   const sz=Math.max(x1-x0,y1-y0)+8,cx=(x0+x1)/2,cy=(y0+y1)/2,o=document.createElement('canvas');o.width=o.height=Math.min(400,sz);const k2=o.width/sz;
   o.getContext('2d').drawImage(c,cx-sz/2,cy-sz/2,sz,sz,0,0,o.width,o.height);ok(o.toDataURL('image/png'));};im.onerror=()=>no(new Error('이미지를 읽지 못했습니다'));im.src=src;});}
 async function stampSet(d){try{S.settings.stamp=await stampClean(d);S.settings.stampV=2;save();vAdmin();toast('직인: 빨간 인주만 남기고 배경을 투명하게 했습니다');}catch(e){alert(e.message+'. 흰 종이에 찍힌 직인을 밝게 찍어 올려 주세요.');}}
+/* 직인: 현장관리 앱에 들어 있는 회사 직인(배경 투명, 빨간 인주만)을 기본으로 씀. 관리자에서 '올린 직인'을 고르면 그것을 씀 */
+function appStamp(){try{if(window.parent!==window){const v=window.parent.eval("(typeof getCurrentCompany==='function'&&getCurrentCompany().key==='salt'&&typeof SALT_STAMP!=='undefined')?SALT_STAMP:(typeof STAMP!=='undefined'?STAMP:'')");if(v&&/^data:image/.test(v))return v;}}catch(e){}return '';}
+function stampSrc(){const st=S.settings;if(st.stampUse==='own'&&st.stamp)return st.stamp;return appStamp()||st.stamp||'';}
 /* 예전에 올린 직인도 한 번 같은 처리 */
 function stampFix(){const st=S.settings;if(st.stamp&&st.stampV!==2&&/^data:image/.test(st.stamp))stampClean(st.stamp).then(d=>{st.stamp=d;st.stampV=2;save();}).catch(()=>{st.stampV=2;});}
 
@@ -1256,8 +1259,10 @@ function vAdmin(){stampFix();
    <label>회사명<input id="cfgCo" value="${esc(st.company)}"></label><label>보고서 제목 (표지·머리말)<input id="cfgTitle" value="${esc(st.title||'계측주간보고서')}"></label>
    <label class="full">회사 주소<input id="cfgAddr" value="${esc(st.addr)}"></label>
    <label>대표자<input id="cfgCeo" value="${esc(st.ceo)}"></label><label>기본 작성자<input id="cfgAu" value="${esc(st.author)}"></label></div>
-   <h3>직인 이미지</h3><div class="row" style="align-items:center">${st.stamp?`<span style="font-size:22px;font-weight:800;position:relative;display:inline-block;padding:20px 12px">㈜신성이앤<span style="position:relative">씨<img src="${st.stamp}" style="position:absolute;left:50%;top:50%;width:64px;height:64px;max-width:none;transform:translate(-50%,-50%);mix-blend-mode:multiply"></span></span>`:'<span class="muted">없음</span>'}
-   <button class="btn" onclick="pickImage(stampSet,{max:1400,png:true})">직인 올리기</button>${st.stamp?'<button class="btn dan" onclick="delete S.settings.stamp;save();vAdmin()">삭제</button>':''}</div>
+   <h3>직인 이미지</h3>${(()=>{const ap=appStamp(),cur=stampSrc();return `<p class="muted" style="margin:0 0 6px">보고서 제출문의 회사 이름 끝 글자 위에 찍힙니다. 배경은 투명하고 빨간 인주만 나옵니다.${ap?' 기본은 현장관리 앱에 들어 있는 회사 직인입니다.':''}</p>
+   <div class="row" style="align-items:center">${cur?`<span style="font-size:22px;font-weight:800;position:relative;display:inline-block;padding:24px 12px;letter-spacing:6px">㈜신성이앤<span style="position:relative">씨<img src="${cur}" style="position:absolute;left:50%;top:50%;width:78px;height:78px;max-width:none;transform:translate(-50%,-50%)"></span></span>`:'<span class="muted">없음</span>'}
+   ${ap&&st.stamp?`<label style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap"><input type="radio" style="width:auto;margin:0" name="stUse" ${st.stampUse!=='own'?'checked':''} onchange="S.settings.stampUse='app';save();vAdmin()"> 현장관리 앱 직인</label><label style="display:inline-flex;align-items:center;gap:4px;white-space:nowrap"><input type="radio" style="width:auto;margin:0" name="stUse" ${st.stampUse==='own'?'checked':''} onchange="S.settings.stampUse='own';save();vAdmin()"> 올린 직인</label>`:''}
+   <button class="btn" onclick="pickImage(d=>{S.settings.stampUse='own';stampSet(d);},{max:1400,png:true})">직인 올리기</button>${st.stamp?'<button class="btn dan" onclick="delete S.settings.stamp;delete S.settings.stampUse;save();vAdmin()">올린 직인 삭제</button>':''}</div>`;})()}
    <p class="muted">흰 종이에 찍은 직인을 사진·스캔으로 올리면 <b>빨간 인주만 남기고 나머지는 투명</b>하게 바꿔, 제출문 회사명의 마지막 글자 위에 겹쳐 찍습니다.</p>
    <div class="row" style="margin-top:10px"><button class="btn pri" onclick="saveCfg()">저장</button></div></div>`;
   if(sub==='text'){
@@ -2078,7 +2083,7 @@ function buildReport(site){
    <table class="sinfo"><tr><th>공 사 명</th><td>${esc(ttl(site))}</td></tr><tr><th>보고 회차</th><td>제 ${r.round} 회</td></tr><tr><th>계측 기간</th><td>${kdot(r.start)} ~ ${kdot(r.end)}</td></tr>${site.client?`<tr><th>발 주 처</th><td>${esc(site.client)}</td></tr>`:''}${site.builder?`<tr><th>시 공 사</th><td>${esc(site.builder)}</td></tr>`:''}</table>
    <div class="sdate">${kdot(r.date)}</div>
    <div class="sco"><div class="sbox">${st.addr?`<div class="addr">${(()=>{const a=String(st.addr).trim();const m=a.match(/^(.*?\d+(?:-\d+)?(?:번길)?)\s+(\S.*)$/);return (m&&a.length>20?[m[1],m[2]]:a.split(/\n/)).map(x=>`<div>${esc(x)}</div>`).join('');})()}</div>`:''}
-     <div class="cname">${(()=>{const ch=[...co.replace(/\s+/g,'')];const last=ch.pop()||'';return ch.map(c=>`<span>${esc(c)}</span>`).join('')+`<span class="slast">${esc(last)}${st.stamp?`<img class="stamp" src="${st.stamp}">`:''}</span>`;})()}</div>${st.ceo?`<div class="ceo">대표 ${esc(st.ceo)}</div>`:''}</div></div></section>`;
+     <div class="cname">${(()=>{const ch=[...co.replace(/\s+/g,'')];const last=ch.pop()||'';return ch.map(c=>`<span>${esc(c)}</span>`).join('')+`<span class="slast">${esc(last)}${stampSrc()?`<img class="stamp" src="${stampSrc()}">`:''}</span>`;})()}</div>${st.ceo?`<div class="ceo">대표 ${esc(st.ceo)}</div>`:''}</div></div></section>`;
   /* 목차 */
   const c5=CN.ch5;
   const toc=[[CN.ch1,'ch1',['1.1 과업배경 및 범위','1.2 과업구간']],[CN.ch2,'ch2',[`${CN.ch2}.1 계측관리 기본방향`,`${CN.ch2}.2 계측관리 기준`]],[CN.ch3,'ch3',[`${CN.ch3}.1 계측기 설치수량`]]];
@@ -2171,7 +2176,7 @@ table.sinfo{margin:14mm auto 0;border-collapse:collapse;font-size:11pt;min-width
 .sco .cname{font-size:18pt;font-weight:800;display:flex;justify-content:space-between;align-items:center}.sco .cname>span:first-child{font-size:15pt}
 .sco .ceo{font-size:11pt;font-weight:600;margin-top:4px;text-align:right}
 /* 직인: 오른쪽 끝 '씨' 위에, 글자보다 크게 겹쳐 찍음 (빨간 인주만, 나머지 투명) */
-.sco .slast{position:relative;display:inline-block}.sco .stamp{position:absolute;left:50%;top:50%;width:36mm;height:36mm;max-width:none;transform:translate(-50%,-58%);object-fit:contain;mix-blend-mode:multiply;opacity:.95;pointer-events:none}
+.sco .slast{position:relative;display:inline-block}.sco .stamp{position:absolute;left:50%;top:50%;width:34mm;height:34mm;max-width:none;transform:translate(-46%,-50%);object-fit:contain;mix-blend-mode:multiply;opacity:.95;pointer-events:none}
 /* 목차 */
 .toc-t{text-align:center;font-size:22pt;font-weight:800;letter-spacing:4px;margin:16mm 0 14mm;color:#0d1b2a}
 .toc .t1{font-size:13pt;font-weight:700;margin:14px 0 6px 10mm;padding-bottom:4px;border-bottom:1px solid #c9ced6}.toc .t1 span{display:inline-block;min-width:22mm;color:#0d1b2a}
