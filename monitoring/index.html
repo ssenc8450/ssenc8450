@@ -374,14 +374,66 @@ function profileOf(inst,until,n){
 let PDFJS=null;
 async function pdfLib(){if(PDFJS)return PDFJS;const base=new URL('lib/pdfjs/',location.href).href;const m=await import(base+'pdf.min.mjs');m.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.mjs';return PDFJS=m;}
 async function pdfPages(buf,onProg){const lib=await pdfLib();const doc=await lib.getDocument({data:buf,isEvalSupported:false}).promise;const out=[];
-  for(let n=1;n<=doc.numPages;n++){onProg&&onProg(n,doc.numPages);const pg=await doc.getPage(n);const v0=pg.getViewport({scale:1});const land=v0.width>v0.height;const v=pg.getViewport({scale:2600/Math.max(v0.width,v0.height)});
-    const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
-    await pg.render({canvasContext:g,viewport:v}).promise;out.push({img:c.toDataURL('image/jpeg',.9),land});c.width=c.height=0;}
+  for(let n=1;n<=doc.numPages;n++){onProg&&onProg(n,doc.numPages);out.push(await pdfPage(doc,n));}
   return out;}
+async function pdfPage(doc,n){const pg=await doc.getPage(n);const v0=pg.getViewport({scale:1});const land=v0.width>v0.height;const v=pg.getViewport({scale:2600/Math.max(v0.width,v0.height)});
+  const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+  await pg.render({canvasContext:g,viewport:v}).promise;const img=c.toDataURL('image/jpeg',.9);c.width=c.height=0;return {img,land};}
 function planPdfPick(){const inp=document.createElement('input');inp.type='file';inp.accept='application/pdf,.pdf';inp.onchange=async()=>{const f=inp.files[0];if(!f)return;await planPdfSet(f);};inp.click();}
 async function planPdfSet(f){toast('평면도 PDF 읽는 중…');try{const pages=await pdfPages(await f.arrayBuffer(),(n,N)=>toast(`평면도 PDF ${n}/${N}쪽 변환 중…`));if(!pages.length)throw new Error('쪽이 없습니다');
   if($('#rRound'))rSave();const s=curSite();s.planPdf={name:f.name,at:today(),pages};save();if(typeof vReport==='function'&&$('#rRound'))vReport();toast(`평면도 PDF ${pages.length}쪽을 이 현장 보고서 부록에 넣었습니다`);}
   catch(e){alert('PDF를 읽지 못했습니다: '+(e&&e.message||e));}}
+/* 설계도면 PDF: 도면 글자를 읽어 공사개요 후보를 찾고(사람이 확인 후 넣음), 계측기 평면도로 쓸 쪽을 고름. 도면 원본은 저장하지 않음 */
+const DWG_F=[['title','공사명',['공사건명','공사명','사업명','프로젝트명','건명']],['location','공사 위치',['대지위치','공사위치','사업위치','현장위치','건설위치','공사장소','소재지','위치']],
+ ['excav','굴착 깊이',['최대굴착깊이','굴착깊이','굴착심도','터파기깊이','굴토깊이']],['wall','흙막이 공법',['흙막이공법','흙막이벽체','흙막이구조','흙막이벽','흙막이','토류벽','가시설공법']],
+ ['water','차수 공법',['차수공법','차수벽','차수']],['support','버팀 공법',['버팀공법','지지공법','지보공법','버팀방식','지지방식','지지구조','지보공']],
+ ['client','발주처',['발주처','발주자','건축주','시행사','시행자','사업주체','사업주']],['builder','시공사',['시공사','시공자','시공업체','시공']],['cm','건설사업관리단(감리)',['건설사업관리단','건설사업관리','감리단','감리자','감리']]];
+const DWG_I=[['규모',['건축규모','규모','층수']],['연면적',['연면적']],['대지면적',['대지면적']],['건축면적',['건축면적']],['구조',['건축구조','구조']],['용도',['건축용도','주용도','용도']],['공사기간',['공사기간']]];
+const DWG_KW={wall:/C\.?\s?I\.?\s?P|H-?\s?PILE|토류판|흙막이판|S\.?\s?C\.?\s?W|슬러리\s*월|D\.?\s?WALL|SHEET\s*PILE|강널말뚝|엄지말뚝/i,support:/STRUT|스트러트|스트럿|EARTH\s*ANCHOR|어스\s*앵커|RAKER|레이커|SOIL\s*NAIL|쏘일\s*네일|버팀보/i,water:/S\.?G\.?R|J\.?S\.?P|C\.?G\.?M|SCW|차수\s*그라우팅|L\.W\b/i};
+/* 짧은 낱말 이름표(흙막이·시공·위치…)는 ':' 이 있거나 칸이 따로일 때만 (예: '흙막이 단면도', '시공 순서도' 는 제외) */
+const DWG_LOOSE=new Set(['흙막이','차수','시공','감리','위치','구조','용도','규모','건명','지보공','사업주']);
+const dwgRe=w=>new RegExp('^[\\s\\d.,·∙\\-■□▪▫●○◎◆◇※*()\\[\\]①-⑳]*'+[...w].map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s*')+(DWG_LOOSE.has(w)?'(?:\\s*[:：]\\s*(.*)|\\s*()$)$':'(?:\\s*[:：]\\s*|\\s+|$)(.*)$'));
+let DWG=null;
+/* 한 쪽의 글자를 줄 단위로 (칸이 떨어져 있으면 ' | ') */
+async function dwgLines(pg){const v=pg.getViewport({scale:1}),tc=await pg.getTextContent(),U=PDFJS.Util,it=[];
+  tc.items.forEach(o=>{if(!o.str||!o.str.trim())return;const m=U.transform(v.transform,o.transform);if(!(m[0]>0)||Math.abs(m[1])>.2*m[0])return;it.push({x:m[4],y:m[5],w:o.width||0,f:Math.hypot(m[2],m[3])||10,s:o.str});});
+  it.sort((a,b)=>a.y-b.y);const L=[];it.forEach(o=>{const l=L.find(l=>Math.abs(l.y-o.y)<Math.max(l.f,o.f)*.5);if(l)l.a.push(o);else L.push({y:o.y,f:o.f,a:[o]});});
+  return L.sort((a,b)=>a.y-b.y).map(l=>{let s='',e=null;l.a.sort((a,b)=>a.x-b.x).forEach(o=>{if(e!=null){const g=o.x-e;s+=g>2.5*l.f?' | ':g>.25*l.f&&!/\s$/.test(s)?' ':'';}s+=o.s;e=Math.max(e==null?-1e9:e,o.x+o.w);});return s.replace(/[ \t]+/g,' ').trim();}).filter(Boolean);}
+function dwgFind(pages){const F=DWG_F.map(([k,l,w])=>[k,w.map(dwgRe)]),I=DWG_I.map(([k,w])=>['i:'+k,w.map(dwgRe)]),ALL=F.concat(I);
+  const isLab=s=>ALL.some(([,rs])=>rs.some(r=>{const m=s.match(r);return m&&!(m[1]||m[2]||'').trim();}));
+  const cut=new RegExp('\\s(?:'+DWG_F.concat(DWG_I.map(([k,w])=>[k,k,w])).flatMap(x=>x[2]).map(w=>[...w].join('\\s*')).join('|')+')\\s*[:：]');
+  const C={},add=(k,v,n,pr)=>{v=v.split(cut)[0].replace(/\s+/g,' ').replace(/^[:：\-·\s]+|[\s|]+$/g,'').trim();
+    if(v.length<2||v.length>100||!/[가-힣A-Za-z0-9]/.test(v)||!/[가-힣A-Za-z]/.test(v)&&k!=='excav'&&!k.startsWith('i:'))return;if(k==='excav'&&!/\d/.test(v))return;if(k==='title'&&v.length<4)return;
+    const M=C[k]=C[k]||new Map(),o=M.get(v)||{v,pg:new Set(),n:0,pr};o.pg.add(n);o.n++;o.pr=Math.min(o.pr,pr);M.set(v,o);};
+  pages.forEach(p=>p.lines.forEach(line=>{const sg=line.split(' | ').map(x=>x.trim()).filter(Boolean);
+    sg.forEach((s,i)=>{for(const [k,rs] of ALL){const j=rs.findIndex(r=>r.test(s));if(j<0)continue;const mm=s.match(rs[j]);let v=(mm[1]!=null?mm[1]:mm[2]||'').trim();if(!v&&sg[i+1]&&!isLab(sg[i+1]))v=sg[i+1];if(v)add(k,v,p.n,j);break;}});}));
+  Object.keys(DWG_KW).forEach(k=>{if(C[k])return;pages.forEach(p=>p.lines.forEach(line=>line.split(' | ').forEach(s=>{if(DWG_KW[k].test(s))add(k,s.trim(),p.n,99);})));});
+  const out={};Object.keys(C).forEach(k=>out[k]=[...C[k].values()].sort((a,b)=>a.pr-b.pr||b.n-a.n).slice(0,12));return out;}
+function dwgPick(){const inp=document.createElement('input');inp.type='file';inp.accept='application/pdf,.pdf';inp.onchange=()=>{const f=inp.files[0];if(f)dwgRead(f);};inp.click();}
+async function dwgRead(f){toast('설계도면 PDF 읽는 중…');try{const lib=await pdfLib();if(DWG&&DWG.doc)try{DWG.doc.destroy();}catch(e){}
+  const doc=await lib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise,N=doc.numPages,pages=[];
+  for(let n=1;n<=N;n++){toast(`설계도면 ${n}/${N}쪽 읽는 중…`);const pg=await doc.getPage(n),v0=pg.getViewport({scale:1}),lines=await dwgLines(pg);
+    const v=pg.getViewport({scale:240/Math.max(v0.width,v0.height)}),c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+    await pg.render({canvasContext:g,viewport:v}).promise;const txt=lines.join(' ').replace(/\s+/g,'');pages.push({n,lines,thumb:c.toDataURL('image/jpeg',.7),plan:/계측/.test(txt)&&/(배치|평면|위치)도/.test(txt)});c.width=c.height=0;pg.cleanup();}
+  DWG={name:f.name,doc,N,pages,found:dwgFind(pages)};dwgDlg();}
+  catch(e){alert('PDF를 읽지 못했습니다: '+(e&&e.message||e));}}
+function dwgDlg(){const s=curSite(),D=DWG,F=D.found,tx=D.pages.filter(p=>p.lines.length).length,pgs=o=>[...o.pg].slice(0,4).join(',')+([...o.pg].length>4?'…':'')+'쪽';
+  const rows=DWG_F.map(([k,l])=>{const c=F[k]||[],cur=s[k]||'';if(!c.length)return `<tr style="color:#98a2ad"><td></td><td>${l}</td><td>${esc(cur||'-')}</td><td>도면에서 찾지 못함</td></tr>`;
+    return `<tr><td class="c"><input type="checkbox" id="dw_c_${k}"${!cur&&c[0].pr<99?' checked':''}></td><td style="white-space:nowrap">${l}</td><td>${esc(cur||'-')}</td><td><select style="width:100%;margin-bottom:4px" onchange="$('#dw_v_${k}').value=this.value;$('#dw_c_${k}').checked=true">${c.map(o=>`<option value="${esc(o.v)}">${esc(o.v.length>40?o.v.slice(0,40)+'…':o.v)} (${pgs(o)}${o.pr>=99?' · 낱말 검색':''})</option>`).join('')}</select><input id="dw_v_${k}" value="${esc(c[0].v)}" style="width:100%" oninput="$('#dw_c_${k}').checked=true"></td></tr>`;}).join('');
+  const info=DWG_I.map(([k])=>[k,F['i:'+k]||[]]).filter(x=>x[1].length);
+  openDlg('설계도면 PDF — '+D.name,`<p class="muted" style="margin-top:0">${D.N}쪽 중 글자를 읽을 수 있는 쪽 ${tx}쪽. 도면에서 찾은 값을 <b>확인하고 고른 것만</b> 현장 정보(보고서 1.2.1 공사개요)에 넣습니다. 칸에서 바로 고칠 수 있습니다.</p>
+   ${tx?'':'<p style="color:#c0392b">이 PDF는 글자 정보가 없는 스캔본이라 공사개요를 자동으로 찾지 못했습니다. 아래에서 평면도로 쓸 쪽만 고를 수 있습니다.</p>'}
+   ${tx?`<table class="t"><tr><th style="width:36px">넣기</th><th>항목</th><th style="width:28%">지금 값</th><th style="width:44%">도면에서 찾은 값</th></tr>${rows}</table>`:''}
+   ${info.length?`<details style="margin-top:8px"><summary class="muted" style="cursor:pointer">그 밖에 도면에 적힌 정보 (참고용 · 넣지 않음)</summary><table class="t" style="margin-top:6px">${info.map(([k,c])=>`<tr><td style="white-space:nowrap">${k}</td><td>${c.slice(0,3).map(o=>esc(o.v)+` <span class="muted">(${pgs(o)})</span>`).join('<br>')}</td></tr>`).join('')}</table></details>`:''}
+   <h3 style="margin:14px 0 4px">계측기 평면도로 쓸 쪽 <span class="muted" style="font-weight:400;font-size:12.5px">(고른 쪽이 보고서 부록 1에 들어갑니다${s.planPdf&&s.planPdf.pages&&s.planPdf.pages.length?' · 지금 평면도 '+s.planPdf.pages.length+'쪽을 바꿉니다':''} · 안 고르면 평면도는 그대로)</span></h3>
+   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;max-height:340px;overflow:auto">${D.pages.map(p=>`<label style="display:block;border:1px solid #d5dbe2;border-radius:6px;padding:4px;text-align:center;font-size:12px;cursor:pointer"><img src="${p.thumb}" style="width:100%;height:110px;object-fit:contain;background:#fff"><input type="checkbox" data-dwpg="${p.n}"${p.plan?' checked':''}> ${p.n}쪽</label>`).join('')}</div>
+   <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" onclick="closeDlg()">닫기</button><button class="btn pri" onclick="dwgApply()">고른 것 넣기</button></div>`);}
+async function dwgApply(){const s=curSite(),D=DWG;if(!D)return;if($('#rRound'))rSave();const done=[];
+  DWG_F.forEach(([k,l])=>{const c=$('#dw_c_'+k),v=$('#dw_v_'+k);if(c&&c.checked&&v&&v.value.trim()&&v.value.trim()!==s[k]){s[k]=v.value.trim();done.push(l);}});
+  const sel=[...document.querySelectorAll('[data-dwpg]:checked')].map(x=>+x.dataset.dwpg);
+  if(sel.length){const pages=[];for(const n of sel){toast(`평면도 ${pages.length+1}/${sel.length}쪽 변환 중…`);pages.push(await pdfPage(D.doc,n));}s.planPdf={name:`${D.name} (${sel.join(',')}쪽)`,at:today(),pages};done.push(`계측기 평면도 ${sel.length}쪽`);}
+  s.dwg={name:D.name,at:today(),n:D.N};save();closeDlg();if($('#rRound'))vReport();else render();
+  toast(done.length?done.join(' · ')+' 넣었습니다':'바뀐 것이 없습니다');}
 function pickImage(cb,opt){opt=opt||{};const inp=document.createElement('input');inp.type='file';inp.accept='image/*';
   inp.onchange=()=>{const f=inp.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{
     const max=opt.max||1400;const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
@@ -1459,6 +1511,7 @@ function vReport(){stampFix();setTimeout(mapFix,50);{const s0=curSite(),a=s0&&(s
     ${slot(site.mapImg,'위치도'+(site.mapGeo?' (카카오맵)':''),"pickImage(d=>{rSave();const s=curSite();s.mapImg=d;delete s.mapGeo;save();vReport();})","rSave();delete curSite().mapImg;delete curSite().mapGeo;save();vReport()",null,mapHtml(site)).replace('사진 선택</button>','사진 선택</button><button class="btn sm" onclick="kmapOpen()">🗺 카카오맵</button>')}
     ${(()=>{const pp=site.planPdf&&site.planPdf.pages||[];if(pp.length)return `<div class="slot"><div class="ph"><img src="${pp[0].img}"></div><div class="muted">계측기 평면도 PDF · ${esc(site.planPdf.name||'')} · ${pp.length}쪽</div><div class="row"><button class="btn sm" onclick="planPdfPick()">PDF 다시 올리기</button><button class="btn sm dan" onclick="if(confirm('평면도 PDF를 지울까요?')){rSave();delete curSite().planPdf;save();vReport();}">삭제</button></div></div>`;
       return slot(site.planImg,'계측기 평면도',"pickImage(d=>{curSite().planImg=d;save();vReport();},{max:2000})","delete curSite().planImg;save();vReport()").replace('사진 선택</button>','사진 선택</button><button class="btn sm pri" onclick="planPdfPick()">PDF 올리기</button>');})()}</div>
+   <div class="row" style="margin:10px 0 0;align-items:center;flex-wrap:wrap;gap:6px 10px;background:#f3f7fd;border-radius:8px;padding:8px 10px"><button class="btn sm pri" onclick="dwgPick()">📐 설계도면 PDF 올리기</button><span class="muted" style="font-size:12.5px">도면에서 공사명·위치·굴착깊이·흙막이·차수·버팀 공법·발주처·시공사·감리를 찾아 확인 후 공사개요에 넣고, 계측기 평면도로 쓸 쪽을 고릅니다${site.dwg?` · 최근: ${esc(site.dwg.name)} (${esc(site.dwg.at)})`:''}</span></div>
    <p class="muted" style="margin:4px 0 0">계측기 평면도는 <b>PDF로 올리면</b> 모든 쪽이 이 현장 보고서 부록 1에 매 회차 그대로 들어갑니다(가로 도면은 가로 쪽으로).</p>
    <h3>1.2.3 사진 대지 (현장 전경, 최대 4장)</h3><div class="imgs">
     ${[0,1,2,3].map(k=>{const p=r.photos[k]||{};return slot(p.img,p.cap,`pickImage(d=>{rSave();const r=rcfg(curSite());r.photos[${k}]=Object.assign(r.photos[${k}]||{},{img:d});save();vReport();})`,`rSave();rcfg(curSite()).photos[${k}]=null;save();vReport()`,'rCap'+k);}).join('')}</div></div>
