@@ -334,6 +334,18 @@ function profileOf(inst,until,n){
 }
 
 /* ================= 이미지 ================= */
+/* 계측기 평면도 PDF: 쪽마다 그림으로 바꿔 현장에 저장 → 매 회차 보고서 부록 1에 그대로 들어감 */
+let PDFJS=null;
+async function pdfLib(){if(PDFJS)return PDFJS;const base=new URL('lib/pdfjs/',location.href).href;const m=await import(base+'pdf.min.mjs');m.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.mjs';return PDFJS=m;}
+async function pdfPages(buf,onProg){const lib=await pdfLib();const doc=await lib.getDocument({data:buf,isEvalSupported:false}).promise;const out=[];
+  for(let n=1;n<=doc.numPages;n++){onProg&&onProg(n,doc.numPages);const pg=await doc.getPage(n);const v0=pg.getViewport({scale:1});const land=v0.width>v0.height;const v=pg.getViewport({scale:2600/Math.max(v0.width,v0.height)});
+    const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+    await pg.render({canvasContext:g,viewport:v}).promise;out.push({img:c.toDataURL('image/jpeg',.9),land});c.width=c.height=0;}
+  return out;}
+function planPdfPick(){const inp=document.createElement('input');inp.type='file';inp.accept='application/pdf,.pdf';inp.onchange=async()=>{const f=inp.files[0];if(!f)return;await planPdfSet(f);};inp.click();}
+async function planPdfSet(f){toast('평면도 PDF 읽는 중…');try{const pages=await pdfPages(await f.arrayBuffer(),(n,N)=>toast(`평면도 PDF ${n}/${N}쪽 변환 중…`));if(!pages.length)throw new Error('쪽이 없습니다');
+  if($('#rRound'))rSave();const s=curSite();s.planPdf={name:f.name,at:today(),pages};save();if(typeof vReport==='function'&&$('#rRound'))vReport();toast(`평면도 PDF ${pages.length}쪽을 이 현장 보고서 부록에 넣었습니다`);}
+  catch(e){alert('PDF를 읽지 못했습니다: '+(e&&e.message||e));}}
 function pickImage(cb,opt){opt=opt||{};const inp=document.createElement('input');inp.type='file';inp.accept='image/*';
   inp.onchange=()=>{const f=inp.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{
     const max=opt.max||1400;const k=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
@@ -1153,7 +1165,7 @@ function copySite(id){const src=siteById(id);
    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cpImg"> 위치도·평면도 이미지 복사</label></div>
    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn pri" onclick="doCopySite('${id}')">복사해서 만들기</button></div>`);}
 function doCopySite(id){const src=siteById(id),name=$('#cpName').value.trim();if(!name){alert('공사명을 입력하세요');return;}
-  const s=JSON.parse(JSON.stringify(src));s.id=uid();s.name=name;delete s.closed;if(!$('#cpImg').checked){delete s.mapImg;delete s.planImg;}
+  const s=JSON.parse(JSON.stringify(src));s.id=uid();s.name=name;delete s.closed;if(!$('#cpImg').checked){delete s.mapImg;delete s.planImg;delete s.planPdf;}
   const end=$('#cpEnd').value||today();s.report={round:+$('#cpRound').value||1,end,start:addDays(end,-(+s.freq||7)+1),date:end,opinion:'',photos:[],notes:{},hist:[]};
   S.sites.push(s);
   if($('#cpInst').checked)instsOf(id).forEach(i=>S.instruments.push(Object.assign(JSON.parse(JSON.stringify(i)),{id:uid(),siteId:s.id,initial:'',state:'정상',installDate:''})));
@@ -1330,7 +1342,9 @@ function vReport(){stampFix();setTimeout(mapFix,50);
    <div class="card"><h2>사진 · 도면</h2><p class="muted">사진은 자동으로 줄여서 저장됩니다. 위치도·평면도는 현장마다 한 번만 올리면 매 회차 그대로 쓰입니다.</p>
    <h3>1.2.2 과업대상 구간 (위치도) · 부록 계측기 평면도</h3><div class="imgs">
     ${slot(site.mapImg,'위치도'+(site.mapGeo?' (카카오맵)':''),"pickImage(d=>{rSave();const s=curSite();s.mapImg=d;delete s.mapGeo;save();vReport();})","rSave();delete curSite().mapImg;delete curSite().mapGeo;save();vReport()",null,mapHtml(site)).replace('사진 선택</button>','사진 선택</button><button class="btn sm" onclick="kmapOpen()">🗺 카카오맵</button>')}
-    ${slot(site.planImg,'계측기 평면도',"pickImage(d=>{curSite().planImg=d;save();vReport();},{max:2000})","delete curSite().planImg;save();vReport()")}</div>
+    ${(()=>{const pp=site.planPdf&&site.planPdf.pages||[];if(pp.length)return `<div class="slot"><div class="ph"><img src="${pp[0].img}"></div><div class="muted">계측기 평면도 PDF · ${esc(site.planPdf.name||'')} · ${pp.length}쪽</div><div class="row"><button class="btn sm" onclick="planPdfPick()">PDF 다시 올리기</button><button class="btn sm dan" onclick="if(confirm('평면도 PDF를 지울까요?')){rSave();delete curSite().planPdf;save();vReport();}">삭제</button></div></div>`;
+      return slot(site.planImg,'계측기 평면도',"pickImage(d=>{curSite().planImg=d;save();vReport();},{max:2000})","delete curSite().planImg;save();vReport()").replace('사진 선택</button>','사진 선택</button><button class="btn sm pri" onclick="planPdfPick()">PDF 올리기</button>');})()}</div>
+   <p class="muted" style="margin:4px 0 0">계측기 평면도는 <b>PDF로 올리면</b> 모든 쪽이 이 현장 보고서 부록 1에 매 회차 그대로 들어갑니다(가로 도면은 가로 쪽으로).</p>
    <h3>1.2.3 사진 대지 (현장 전경, 최대 4장)</h3><div class="imgs">
     ${[0,1,2,3].map(k=>{const p=r.photos[k]||{};return slot(p.img,p.cap,`pickImage(d=>{rSave();const r=rcfg(curSite());r.photos[${k}]=Object.assign(r.photos[${k}]||{},{img:d});save();vReport();})`,`rSave();rcfg(curSite()).photos[${k}]=null;save();vReport()`,'rCap'+k);}).join('')}</div></div>
    <div class="card"><h2>제5장 계측 결과 소견</h2><p class="muted">항목별 분석 소견(▪ 한 줄에 한 항목)은 <b>기본 문구</b>에 이번 측정값을 넣어 자동으로 채워집니다. 이번 회차만 고치려면 아래에서 바로 고치세요. 매번 쓰는 문구 자체를 바꾸려면 <a href="#" onclick="event.preventDefault();rSave();S.sub=S.sub||{};S.sub.admin='types';go('admin')">⚙ 관리자 › 계측항목·관리기준</a>에서 항목별로 고치고 저장하세요.</p>
@@ -2147,11 +2161,14 @@ function buildReport(site){
   /* 부록 */
   if(LY('apx')){
     m+=`<section class="pg apx-cover"><div class="apx-t">부 &nbsp; 록</div><div class="apx-s">${esc(T('apxSub'))}</div><table class="apx-l">${['계측기 평면도'].concat(types.map(t=>t.name)).map((x,k)=>`<tr><td>${k+1}.</td><td>${esc(x)}</td></tr>`).join('')}</table></section>`;
-    m+=`<section class="pg">${SEC('부록 1','계측기 평면도')}${site.planImg?`<div class="plan"><img src="${site.planImg}"></div>`:'<div class="noimg tall">계측기 평면도 (보고서 화면에서 평면도를 올려주세요)</div>'}</section>`;
+    const pp=site.planPdf&&site.planPdf.pages||[];
+    if(pp.length)pp.forEach((q,k)=>{m+=`<section class="pg plan-pg${q.land?' land':''}">${k?'':SEC('부록 1','계측기 평면도')}<div class="plan pdf"><img src="${q.img}"></div></section>`;});
+    else m+=`<section class="pg">${SEC('부록 1','계측기 평면도')}${site.planImg?`<div class="plan"><img src="${site.planImg}"></div>`:'<div class="noimg tall">계측기 평면도 (보고서 화면에서 평면도를 올려주세요)</div>'}</section>`;
     types.forEach((t,k)=>{const li=insts.filter(i=>i.typeId===t.id&&(!stAt(i,r.end)||stAt(i,r.end)==='부재'||readsOf(i.id).length));
       m+=`<section class="pg">${SEC('부록 '+(k+2),esc(t.name)+' Data Sheet')}${dataSheet(t,li,r)||'<p class="para">측정 기록 없음</p>'}</section>`;});
   }
-  const css=RCSS+`@page{@top-center{content:${cssq(title.split('').join(' '))};font-size:9pt;color:#555;border-bottom:.6pt solid #888;vertical-align:bottom;padding-bottom:2mm}@top-right{content:${cssq('제'+r.round+'회')};font-size:8pt;color:#888;vertical-align:bottom;padding-bottom:2mm}@bottom-center{content:"- " counter(page) " -";font-size:9pt;color:#555}@bottom-right{content:${cssq(co)};font-size:8pt;color:#999}}@page:first{@top-center{content:none;border:0}@top-right{content:none}@bottom-center{content:none}@bottom-right{content:none}}`;
+  const pmb=`@top-center{content:${cssq(title.split('').join(' '))};font-size:9pt;color:#555;border-bottom:.6pt solid #888;vertical-align:bottom;padding-bottom:2mm}@top-right{content:${cssq('제'+r.round+'회')};font-size:8pt;color:#888;vertical-align:bottom;padding-bottom:2mm}@bottom-center{content:"- " counter(page) " -";font-size:9pt;color:#555}@bottom-right{content:${cssq(co)};font-size:8pt;color:#999}`;
+  const css=RCSS+`@page planL{size:A4 landscape;margin:16mm 14mm 12mm;${pmb}}@page{${pmb}}@page:first{@top-center{content:none;border:0}@top-right{content:none}@bottom-center{content:none}@bottom-right{content:none}}`;
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(rName(site,'').slice(0,-1))}</title><style>${css}</style></head><body>${b}${m}</body></html>`;
 }
 const RCSS=`@page{size:A4;margin:20mm 16mm 16mm}
@@ -2200,7 +2217,7 @@ table.sinfo{margin:14mm auto 0;border-collapse:collapse;font-size:11pt;min-width
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0}.steps div{border:1px solid #b9c0c9;border-radius:6px;padding:6px 8px;font-size:9.2pt;display:flex;gap:7px;align-items:center;background:#f6f8fa}
 .steps span{background:#5b6470;color:#fff;border-radius:50%;width:19px;height:19px;flex:0 0 19px;display:flex;align-items:center;justify-content:center;font-size:8.5pt;font-weight:700}
 .map{text-align:center;margin:6px 0}.map img{max-height:120mm;border:1px solid #ccc}
-.plan{text-align:center}.plan img{max-height:225mm;border:1px solid #ccc}
+.plan{text-align:center}.plan img{max-height:225mm;border:1px solid #ccc}.plan.pdf img{width:100%;max-height:232mm;object-fit:contain;border:0}.plan-pg.land{page:planL}.plan-pg.land .plan.pdf img{max-height:160mm}
 .noimg{border:1.5px dashed #b9c0c9;color:#999;text-align:center;padding:40px 10px;margin:6px 0;border-radius:6px}.noimg.tall{padding:110px 10px}
 table.pg2{width:100%;border-collapse:separate;border-spacing:6px;table-layout:fixed}table.pg2 td{vertical-align:top;border:1px solid #b9c0c9;padding:4px}
 .pimg{height:58mm;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#f3f3f3}.pimg img{width:100%;height:100%;object-fit:cover}.pc{text-align:center;font-size:9pt;padding:3px 0 1px}
