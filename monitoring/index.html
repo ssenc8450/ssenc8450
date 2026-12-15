@@ -711,17 +711,21 @@ function incSave(id){incGrab();const P=MANP,i=S.instruments.find(x=>x.id===id),t
   MANP=null;save();toast(`${i.no}: ${n}회 저장${d?`, ${d}회 삭제`:''}`);if(bad.length)alert('확인할 내용: '+bad.join(', '));vInput();}
 /* 측정값 칸(자동 계산 항목): 비워 두면 원자료로 자동 계산, 값을 적으면 그 값이 우선(언제든 직접 수정 가능) */
 function manAuto(t,i,r,f0){const x={};rawSpec(t).forEach(c=>{if(c.k==='#v')return;const v=rawGet(r,c.k);if(v!=null)x[c.k]=v;});return Object.keys(x).length?rawCalc(t,i,x,f0):null;}
+/* 초기치 측정일: 계측기 initDate, 없으면 초기치와 같은 값을 가진 가장 이른 줄(초기치가 비면 첫 줄)의 날짜 */
+function iniDate(i){const rs=readsOf(i.id),t=typeById(i.typeId),g=r=>t.code==='SG'?rawGet(r,'#HZ'):r.value;
+  if(i.initDate&&rs.some(r=>r.date===i.initDate))return i.initDate;const h=i.initial===''||i.initial==null?null:+i.initial;
+  if(h==null){const r=t.code==='SG'?rs.find(q=>g(q)!=null):rs[0];return r?r.date:'';}const r=rs.find(q=>g(q)!=null&&Math.abs(g(q)-h)<1e-9);return r?r.date:(i.initDate||'');}
 function manSheet(i){const t=typeById(i.typeId),sp=rawSpec(t),rs=readsOf(i.id);
   const f0=t.code==='SG'?(()=>{const h=sgHz0(i);if(h!=null)return h;const r=rs.find(q=>rawGet(q,'#HZ')!=null);return r?rawGet(r,'#HZ'):null;})():null;
   const cell=(r,c)=>{if(!r)return '';if(c.k==='#K')return r.x&&r.x['#K']!=null?r.x['#K']:'';if(c.k!=='#v')return rawGet(r,c.k);if(!c.opt)return r.x&&r.x['#R']!=null?r.x['#R']:r.value;if(r.x&&r.x['#v']!=null)return r.x['#v'];
     const a=manAuto(t,i,r,f0),k=kOf(r);return a==null||Math.abs(kMul(a,k)-r.value)>1e-6?+(r.value/k).toFixed(6):'';};
   const fin=r=>r&&r.value!=null&&kOf(r)!==1?fmt(r.value,t.dec):'';
-  const spK=sp.concat([{k:'#K',h:'보정계수'}]);
+  const spK=sp.concat([{k:'#K',h:'보정계수'}]);const iniD=iniDate(i);
   const ph=(r,c)=>{if(!c.opt)return '';const a=r?manAuto(t,i,r,f0):null;return a==null?'(자동)':fmt(a,t.dec)+' (자동)';};
-  const row=(r,k)=>`<tr data-rid="${r?r.id:''}"><td><div style="display:flex;gap:4px">${mdIn(r?r.date:'',`oninput="this.closest('tr').dataset.dirty=1"`)}</div></td>${spK.map(c=>{const v=cell(r,c);return `<td><input class="mx${c.opt&&c.k==='#v'?' ov':''}${c.k==='#K'?' kf':''}" data-k="${c.k}" type="number" step="any" inputmode="decimal" value="${v==null?'':v}" placeholder="${c.k==='#K'?'1':ph(r,c)}" oninput="manCalc(this)"></td>`;}).join('')}<td class="n fin">${fin(r)}</td>
+  const row=(r,k)=>`<tr data-rid="${r?r.id:''}"><td><div style="display:flex;gap:4px">${mdIn(r?r.date:'',`oninput="this.closest('tr').dataset.dirty=1"`)}</div>${r&&iniD&&r.date===iniD?'<div class="muted" style="font-size:11px">초기치</div>':''}</td>${spK.map(c=>{const v=cell(r,c);return `<td><input class="mx${c.opt&&c.k==='#v'?' ov':''}${c.k==='#K'?' kf':''}" data-k="${c.k}" type="number" step="any" inputmode="decimal" value="${v==null?'':v}" placeholder="${c.k==='#K'?'1':ph(r,c)}" oninput="manCalc(this)"></td>`;}).join('')}<td class="n fin">${fin(r)}</td>
     <td><button class="btn sm dan" onclick="this.closest('tr').classList.toggle('del')">✕</button></td></tr>`;
   return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${esc(t.name)} ${esc(i.no)} <span class="muted" style="font-size:13px">${rs.length}회 기록</span></h2><button class="btn pri" onclick="manSave('${i.id}')">💾 저장</button></div>
-   <div class="row" style="align-items:center;gap:8px;margin:8px 0;padding:8px 10px;background:#f6f8fb;border-radius:8px"><label style="display:flex;align-items:center;gap:6px;margin:0"><b>초기치</b>${t.code==='SG'?' (초기 Reading, Hz)':` (${esc(t.unit)})`}<input id="manIni" type="number" step="any" inputmode="decimal" value="${i.initial===''||i.initial==null?'':esc(i.initial)}" placeholder="${(()=>{const r=rs[0];const v=r?(t.code==='SG'?rawGet(r,'#HZ'):r.value):null;return v==null?'비우면 첫 측정값':'비우면 첫 측정값 '+v;})()}" style="width:140px" onchange="manIni('${i.id}',this.value)"></label><span class="muted" style="font-size:12px">${t.code==='SG'?'응력은 이 초기 Hz를 기준으로 계산됩니다. 비우면 가장 이른 날짜의 Hz가 초기치가 됩니다.':'변위량·관리기준은 이 초기치 대비로 계산됩니다. 비우면 첫 측정값이 초기치입니다.'} 계측기 수정 화면의 초기치와 같은 값입니다.</span></div>
+   <div class="row" style="align-items:center;gap:8px;margin:8px 0;padding:8px 10px;background:#f6f8fb;border-radius:8px"><label style="display:flex;align-items:center;gap:6px;margin:0"><b>초기치</b>${t.code==='SG'?' (초기 Reading, Hz)':` (${esc(t.unit)})`}<input id="manIni" type="number" step="any" inputmode="decimal" value="${i.initial===''||i.initial==null?'':esc(i.initial)}" placeholder="${(()=>{const r=rs[0];const v=r?(t.code==='SG'?rawGet(r,'#HZ'):r.value):null;return v==null?'비우면 첫 측정값':'비우면 첫 측정값 '+v;})()}" style="width:140px" onchange="manIni('${i.id}')"></label><label style="display:flex;align-items:center;gap:6px;margin:0"><b>초기치 측정일</b><input id="manIniD" type="date" value="${esc(dday(iniD))}" onchange="manIni('${i.id}')"></label><span class="muted" style="font-size:12px">${t.code==='SG'?'응력은 이 초기 Hz를 기준으로 계산됩니다. 비우면 가장 이른 날짜의 Hz가 초기치가 됩니다.':'변위량·관리기준은 이 초기치 대비로 계산됩니다. 비우면 첫 측정값이 초기치입니다.'} 측정일을 바꾸면 아래 표의 초기치 줄도 그 날짜로 옮겨집니다. 계측기 수정 화면의 초기치와 같은 값입니다.</span></div>
    <p class="muted">${t.code==='T'?'A·B를 적으면 측정치 (A−B)/2가 자동 계산됩니다.':t.code==='SG'?'Reading(Hz)을 적으면 회사 엑셀 수식(Hz²×10⁻³×4.062, 변형×0.21)으로 응력이 계산됩니다. 응력을 직접 적어도 됩니다.':t.code==='V'?'X·Y·Z를 적으면 PVS = √(X²+Y²+Z²)로 계산됩니다. PVS를 직접 적어도 됩니다.':t.code==='L'?`하중(${esc(t.unit)})을 적어 주세요. 계측값(Hz²)은 엑셀에 같이 넣을 원자료입니다(선택).`:'측정값을 적어 주세요.'} 자동 계산된 값도 측정값 칸에 직접 적으면 그 값으로 바뀝니다(지우면 다시 자동). <b>보정계수</b>를 적으면 그날 잰 값 × 보정계수가 보고서·엑셀에 들어가고, 원래 잰 값과 계수는 이 표에 그대로 남습니다. 엑셀에서 가져온 값도 여기서 고칠 수 있고, 고친 줄만 저장됩니다. 날짜${curSite()&&curSite().multi?'·회차':''}이 같은 줄은 덮어씁니다${curSite()&&curSite().multi?' (하루 2회 측정은 날짜 옆 회차를 2회로 고르세요)':''}. ✕를 누른 줄은 저장할 때 지워집니다.</p>
    <div class="tw"><table class="t man"><thead><tr><th>측정일</th>${sp.map(c=>`<th>${esc(c.h)}${c.opt&&c.k==='#v'?'<div class="muted" style="font-weight:400;font-size:11px">비우면 자동 계산 · 적으면 그 값 사용</div>':''}</th>`).join('')}<th>보정계수<div class="muted" style="font-weight:400;font-size:11px">비우면 1 (보정 없음)</div></th><th>보정 후 값<div class="muted" style="font-weight:400;font-size:11px">보고서·엑셀에 쓰는 값</div></th><th></th></tr></thead><tbody id="manB">${rs.map(row).join('')}${Array.from({length:Math.max(3,8-rs.length)},()=>row(null)).join('')}</tbody></table></div>
    <div class="row" style="margin-top:8px"><button class="btn" onclick="manAdd()">+ 줄 5개 추가</button><span style="flex:1"></span><button class="btn pri" onclick="manSave('${i.id}')">💾 저장</button></div></div>`;}
@@ -736,7 +740,18 @@ function manCalc(el){const tr=el.closest('tr');tr.dataset.dirty=1;const i=S.inst
   if(!ov)return;const x=Object.assign({},xa);delete x['#v'];const v=Object.keys(x).length?rawCalc(t,i,x,f0):null;ov.placeholder=v==null?'(자동)':fmt(v,t.dec)+' (자동)';}
 function manAdd(){const i=S.instruments.find(x=>x.id===MAN);if(!i)return;const tmp=document.createElement('tbody');tmp.innerHTML=manSheet(i).match(/<tbody id="manB">([\s\S]*)<\/tbody>/)[1];
   const blanks=[...tmp.querySelectorAll('tr')].filter(tr=>!tr.dataset.rid).slice(0,1);for(let k=0;k<5;k++)$('#manB').appendChild(blanks[0].cloneNode(true));}
-function manIni(id,v){const i=S.instruments.find(x=>x.id===id);if(!i)return;v=String(v).trim();if(v!==''&&num(v)==null){alert('숫자를 입력하세요');return;}i.initial=v===''?'':num(v);const t=typeById(i.typeId);if(t.code==='SG')sgRecalc(i);save();toast(v===''?'초기치를 비웠습니다 (첫 측정값 기준)':'초기치 '+v+(t.code==='SG'?' Hz':'')+' 저장됨');vInput();}
+function manIni(id){const i=S.instruments.find(x=>x.id===id);if(!i)return;const t=typeById(i.typeId),SG=t.code==='SG';
+  const v=String($('#manIni').value).trim(),d=$('#manIniD')?$('#manIniD').value:'';if(v!==''&&num(v)==null){alert('숫자를 입력하세요');return;}
+  const od=iniDate(i);let h=v===''?null:num(v);
+  if(d){/* 같은 날 여러 회차 현장: 옛 초기치 줄의 회차는 유지 */const key=od&&dday(od)!==d?dkey(d,dtime(od)):od&&dday(od)===d?od:d;
+    let r=od?S.readings.find(q=>q.instId===i.id&&q.date===od):null;const at=S.readings.find(q=>q.instId===i.id&&q.date===key);
+    if(r&&at&&at!==r){S.readings=S.readings.filter(q=>q!==r);r=at;}else if(!r)r=at;
+    if(h==null&&r)h=SG?rawGet(r,'#HZ'):r.value;
+    if(h!=null){if(!r){r={id:uid(),instId:i.id,date:key,value:0};S.readings.push(r);}r.date=key;
+      if(SG){r.x=Object.assign({},r.x||{});r.x['#HZ']=h;delete r.x['#v'];r.value=0;}else r.value=h;}
+    i.initDate=key;if(!i.installDate||dday(i.installDate)===dday(od||''))i.installDate=d;S.readings.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);}
+  else i.initDate='';
+  i.initial=h==null?'':h;if(SG)sgRecalc(i);save();toast(h==null?'초기치를 비웠습니다 (첫 측정값 기준)':'초기치 '+h+(SG?' Hz':'')+(d?' · '+d:'')+' 저장됨');vInput();}
 function manSave(id){const i=S.instruments.find(x=>x.id===id),t=typeById(i.typeId);let n=0,d=0;const bad=[];const f0=t.code==='SG'?manFirstHz(id):null;
   document.querySelectorAll('#manB tr').forEach(tr=>{const rid=tr.dataset.rid,date=mdGet(tr.querySelector('.md'));
     if(tr.classList.contains('del')){if(rid){S.readings=S.readings.filter(r=>r.id!==rid);d++;}return;}
@@ -749,6 +764,7 @@ function manSave(id){const i=S.instruments.find(x=>x.id===id),t=typeById(i.typeI
     const xx=Object.assign(r0,x);delete xx['#v'];if(rawSpec(t).some(c=>c.k==='#v'&&!c.main)&&x['#v']!=null)xx['#v']=x['#v'];
     if(K!=null&&K!==1){xx['#K']=K;if(rawSpec(t).some(c=>c.k==='#v'&&c.main))xx['#R']=v0;}
     upsert(i.id,date,v,null,Object.keys(xx).length?xx:null);const r=S.readings.find(q=>q.instId===i.id&&q.date===date);if(r&&!Object.keys(xx).length)delete r.x;n++;});
+  if(i.initDate){/* 표에서 초기치 줄 값을 고치면 초기치도 같이 */const r=S.readings.find(q=>q.instId===i.id&&q.date===i.initDate),h=r?(t.code==='SG'?rawGet(r,'#HZ'):r.value):null;if(h!=null&&i.initial!==''&&i.initial!=null)i.initial=h;}
   if(t.code==='SG')/* 첫 Hz가 바뀌면 다른 날 응력도 다시 계산 */sgRecalc(i);
   if(!i.installDate&&readsOf(id).length)i.installDate=readsOf(id)[0].date;
   save();toast(`${i.no}: ${n}건 저장${d?`, ${d}건 삭제`:''}`);if(bad.length)alert('측정값을 계산할 수 없어 빼고 저장한 줄: '+bad.join(', '));vInput();}
