@@ -68,7 +68,7 @@ iframe.prev{width:100%;height:80vh;border:1px solid var(--line);border-radius:8p
 .toast.on{opacity:1}
 .clk{cursor:pointer}.clk:hover{background:#f5f8fc}
 .imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
-.man input{width:100%;min-width:92px;padding:6px}.man input.md{min-width:135px}.man tr.del td,.man td.del,.man th.del{opacity:.35;text-decoration:line-through}.man.inc input.pc{min-width:78px;text-align:right}.man.inc input.pc.auto{background:#f2f4f7;color:#475467;border-color:#e4e7ec}.man.inc input.md{min-width:130px}.man td{padding:3px}
+.man input{width:100%;min-width:92px;padding:6px}.man input.md{min-width:135px}.man tr.del td,.man td.del,.man th.del{opacity:.35;text-decoration:line-through}.man.inc input.pc{min-width:78px;text-align:right}.man.inc input.pc.auto.fix{background:#fff;color:#111;border-color:#f79009;box-shadow:inset 3px 0 0 #f79009}.man.inc input.pc.auto{background:#f2f4f7;color:#475467;border-color:#e4e7ec}.man.inc input.md{min-width:130px}.man td{padding:3px}
 .slot{border:1px dashed #b8c2cc;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;background:#fafbfc}
 .slot .ph{height:130px;display:flex;align-items:center;justify-content:center;background:#eef1f4;border-radius:6px;overflow:hidden;color:#888;font-size:12px}
 .slot .ph img{max-width:100%;max-height:100%;object-fit:contain}
@@ -524,7 +524,7 @@ function parseProfile(txt){const pts=[];txt.split(/\r?\n/).forEach(l=>{const a=l
 function upsert(instId,date,value,profile,x){
   let r=S.readings.find(x=>x.instId===instId&&x.date===date);
   if(!r){r={id:uid(),instId,date};S.readings.push(r);}
-  if(x)r.x=x;else if(r.x&&r.value!==value)delete r.x; /* 값을 손으로 고치면 엑셀 원자료(A·B, Hz 등)는 더 이상 맞지 않으므로 버림 */
+  if(x)r.x=x;else if(r.x&&value!=null&&r.value!==value&&!profile){const i=S.instruments.find(q=>q.id===instId),t=i&&typeById(i.typeId);if(t&&rawSpec(t).some(c=>c.k==='#v'&&c.opt))r.x['#v']=value;else delete r.x;} /* 값을 손으로 고치면 그 값이 우선 */
   if(profile){profile=profFill(profile);value=profileSummary(profile)[1];}
   r.value=value;if(profile){r.profile=profile;r.depth=profileSummary(profile)[0];}
 }
@@ -540,7 +540,7 @@ function saveInput(){
 const RAW={
   W:[{k:'#v',h:'측정치(m)',main:1}],
   SE:[{k:'#v',h:'측정치',main:1}],
-  T:[{k:'#A',h:'Instrument "A" (deg)'},{k:'#B',h:'Instrument "B" (deg)'}],
+  T:[{k:'#A',h:'Instrument "A" (deg)'},{k:'#B',h:'Instrument "B" (deg)'},{k:'#v',h:'(A-B)/2 (deg)',opt:1}],
   C:[{k:'#v',h:'Instrument Reading',main:1}],
   V:[{k:'#X',h:'X-Axis'},{k:'#Y',h:'Y-Axis'},{k:'#Z',h:'Z-Axis'},{k:'#v',h:'PVS(mm/s)',opt:1}],
   SG:[{k:'#HZ',h:'Reading(Hz)'},{k:'#v',h:'응력(MPa)',opt:1}],
@@ -550,12 +550,12 @@ const SG_K=4.062,SG_E=0.21;
 const rawSpec=t=>RAW[t.code]||[{k:'#v',h:`측정값(${t.unit})`,main:1}];
 /* 원자료 칸 찾기: 수기 입력('#A' 등) 또는 엑셀에서 가져온 머리글 */
 const RAWRE={'#A':/Instrument"?A"?|^A\(|측정치A/i,'#B':/Instrument"?B"?|^B\(/i,'#HZ':/Reading\(Hz\)|^Hz|\(Hz\)/i,'#X':/^X-?Axis/i,'#Y':/^Y-?Axis/i,'#Z':/^Z-?Axis/i};
-function rawGet(r,k){const x=r&&r.x;if(!x)return null;if(x[k]!=null)return x[k];const re=RAWRE[k];if(!re)return null;for(const key in x)if(re.test(key))return x[key];return null;}
+function rawGet(r,k){const x=r&&r.x;if(!x)return null;if(x[k]!=null)return x[k];const re=RAWRE[k];if(!re)return null;for(const key in x)if(re.test(key.replace(/\s+/g,'')))return x[key];return null;}
 function rawCalc(t,i,x,first){const n=k=>x[k]==null||x[k]===''?null:+x[k];
   switch(t.code){
-    case 'T':return n('#A')!=null&&n('#B')!=null?+((n('#A')-n('#B'))/2).toFixed(4):n('#v');
+    case 'T':return n('#v')!=null?n('#v'):n('#A')!=null&&n('#B')!=null?+((n('#A')-n('#B'))/2).toFixed(4):null;
     case 'V':return n('#v')!=null?n('#v'):(n('#X')!=null||n('#Y')!=null||n('#Z')!=null?+Math.sqrt((n('#X')||0)**2+(n('#Y')||0)**2+(n('#Z')||0)**2).toFixed(3):null);
-    case 'SG':{if(n('#v')!=null&&n('#HZ')==null)return n('#v');if(n('#HZ')==null)return n('#v');const f0=first!=null?first:n('#HZ');const st=h=>h*h*1e-3*SG_K;return +(Math.round((st(n('#HZ'))-st(f0))*SG_E*100)/100).toFixed(2);}
+    case 'SG':{if(n('#v')!=null||n('#HZ')==null)return n('#v');const f0=first!=null?first:n('#HZ');const st=h=>h*h*1e-3*SG_K;return +(Math.round((st(n('#HZ'))-st(f0))*SG_E*100)/100).toFixed(2);}
     default:return n('#v');}}
 let MAN=null;
 function manHtml(site,insts){const sel=MAN&&insts.find(i=>i.id===MAN)?MAN:null;
@@ -588,25 +588,29 @@ function incSheet(i){const t=typeById(i.typeId),P=incState(i),ks=incShown(P),nre
   const mx=c=>{const pts=Object.keys(c.vals).filter(z=>c.vals[z]!=null).map(z=>[+z,c.vals[z]]);return pts.length?profileSummary(pts):null;};
   const foot=k=>{const m=mx(P.cols[k]);return m?`${sgn(m[1],t.dec)}<div class="muted" style="font-size:11px">GL-${m[0]}m</div>`:'';};
   return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${esc(t.name)} ${esc(i.no)} <span class="muted" style="font-size:13px">${nrec}회 기록</span></h2><button class="btn pri" onclick="incSave('${i.id}')">💾 저장</button></div>
-   <p class="muted">회사 엑셀처럼 <b>행 = 심도(m)</b>, <b>열 = 측정일</b>입니다. 맨 위에 측정일을 고르고 <b>0.5·1.5·2.5…m 실측 변위(${esc(t.unit)})</b>를 적어 주세요. <b>소수점 둘째 자리까지 치면 커서가 다음 실측 심도로 자동으로 내려갑니다</b>(Enter도 같음). 회색 <b>정수 심도(1·2·3…m)는 (위 + 아래) ÷ 2로 자동 계산</b>됩니다. 하점(설치 심도)은 8.5m처럼 .5로 끝나게 적어 주세요. 엑셀에서 실측값 한 열(또는 여러 열)을 복사해 첫 칸에 붙여넣으면 .5 칸에 차례로 들어갑니다(0.5m 간격 전체를 붙여넣으면 그대로 들어갑니다). 빈 칸은 측정하지 않은 심도로 봅니다. 열 위의 ✕를 누른 측정일은 저장할 때 지워집니다.</p>
+   <p class="muted">회사 엑셀처럼 <b>행 = 심도(m)</b>, <b>열 = 측정일</b>입니다. 맨 위에 측정일을 고르고 <b>0.5·1.5·2.5…m 실측 변위(${esc(t.unit)})</b>를 적어 주세요. <b>소수점 둘째 자리까지 치면 커서가 다음 실측 심도로 자동으로 내려갑니다</b>(Enter도 같음). 회색 <b>정수 심도(1·2·3…m)는 (위 + 아래) ÷ 2로 자동 계산</b>됩니다. 자동 칸도 눌러서 직접 고칠 수 있고(주황 표시), 지우면 다시 자동 계산됩니다. 하점(설치 심도)은 8.5m처럼 .5로 끝나게 적어 주세요. 엑셀에서 실측값 한 열(또는 여러 열)을 복사해 첫 칸에 붙여넣으면 .5 칸에 차례로 들어갑니다(0.5m 간격 전체를 붙여넣으면 그대로 들어갑니다). 빈 칸은 측정하지 않은 심도로 봅니다. 열 위의 ✕를 누른 측정일은 저장할 때 지워집니다.</p>
    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><label class="muted">설치 심도(m) <input id="incD" type="number" step="any" value="${esc(i.depth||20)}" style="width:80px"></label><label class="muted">간격(m) <input id="incS" type="number" step="any" value="${esc(i.interval||0.5)}" style="width:70px"></label><button class="btn sm" onclick="incDepthSet('${i.id}')">심도 칸 다시 만들기</button>
     ${P.cols.length>12?`<button class="btn sm" onclick="incGrab();MANP.all=!MANP.all;vInput()">${P.all?'최근 12회만 보기':`이전 기록까지 모두 보기 (${P.cols.length}열)`}</button>`:''}</div>
    <div class="tw" style="max-height:70vh;overflow:auto"><table class="t man inc" onpaste="incPaste(event)" oninput="incFoot(event)" onkeydown="incKey(event)"><thead><tr><th style="position:sticky;left:0;background:#f6f8fb;z-index:2">심도(m)</th>${ks.map(k=>{const c=P.cols[k];return `<th data-c="${k}"${c.del?' class="del"':''}><div style="display:flex;gap:4px;align-items:center"><input type="date" class="md" data-c="${k}" value="${c.date}"><button class="btn sm dan" title="이 측정일 지우기" onclick="incGrab();MANP.cols[${k}].del=!MANP.cols[${k}].del;vInput()">✕</button></div></th>`;}).join('')}</tr></thead>
-    <tbody id="incB">${P.depths.map((z,j)=>{const au=isMid(+z,P.depths);return `<tr${au?' class="auto"':''}><th style="position:sticky;left:0;background:${au?'#f2f4f7':'#fff'};text-align:right">${z}${au?'<div class="muted" style="font-size:10px;font-weight:400">자동</div>':''}</th>${ks.map(k=>{const c=P.cols[k],v=c.vals[z],fx=au&&c.fixed&&c.fixed[z];return `<td${c.del?' class="del"':''}><input class="pc${au?' auto':''}" data-c="${k}" data-r="${j}" type="text" inputmode="decimal" autocomplete="off" value="${v==null?'':au?fmt(v,t.dec):v}"${au?` readonly tabindex="-1" title="${fx?'가져온 자료의 값 (그대로 둠)':'(위 + 아래) ÷ 2 자동 계산'}"`:''}></td>`;}).join('')}</tr>`;}).join('')}</tbody>
+    <tbody id="incB">${P.depths.map((z,j)=>{const au=isMid(+z,P.depths);return `<tr${au?' class="auto"':''}><th style="position:sticky;left:0;background:${au?'#f2f4f7':'#fff'};text-align:right">${z}${au?'<div class="muted" style="font-size:10px;font-weight:400">자동</div>':''}</th>${ks.map(k=>{const c=P.cols[k],v=c.vals[z],fx=au&&c.fixed&&c.fixed[z];return `<td${c.del?' class="del"':''}><input class="pc${au?' auto':''}${fx?' fix':''}" data-c="${k}" data-r="${j}" type="text" inputmode="decimal" autocomplete="off" value="${v==null?'':au&&!fx?fmt(v,t.dec):v}"${au?` tabindex="-1" title="${fx==='man'?'직접 고친 값 — 지우면 다시 (위 + 아래) ÷ 2':fx?'가져온 자료의 값 — 직접 고칠 수 있음, 지우면 (위 + 아래) ÷ 2':'(위 + 아래) ÷ 2 자동 계산 — 직접 적으면 그 값을 씀'}"`:''}></td>`;}).join('')}</tr>`;}).join('')}</tbody>
     <tfoot><tr><th style="position:sticky;left:0;background:#f6f8fb">최대 변위</th>${ks.map(k=>`<td class="n" id="incF${k}">${foot(k)}</td>`).join('')}</tr></tfoot></table></div>
    <div class="row" style="margin-top:8px"><button class="btn" onclick="incGrab();for(let k=0;k<3;k++)MANP.cols.push({rid:'',date:'',vals:{}});vInput()">+ 측정일 3개 추가</button><span style="flex:1"></span><button class="btn pri" onclick="incSave('${i.id}')">💾 저장</button></div></div>`;}
 function incGrab(){const P=MANP;if(!P)return;document.querySelectorAll('#main .inc input.md').forEach(el=>{P.cols[+el.dataset.c].date=el.value;});
   document.querySelectorAll('#incB input.pc:not(.auto)').forEach(el=>{const c=P.cols[+el.dataset.c],z=P.depths[+el.dataset.r],v=num(el.value),o=c.vals[z];if(v==null)delete c.vals[z];else c.vals[z]=v;
-    if(c.fixed&&o!==c.vals[z]){delete c.fixed[zk(+z-0.5)];delete c.fixed[zk(+z+0.5)];}});
+    if(c.fixed&&o!==c.vals[z])[zk(+z-0.5),zk(+z+0.5)].forEach(q=>{if(c.fixed[q]!=='man')delete c.fixed[q];});});
+  /* 자동 칸(정수 심도)도 직접 고칠 수 있음: 적으면 그 값, 지우면 다시 (위 + 아래) ÷ 2 */
+  document.querySelectorAll('#incB input.pc.auto').forEach(el=>{if(el.dataset.man!=='1')return;const c=P.cols[+el.dataset.c],z=P.depths[+el.dataset.r],v=num(el.value);c.fixed=c.fixed||{};
+    if(v==null)delete c.fixed[z];else{c.fixed[z]='man';c.vals[z]=v;}});
   P.cols.forEach(c=>incAuto(c,P.depths));}
 /* 소수점 둘째 자리까지 치면 다음 실측 심도(0.5→1.5→2.5…)로 커서 이동, 마지막 심도면 다음 측정일 맨 위로 */
 function incNext(el){const k=+el.dataset.c,r=+el.dataset.r;const q=[...document.querySelectorAll(`#incB input.pc:not(.auto)[data-c="${k}"]`)].find(x=>+x.dataset.r>r);
   const n=q||(()=>{const cs=[...document.querySelectorAll('#incB tr:first-child input.pc')];const j=cs.indexOf(document.querySelector(`#incB input.pc[data-c="${k}"]`));return cs[j+1]||null;})();
   if(n){n.focus();n.select();}}
 function incKey(e){const el=e.target;if(e.key==='Enter'&&el.classList&&el.classList.contains('pc')){e.preventDefault();incNext(el);}}
-function incFoot(e){const el=e.target;if(!el.classList||!el.classList.contains('pc'))return;incGrab();
+function incFoot(e){const el=e.target;if(!el.classList||!el.classList.contains('pc'))return;if(el.classList.contains('auto'))el.dataset.man='1';incGrab();
+  if(el.classList.contains('auto')){const fx=MANP.cols[+el.dataset.c].fixed||{};el.classList.toggle('fix',!!fx[MANP.depths[+el.dataset.r]]);}
   if(!el.classList.contains('auto')&&e.inputType!=='deleteContentBackward'&&/^[-+]?\d*\.\d{2}$/.test(el.value.trim()))incNext(el);const k=+el.dataset.c,c=MANP.cols[k];const i=S.instruments.find(x=>x.id===MANP.id),t=typeById(i.typeId);
-  document.querySelectorAll(`#incB input.pc.auto[data-c="${k}"]`).forEach(a=>{const v=c.vals[MANP.depths[+a.dataset.r]];a.value=v==null?'':fmt(v,t.dec);});
+  document.querySelectorAll(`#incB input.pc.auto[data-c="${k}"]`).forEach(a=>{const z=MANP.depths[+a.dataset.r];if(c.fixed&&c.fixed[z])return;const v=c.vals[z];a.value=v==null?'':fmt(v,t.dec);});
   const pts=Object.keys(c.vals).map(z=>[+z,c.vals[z]]);const f=$('#incF'+k);if(f)f.innerHTML=pts.length?(m=>`${sgn(m[1],t.dec)}<div class="muted" style="font-size:11px">GL-${m[0]}m</div>`)(profileSummary(pts)):'';}
 function incPaste(e){const el=e.target;if(!el.classList||!el.classList.contains('pc'))return;const txt=(e.clipboardData||window.clipboardData).getData('text');if(!/[\t\n]/.test(txt.trim()))return;
   e.preventDefault();incGrab();const P=MANP,ks=incShown(P);let c0=ks.indexOf(+el.dataset.c),r0=+el.dataset.r;
@@ -614,7 +618,7 @@ function incPaste(e){const el=e.target;if(!el.classList||!el.classList.contains(
   const all=P.depths.map((z,j)=>j).filter(j=>j>=r0),ed=all.filter(j=>!isMid(+P.depths[j],P.depths));
   const tgt=rows.length>ed.length?all:ed;/* 줄 수가 실측 칸보다 많으면 0.5m 간격 전체를 붙여넣은 것으로 봄 */
   rows.forEach((cells,dr)=>cells.forEach((cv,dc)=>{if(dr>=tgt.length)return;const r=tgt[dr];while(c0+dc>=ks.length){P.cols.push({rid:'',date:'',vals:{}});ks.push(P.cols.length-1);}
-    const c=P.cols[ks[c0+dc]],z=P.depths[r],v=num(cv);c.fixed=c.fixed||{};if(isMid(+z,P.depths)){if(v==null)delete c.fixed[z];else c.fixed[z]=1;}if(v==null)delete c.vals[z];else c.vals[z]=v;}));
+    const c=P.cols[ks[c0+dc]],z=P.depths[r],v=num(cv);c.fixed=c.fixed||{};if(isMid(+z,P.depths)){if(v==null)delete c.fixed[z];else c.fixed[z]='man';}if(v==null)delete c.vals[z];else c.vals[z]=v;}));
   P.cols.forEach(c=>incAuto(c,P.depths));vInput();}
 function incDepthSet(id){incGrab();const i=S.instruments.find(x=>x.id===id);const D=num($('#incD').value),st=num($('#incS').value);
   if(!(D>0)||!(st>0)){alert('설치 심도와 간격을 숫자로 적어 주세요.');return;}i.depth=D;i.interval=st;
@@ -630,23 +634,30 @@ function incSave(id){incGrab();const P=MANP,i=S.instruments.find(x=>x.id===id),t
     upsert(i.id,c.date,profileSummary(pts)[1],pts);n++;});
   if(!i.installDate&&readsOf(id).length)i.installDate=readsOf(id)[0].date;
   MANP=null;save();toast(`${i.no}: ${n}회 저장${d?`, ${d}회 삭제`:''}`);if(bad.length)alert('확인할 내용: '+bad.join(', '));vInput();}
-function manSheet(i){const t=typeById(i.typeId),sp=rawSpec(t),rs=readsOf(i.id);const calc=sp.some(c=>!c.main);
-  const row=(r,k)=>`<tr data-rid="${r?r.id:''}"><td><input type="date" class="md" value="${r?r.date:''}"></td>${sp.map(c=>{const v=r?(c.k==='#v'?(t.code==='SG'&&rawGet(r,'#HZ')!=null?'':r.value):rawGet(r,c.k)):'';return `<td><input class="mx" data-k="${c.k}" type="number" step="any" inputmode="decimal" value="${v==null?'':v}" placeholder="${c.opt?'(자동)':''}" oninput="manCalc(this)"></td>`;}).join('')}
-    ${calc?`<td class="n mv">${r?fmt(r.value,t.dec):''}</td>`:''}<td><button class="btn sm dan" onclick="this.closest('tr').classList.toggle('del')">✕</button></td></tr>`;
+/* 측정값 칸(자동 계산 항목): 비워 두면 원자료로 자동 계산, 값을 적으면 그 값이 우선(언제든 직접 수정 가능) */
+function manAuto(t,i,r,f0){const x={};rawSpec(t).forEach(c=>{if(c.k==='#v')return;const v=rawGet(r,c.k);if(v!=null)x[c.k]=v;});return Object.keys(x).length?rawCalc(t,i,x,f0):null;}
+function manSheet(i){const t=typeById(i.typeId),sp=rawSpec(t),rs=readsOf(i.id);
+  const f0=t.code==='SG'?(()=>{const r=rs.find(q=>rawGet(q,'#HZ')!=null);return r?rawGet(r,'#HZ'):null;})():null;
+  const cell=(r,c)=>{if(!r)return '';if(c.k!=='#v')return rawGet(r,c.k);if(!c.opt)return r.value;if(r.x&&r.x['#v']!=null)return r.x['#v'];
+    const a=manAuto(t,i,r,f0);return a==null||Math.abs(a-r.value)>1e-6?r.value:'';};
+  const ph=(r,c)=>{if(!c.opt)return '';const a=r?manAuto(t,i,r,f0):null;return a==null?'(자동)':fmt(a,t.dec)+' (자동)';};
+  const row=(r,k)=>`<tr data-rid="${r?r.id:''}"><td><input type="date" class="md" value="${r?r.date:''}" oninput="this.closest('tr').dataset.dirty=1"></td>${sp.map(c=>{const v=cell(r,c);return `<td><input class="mx${c.opt&&c.k==='#v'?' ov':''}" data-k="${c.k}" type="number" step="any" inputmode="decimal" value="${v==null?'':v}" placeholder="${ph(r,c)}" oninput="manCalc(this)"></td>`;}).join('')}
+    <td><button class="btn sm dan" onclick="this.closest('tr').classList.toggle('del')">✕</button></td></tr>`;
   return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${esc(t.name)} ${esc(i.no)} <span class="muted" style="font-size:13px">${rs.length}회 기록</span></h2><button class="btn pri" onclick="manSave('${i.id}')">💾 저장</button></div>
-   <p class="muted">${t.code==='T'?'A·B를 적으면 측정치 (A−B)/2가 자동 계산됩니다.':t.code==='SG'?'Reading(Hz)을 적으면 회사 엑셀 수식(Hz²×10⁻³×4.062, 변형×0.21)으로 응력이 계산됩니다. 응력을 직접 적어도 됩니다.':t.code==='V'?'X·Y·Z를 적으면 PVS = √(X²+Y²+Z²)로 계산됩니다. PVS를 직접 적어도 됩니다.':t.code==='L'?`하중(${esc(t.unit)})을 적어 주세요. 계측값(Hz²)은 엑셀에 같이 넣을 원자료입니다(선택).`:'측정값을 적어 주세요.'} 날짜가 같은 줄은 덮어씁니다. ✕를 누른 줄은 저장할 때 지워집니다.</p>
-   <div class="tw"><table class="t man"><thead><tr><th>측정일</th>${sp.map(c=>`<th>${esc(c.h)}</th>`).join('')}${calc?`<th class="n">측정값(${esc(t.unit)})</th>`:''}<th></th></tr></thead><tbody id="manB">${rs.map(row).join('')}${Array.from({length:Math.max(3,8-rs.length)},()=>row(null)).join('')}</tbody></table></div>
+   <p class="muted">${t.code==='T'?'A·B를 적으면 측정치 (A−B)/2가 자동 계산됩니다.':t.code==='SG'?'Reading(Hz)을 적으면 회사 엑셀 수식(Hz²×10⁻³×4.062, 변형×0.21)으로 응력이 계산됩니다. 응력을 직접 적어도 됩니다.':t.code==='V'?'X·Y·Z를 적으면 PVS = √(X²+Y²+Z²)로 계산됩니다. PVS를 직접 적어도 됩니다.':t.code==='L'?`하중(${esc(t.unit)})을 적어 주세요. 계측값(Hz²)은 엑셀에 같이 넣을 원자료입니다(선택).`:'측정값을 적어 주세요.'} 자동 계산된 값도 측정값 칸에 직접 적으면 그 값으로 바뀝니다(지우면 다시 자동). 엑셀에서 가져온 값도 여기서 고칠 수 있고, 고친 줄만 저장됩니다. 날짜가 같은 줄은 덮어씁니다. ✕를 누른 줄은 저장할 때 지워집니다.</p>
+   <div class="tw"><table class="t man"><thead><tr><th>측정일</th>${sp.map(c=>`<th>${esc(c.h)}${c.opt&&c.k==='#v'?'<div class="muted" style="font-weight:400;font-size:11px">비우면 자동 계산 · 적으면 그 값 사용</div>':''}</th>`).join('')}<th></th></tr></thead><tbody id="manB">${rs.map(row).join('')}${Array.from({length:Math.max(3,8-rs.length)},()=>row(null)).join('')}</tbody></table></div>
    <div class="row" style="margin-top:8px"><button class="btn" onclick="manAdd()">+ 줄 5개 추가</button><span style="flex:1"></span><button class="btn pri" onclick="manSave('${i.id}')">💾 저장</button></div></div>`;}
 function manRowX(tr){const x={};tr.querySelectorAll('.mx').forEach(el=>{const v=num(el.value);if(v!=null)x[el.dataset.k]=v;});return x;}
 function manFirstHz(id,tb){/* 변형률계 초기 Hz: 가장 이른 날짜 줄 */let best=null;(tb||document).querySelectorAll('#manB tr').forEach(tr=>{if(tr.classList.contains('del'))return;const d=tr.querySelector('.md').value,x=manRowX(tr);if(d&&x['#HZ']!=null&&(!best||d<best.d))best={d,h:x['#HZ']};});
   if(best)return best.h;const r=readsOf(id).find(q=>rawGet(q,'#HZ')!=null);return r?rawGet(r,'#HZ'):null;}
-function manCalc(el){const tr=el.closest('tr'),i=S.instruments.find(x=>x.id===MAN);if(!i)return;const t=typeById(i.typeId);const td=tr.querySelector('.mv');if(!td)return;
-  const v=rawCalc(t,i,manRowX(tr),t.code==='SG'?manFirstHz(i.id):null);td.textContent=v==null?'':fmt(v,t.dec);}
+function manCalc(el){const tr=el.closest('tr');tr.dataset.dirty=1;const i=S.instruments.find(x=>x.id===MAN);if(!i)return;const t=typeById(i.typeId);const ov=tr.querySelector('.ov');if(!ov)return;
+  const x=manRowX(tr);delete x['#v'];const v=Object.keys(x).length?rawCalc(t,i,x,t.code==='SG'?manFirstHz(i.id):null):null;ov.placeholder=v==null?'(자동)':fmt(v,t.dec)+' (자동)';}
 function manAdd(){const i=S.instruments.find(x=>x.id===MAN);if(!i)return;const tmp=document.createElement('tbody');tmp.innerHTML=manSheet(i).match(/<tbody id="manB">([\s\S]*)<\/tbody>/)[1];
   const blanks=[...tmp.querySelectorAll('tr')].filter(tr=>!tr.dataset.rid).slice(0,1);for(let k=0;k<5;k++)$('#manB').appendChild(blanks[0].cloneNode(true));}
 function manSave(id){const i=S.instruments.find(x=>x.id===id),t=typeById(i.typeId);let n=0,d=0;const bad=[];const f0=t.code==='SG'?manFirstHz(id):null;
   document.querySelectorAll('#manB tr').forEach(tr=>{const rid=tr.dataset.rid,date=tr.querySelector('.md').value;
     if(tr.classList.contains('del')){if(rid){S.readings=S.readings.filter(r=>r.id!==rid);d++;}return;}
+    if(rid&&!tr.dataset.dirty)return; /* 손대지 않은 줄(엑셀에서 가져온 값 등)은 그대로 둠 */
     const x=manRowX(tr);if(!date){if(Object.keys(x).length)bad.push('날짜 없는 줄');return;}if(!Object.keys(x).length)return;
     const v=rawCalc(t,i,x,f0);if(v==null){bad.push(date);return;}
     if(rid){const old=S.readings.find(r=>r.id===rid);if(old&&old.date!==date)S.readings=S.readings.filter(r=>r!==old);}
@@ -1005,7 +1016,8 @@ function addRead1(id){const d=$('#nrD').value,v=num($('#nrV').value);if(!d||v==n
   if(ex){if(!confirm(`${d}에 이미 값(${ex.value})이 있습니다. 바꿀까요?`))return;ex.value=v;}else S.readings.push({id:uid(),instId:id,date:d,value:v});
   if((i.initial===''||i.initial==null)&&typeById(i.typeId).basis==='change'&&confirm('초기치가 비어 있습니다. 이 값을 초기치로 할까요?'))i.initial=v;
   save();render();toast('저장됨');setTimeout(()=>$('#nrV')&&$('#nrV').focus(),50);}
-function editRead(rid,v){const r=S.readings.find(x=>x.id===rid),n=num(v);if(!r||n==null)return;if(r.x&&r.value!==n)delete r.x;r.value=n;save();render();toast('수정됨');}
+function editRead(rid,v){const r=S.readings.find(x=>x.id===rid),n=num(v);if(!r||n==null)return;
+  if(r.x&&r.value!==n){const i=S.instruments.find(x=>x.id===r.instId),t=i&&typeById(i.typeId);if(t&&rawSpec(t).some(c=>c.k==='#v'&&c.opt))r.x['#v']=n;}r.value=n;save();render();toast('수정됨');}
 function delRead(rid){if(!confirm('이 측정 기록을 삭제할까요?'))return;S.readings=S.readings.filter(r=>r.id!==rid);save();render();}
 function addLog(id){const i=S.instruments.find(x=>x.id===id),t=$('#lgT').value.trim();if(!t)return;(i.log=i.log||[]).push({id:uid(),date:$('#lgD').value||today(),text:t});save();render();}
 function delLog(id,lid){const i=S.instruments.find(x=>x.id===id);if(!confirm('이 이력을 지울까요?'))return;i.log=(i.log||[]).filter(l=>l.id!==lid);save();render();}
@@ -1890,7 +1902,7 @@ function tplWrite(W,T,site,until,sheetName,X){const t=T.t,L=T.P.L,i0=T.insts[0],
   fitRows(rs.length);
   rs.forEach((x,j)=>{const r=L.d0+j,p=rs[j-1];const m=new Map([[L.dateCol,{v:ymdSerial(x.date),data:true}]]);const raw=Object.assign({},x.x||{});
     L.cols.forEach(col=>{const c=col.c;
-      if(col.role==='value'){m.set(c,{v:num(x.value),data:true});return;}
+      if(col.role==='value'){m.set(c,{v:num(x.value),data:true,force:!!(x.x&&x.x['#v']!=null&&!/^(W|SE|C|L)$/.test(t.code))});return;}
       const rk=col.key&&!(col.key in raw)?Object.keys(RAWRE).find(k=>raw[k]!=null&&RAWRE[k].test(col.key)):null;if(rk)raw[col.key]=raw[rk];
       if(col.key&&col.key in raw){const v=raw[col.key];m.set(c,{v:typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)?ymdSerial(v):v,data:true});return;}
       let v=null;switch(col.role){case 'value':m.set(c,{v:num(x.value),data:true});return;case 'days':v=daysBetween(rs[0].date,x.date);break;case 'change':v=x.value-s0;break;case 'prev':v=p?x.value-p.value:0;break;
