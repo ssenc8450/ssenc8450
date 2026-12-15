@@ -3787,7 +3787,7 @@ function openMsrReport(curSite){
     f.contentWindow.msrOpen(name);
   } else {
     f.onload = function(){ f._ready = true; };
-    f.src = 'monitoring/index.html?embed=1' + (name ? '&site=' + encodeURIComponent(name) : '');
+    f.src = 'monitoring/index.html?embed=1&v=' + Date.now() + (name ? '&site=' + encodeURIComponent(name) : '');
   }
   try { if(typeof logAction==='function') logAction('열기','계측보고서', name || '전체'); } catch(e){}
 }
