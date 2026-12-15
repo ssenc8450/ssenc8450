@@ -1738,11 +1738,21 @@ function finBullets(t,ss,site){const r=rcfg(site),u=vunit(t),nm=finName(t);
   let pv='';if(t.mode==='profile'){/* 지중경사계: 마지막 측정의 전회 대비 변화량 */const pr=[];F.forEach(({s})=>{const by=[];readsOf(s.inst.id,r.end).forEach(q=>{if(by.length&&dday(by[by.length-1].date)===dday(q.date))by[by.length-1]=q;else by.push(q);});
     if(by.length<2)return;const a=by[by.length-2],b=by[by.length-1],v=shownOf(s.inst,t,b)-shownOf(s.inst,t,a);if(isFinite(v))pr.push({d:dday(a.date),v});});
     if(pr.length){const lo=Math.min(...pr.map(x=>x.v)),hi=Math.max(...pr.map(x=>x.v)),ds=[...new Set(pr.map(x=>x.d))];pv=`, 전회${ds.length===1?`(${(+ds[0].slice(5,7))}.${ds[0].slice(8,10)}.)`:''} 대비 변화량은 ${lo===hi?sgn(lo,t.dec)+u:`${sgn(lo,t.dec)}${u} ~ ${sgn(hi,t.dec)}${u}`}`;}}
-  return [`${t.name} ${F.length}개소에 대하여 계측기간 동안 측정·분석한 결과, ${t.basis==='value'?'계측기간 중 '+nm:'초기치 대비 '+(E?'최종 ':'누적 ')+nm}은 ${rg(vals)}${pv}로 ${jd}`];}
+  const res=`${t.basis==='value'?'계측기간 중 '+nm:'초기치 대비 '+(E?'최종 ':'누적 ')+nm}은 ${rg(vals)}${pv}로 ${jd}`;
+  /* 주간 소견 양식이 여러 줄이면(목적 / 결과 / 현장담당자 육안 관찰…) 결과 줄만 최종 결과로 바꾸고 나머지 줄은 그대로 */
+  const NEED=/\{(범위|측정범위|최대|허용비|판정|전회|기준비)\}/,V={'항목':t.name,'개소':F.length,'목적':t.goal||'계측 대상의 거동을','금주':'계측기간','주간':'주간'};
+  const tl=opTpl(t).split('\n').map(x=>x.trim().replace(/^[▪■·\-]\s*/,'')).filter(Boolean);
+  if(tl.length<2)return [`${t.name} ${F.length}개소에 대하여 계측기간 동안 측정·분석한 결과, ${res}`];
+  const one=`${t.name} ${F.length}개소에 대하여 계측기간 동안 측정·분석한 결과, ${res}`;
+  const L=[];let done=false;tl.forEach((x,j)=>{if(NEED.test(x)){if(!done){done=true;L.push(j===0?one:res);}return;}
+    L.push(x.replace(/\{([^{}]+)\}/g,(m0,k)=>k in V?String(V[k]):m0).replace(/\(\s*\)/g,'').replace(/\s{2,}/g,' ').replace(/\s+([,.])/g,'$1'));});
+  if(!done)L.splice(1,0,res);
+  return L;}
 function finOpinion(site){const r=rcfg(site),insts=instsOf(site.id),L=[];let k=1,fmax=0,hmax=0,allEnd=true;const per=[];
   S.types.forEach(t=>{const ss=insts.filter(i=>i.typeId===t.id).map(i=>statusOf(i,r.end));const F=ss.map(s=>finInfo(s,t,r.end)).filter(Boolean);if(!F.length)return;
     F.forEach(f=>{fmax=Math.max(fmax,f.fl);hmax=Math.max(hmax,f.hl);});const v=(t.basis==='value'?F.map(f=>f.mx&&f.mx.v):F.map(f=>f.fv)).filter(x=>x!=null&&isFinite(x));if(!v.length)return;
-    if(!finEnd(ss))allEnd=false;const lo=fmt(Math.min(...v),t.dec),hi=fmt(Math.max(...v),t.dec),u=vunit(t);per.push(`   - ${t.name} : ${t.basis==='value'?'최대':finEnd(ss)?'최종':'누적'} ${lo===hi?lo+u:`${lo}${u} ~ ${hi}${u}`}`);});
+    if(!finEnd(ss))allEnd=false;const lo=fmt(Math.min(...v),t.dec),hi=fmt(Math.max(...v),t.dec),u=vunit(t);const tl=Math.max(...F.map(f=>f.fl||0)),over=ss.filter((s,j)=>{const f=finInfo(s,t,r.end);return f&&f.fl>=1;}).map(s=>s.inst.no);
+    per.push(`   - ${t.name} : ${t.basis==='value'?'최대 ':''}${lo===hi?lo+u:`${lo}${u} ~ ${hi}${u}`} (${tl>0?`${ST[tl].k} — ${over.join(', ')}`:'1차 관리기준치 이내'}${finEnd(ss)?', 계측 종료':''})`);});
   L.push(`${k++}. 계측기간(${kdot(r.start)} ~ ${kdot(r.end)}) 동안 측정·분석한 결과, `+(fmax>0?`${allEnd?'최종':'최근'} 계측 결과 ${fmax}차 관리기준치를 초과한 계측기가 있어 해당 구간 주변 지반·시설물에 대한 점검 및 지속적인 관찰이 필요한 것으로 판단된다.`:hmax>0?'계측기간 중 일부 계측기에서 관리기준치를 초과한 바 있으나, '+(allEnd?'최종':'최근')+' 계측 결과 전 계측기가 1차 관리기준치 이내로 나타나 흙막이 가시설 및 주변 지반·인접 구조물은 안정한 상태로 판단된다.':'전 계측기가 1차 관리기준치 이내로 관리되어 흙막이 가시설 및 주변 지반·인접 구조물은 안정한 상태로 판단된다.'));
   L.push(...per);
   if(T('opEndF').trim())L.push(`${k++}. ${T('opEndF').trim()}`);return L.join('\n');}
