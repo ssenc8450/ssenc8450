@@ -214,7 +214,8 @@ function load(obj){
   /* 이력에 「계측 종료」만 적고 상태는 정상으로 남은 계측기 → 종료로 */
   (S.instruments||[]).forEach(i=>{if(i.state&&i.state!=='정상')return;const g=(i.log||[]).filter(l=>/계측\s*종료/.test(l.text||'')).slice(-1)[0];if(g&&/^계측\s*종료$/.test(String(g.text).trim())){i.state='종료';i.endDate=g.date;}});
 }
-function save(){saveLocal();if(typeof syncSoon==='function')syncSoon();}
+let RTMP=0;/* 지난 회차 파일을 만드는 동안(회차 설정을 잠깐 바꿔 둠)에는 저장하지 않음 */
+function save(){if(RTMP)return;saveLocal();if(typeof syncSoon==='function')syncSoon();}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S,(k,v)=>{if(IDB&&typeof v==='string'&&(v.startsWith('data:image')||v.startsWith('data:application/vnd.openxml'))){const r=imgKey(v);if(!IMGC[r]){IMGC[r]=v;idbPut(r,v);}return r;}return v;}));}catch(e){alert('저장 공간이 부족합니다. 사진 수를 줄이거나 백업 후 오래된 현장을 정리하세요.');}}
 const typeById=id=>S.types.find(t=>t.id===id);
 const siteById=id=>S.sites.find(s=>s.id===id);
@@ -1359,7 +1360,7 @@ function summaryHtml(ss){const co=esc(S.settings.company||'');
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>전 현장 계측 현황</title><style>@page{size:A4 landscape;margin:14mm}body{font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;color:#191919;-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{font-size:20px;margin:0 0 4px}.m{color:#555;font-size:12px;margin-bottom:12px}table{border-collapse:collapse;width:100%;font-size:11.5px}th,td{border:1px solid #9aa3ad;padding:5px 6px;text-align:center}th{background:#e9edf2;white-space:nowrap}</style></head><body><h1>전 현장 계측 현황</h1><div class="m">${co} · 기준일 ${today()} · ${ss.length}개 현장</div><table><tr><th>No</th><th>공사명</th><th>회차</th><th>계측 기간</th><th>계측기</th><th>회차 측정</th><th>계측 항목</th><th>종합 판정</th><th>관리기준 초과</th><th>담당</th></tr>${rows}</table></body></html>`;}
 function batchSummary(){const ss=bSel().length?bSel():S.sites.filter(s=>!s.closed);printDoc(summaryHtml(ss));}
 function batchNext(){const ss=bSel();if(!ss.length){alert('현장을 고르세요');return;}if(!confirm(`${ss.length}개 현장을 각각 다음 회차로 넘깁니다. 현재 회차는 발행 이력에 기록되고, 소견은 비워집니다.`))return;ss.forEach(advRound);save();closeDlg();render();toast('다음 회차로 넘겼습니다');}
-function advRound(site){const r=rcfgW(site),f=+site.freq||7,lv=siteInfo(site).lv;r.hist=r.hist||[];r.hist.push({round:r.round,start:r.start,end:r.end,date:r.date,lv,at:today()});
+function advRound(site){const r=rcfgW(site),f=+site.freq||7,lv=siteInfo(site).lv;r.hist=r.hist||[];r.hist=r.hist.filter(h=>h.round!==r.round);r.hist.push({round:r.round,start:r.start,end:r.end,date:r.date,lv,at:today(),opinion:r.opinion||'',ops:JSON.parse(JSON.stringify(r.ops||{})),notes:JSON.parse(JSON.stringify(r.notes||{}))});
   r.round++;r.start=addDays(r.end,1);r.end=addDays(r.end,f);r.date=r.end;r.opinion='';r.notes={};r.ops={};}
 function editSite(id){
   const s=id?siteById(id):{freq:7};
@@ -1534,7 +1535,7 @@ function vReport(){stampFix();setTimeout(mapFix,50);{const s0=curSite(),a=s0&&(s
     ${types.map(t=>{const g=opGen(site,t),o=r.ops&&r.ops[t.id],ed=o!=null&&o.trim();return `<label style="display:block;margin-bottom:10px"><span class="row" style="justify-content:space-between"><b>${esc(t.name)} 분석 소견</b><span class="muted" id="opst_${t.id}">${ed?'✎ 이번 회차 직접 수정함':'기본 문구 자동'}</span></span><textarea data-op="${t.id}" data-gen="${esc(g)}" style="min-height:110px">${esc(ed?sgFix(t,o):g)}</textarea>${ed?`<button class="btn sm" style="margin-top:4px" onclick="event.preventDefault();delete rcfg(curSite()).ops['${t.id}'];save();vReport()">↺ 기본 문구로 되돌리기</button>`:''}</label>`;}).join('')}
     <h3>종합 분석 소견</h3><textarea id="rOp" style="min-height:140px" placeholder="비워두면 자동 작성된 소견이 들어갑니다">${esc(opClean(r.opinion,site))}</textarea>
     <div class="row" style="margin-top:8px"><button class="btn" onclick="rSave();$('#rOp').value=autoOpinion(curSite());rSave();rPreview()">✨ 종합 소견 자동 작성</button></div></div>
-   <div class="card"><div class="row"><button class="btn" onclick="rPreview()">↻ 미리보기</button><button class="btn pri" onclick="rPrint()">🖨 인쇄 / PDF</button><button class="btn" onclick="rHtml()">HTML 저장</button><button class="btn" onclick="rHwpx()">📝 한글(HWPX) 저장</button><button class="btn pri" onclick="rAll()">📦 이번 회차 전부 받기 (한글+엑셀)</button><button class="btn" onclick="dsDialog()">📊 엑셀 데이터시트 (회사 양식)</button><button class="btn" onclick="rCsv()">엑셀(CSV) 저장</button><span style="flex:1"></span>${isFin(site)?'':'<button class="btn" onclick="rNext()">다음 회차로 ›</button>'}</div>
+   ${roundCard(site)}<div class="card"><div class="row"><button class="btn" onclick="rPreview()">↻ 미리보기</button><button class="btn pri" onclick="rPrint()">🖨 인쇄 / PDF</button><button class="btn" onclick="rHtml()">HTML 저장</button><button class="btn" onclick="rHwpx()">📝 한글(HWPX) 저장</button><button class="btn pri" onclick="rAll()">📦 이번 회차 전부 받기 (한글+엑셀)</button><button class="btn" onclick="dsDialog()">📊 엑셀 데이터시트 (회사 양식)</button><button class="btn" onclick="rCsv()">엑셀(CSV) 저장</button><span style="flex:1"></span>${isFin(site)?'':'<button class="btn" onclick="rNext()">다음 회차로 ›</button>'}</div>
    <p class="muted">PDF로 저장하려면 인쇄 창에서 대상을 'PDF로 저장'으로 고르세요. 용지 A4, 여백 '기본값', '배경 그래픽' 체크를 권장합니다.</p></div>
    <iframe class="prev" id="rFrame" title="보고서 미리보기"></iframe>`;
   document.querySelectorAll('#main input,#main textarea').forEach(el=>{if(el.type!=='file')el.addEventListener('change',()=>{rSave();rPreview();});});
@@ -2617,18 +2618,42 @@ function navPad(){try{if(window.parent===window)return;const bn=window.parent.do
 if(EMBED){navPad();setTimeout(navPad,800);window.addEventListener('resize',navPad);}
 /* 앱이 이 화면을 다시 열 때 호출: 해당 현장으로 바꾸고 새 계측값을 가져옴 */
 /* 현장관리 앱에서 바로 받기: 그 현장의 이번 회차 한글 보고서·엑셀을 만들어 돌려줌 (내려받기는 앱 쪽에서) — kind: hwpx | xlsx | all */
+/* 한글 보고서·엑셀 만들기 (kind: hwpx | xlsx | all) — 지금 회차 설정(rcfg) 기준 */
+async function exportFiles(site,kind){const r=rcfg(site),note=[],lib=await hwpxLib();
+  if(kind==='hwpx')return {name:rName(site,'hwpx'),data:await reportHwpx(site),type:'application/hwp+zip',note};
+  await loadXLSX();const books=dsBooks(site,r.end);
+  if(kind==='xlsx'&&!books.length)throw new Error('이 회차에는 엑셀로 만들 측정 기록이 없습니다.');
+  if(kind==='xlsx'&&books.length===1)return {name:books[0].name,data:await dsBuild(site,books[0],r.end,note),type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',note};
+  const z=new lib.JSZip();if(kind!=='xlsx')z.file(rName(site,'hwpx'),await reportHwpx(site));
+  for(const b of books)z.file(b.name,await dsBuild(site,b,r.end,note));
+  return {name:kind==='xlsx'?rName(site,'zip').replace(/\.zip$/,'_엑셀.zip'):rName(site,'zip'),data:await z.generateAsync({type:'uint8array',compression:'DEFLATE'}),type:'application/zip',note};}
+/* 회차 목록: 지금 회차부터 1회까지. 발행 이력이 있으면 그 기간·소견, 없으면 측정주기로 거꾸로 계산 */
+function roundList(site){const r=rcfgW(site),f=+site.freq||7,H={};(r.hist||[]).forEach(h=>{H[h.round]=h;});const out=[];
+  for(let k=r.round;k>=1;k--){if(k===r.round){out.push({round:k,start:r.start,end:r.end,date:r.date,cur:1});continue;}
+    const h=H[k];if(h){out.push(Object.assign({},h,{saved:1}));continue;}const end=addDays(r.end,-(r.round-k)*f);out.push({round:k,start:addDays(end,-f+1),end,date:end});}
+  return out;}
+/* 그 회차 설정으로 잠깐 바꿔 파일을 만들고 원래대로 */
+async function withRound(site,R,fn){if(R.cur)return await fn();const r=rcfgW(site),K=['round','start','end','date','opinion','ops','notes'],bak={};K.forEach(k=>bak[k]=r[k]);
+  RTMP++;try{Object.assign(r,{round:R.round,start:R.start,end:R.end,date:R.date,opinion:R.opinion||'',ops:JSON.parse(JSON.stringify(R.ops||{})),notes:JSON.parse(JSON.stringify(R.notes||{}))});return await fn();}
+  finally{K.forEach(k=>{if(bak[k]===undefined)delete r[k];else r[k]=bak[k];});RTMP--;}}
+let RDL_BUSY=0;
+async function rRoundDl(k,kind){if(RDL_BUSY){toast('지금 파일을 만드는 중입니다');return;}rSave();const site=curSite(),R=roundList(site)[k];if(!R)return;
+  RDL_BUSY=1;const bt=document.querySelectorAll(`[data-rdl="${k}"]`);bt.forEach(b=>b.disabled=true);toast(`제${R.round}회 ${kind==='hwpx'?'한글 보고서':kind==='xlsx'?'엑셀':'한글+엑셀'} 만드는 중…`);
+  try{const res=await withRound(site,R,()=>exportFiles(site,kind));download(res.name,res.data,res.type);toast('저장: '+res.name);if(res.note.length)alert(res.note.join('\n'));}
+  catch(e){console.error(e);alert('파일을 만들지 못했습니다: '+(e&&e.message||e));}
+  finally{RDL_BUSY=0;bt.forEach(b=>b.disabled=false);}}
+function roundCard(site){if(isFin(site))return '';const L=roundList(site),N=S._rlAll?L.length:Math.min(L.length,6);
+  const row=(R,k)=>`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:7px 8px;border-bottom:1px solid #e5e9ef;${R.cur?'background:#eef6ff;border-radius:6px;':''}"><div style="flex:1 1 170px;min-width:0"><b>제${R.round}회</b>${R.cur?' <span class="muted" style="font-size:11px">(지금)</span>':''} <span class="muted" style="font-size:12px;white-space:nowrap">${kdot(R.start)} ~ ${kdot(R.end)}</span></div>
+    <div style="display:flex;gap:4px;flex-wrap:nowrap"><button class="btn sm pri" data-rdl="${k}" onclick="rRoundDl(${k},'all')">📦 전부</button><button class="btn sm" data-rdl="${k}" onclick="rRoundDl(${k},'hwpx')">📝 한글</button><button class="btn sm" data-rdl="${k}" onclick="rRoundDl(${k},'xlsx')">📊 엑셀</button></div></div>`;
+  return `<div class="card" id="roundCard"><h2>📥 회차별 받기 <span class="muted" style="font-size:12px;font-weight:400">— 회차마다 그 기간의 한글 보고서·엑셀</span></h2>
+   <div>${L.slice(0,N).map(row).join('')}</div>
+   ${L.length>6?`<div style="text-align:center;margin-top:6px"><button class="btn sm" onclick="rSave();S._rlAll=!S._rlAll;vReport()">${S._rlAll?'접기':`이전 회차 더 보기 (${L.length-6}개)`}</button></div>`:''}
+   <p class="muted" style="margin:6px 0 0;font-size:12px">지난 회차는 그 회차 마지막 날까지의 측정값으로 다시 만듭니다. 소견은 '다음 회차로' 넘길 때 저장된 것이 있으면 그대로, 없으면 자동 문구로 들어갑니다.</p></div>`;}
 window.msrExport=async function(name,kind){for(let i=0;i<150&&!(S&&S.types);i++)await new Promise(r=>setTimeout(r,100));/* 처음 불러올 때 저장값 읽기 끝날 때까지 */
   try{await cloudSync({pullOnly:true,render:false});}catch(e){}
   try{if(name)appEntry(name);appSyncAll();}catch(e){console.warn(e);}
   const site=curSite();if(!site||(name&&site.link!==name&&site.name!==name))throw new Error('계측 보고서에 이 현장이 없습니다. 먼저 「📑 보고서」를 한 번 열어 계측기를 등록해 주세요.');
-  const r=rcfg(site),note=[],lib=await hwpxLib();
-  if(kind==='hwpx')return {name:rName(site,'hwpx'),data:await reportHwpx(site),type:'application/hwp+zip',note};
-  await loadXLSX();const books=dsBooks(site,r.end);
-  if(kind==='xlsx'&&books.length===1)return {name:books[0].name,data:await dsBuild(site,books[0],r.end,note),type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',note};
-  const z=new lib.JSZip();if(kind!=='xlsx')z.file(rName(site,'hwpx'),await reportHwpx(site));
-  for(const b of books)z.file(b.name,await dsBuild(site,b,r.end,note));
-  if(kind==='xlsx'&&!books.length)throw new Error('이번 회차 엑셀로 만들 측정 기록이 없습니다.');
-  return {name:kind==='xlsx'?rName(site,'zip').replace(/\.zip$/,'_엑셀.zip'):rName(site,'zip'),data:await z.generateAsync({type:'uint8array',compression:'DEFLATE'}),type:'application/zip',note,round:r.round};};
+  return await exportFiles(site,kind);};
 window.msrOpen=async function(name){try{await cloudSync({pullOnly:true,render:false});}catch(e){}try{if(name)appEntry(name);appSyncAll();}catch(e){console.warn(e);}render();window.scrollTo(0,0);cloudSync();};
 /* ================= 현장관리 앱 연동 =================
    같은 주소(사이트)의 현장관리 앱이 브라우저에 저장한 'hyunjang_v4'를 읽어
@@ -2748,7 +2773,7 @@ async function cloudPush(){const idx=Object.assign({},SY.idx||{});let changed=fa
 function syUI(st,msg){syState={st,msg,at:st==='ok'?new Date():syState.at};const el=$('#syncSt');if(!el)return;
   el.textContent=st==='ok'?'☁ 동기화됨 '+syState.at.toTimeString().slice(0,5):st==='busy'?'☁ 동기화 중…':st==='login'?'☁ 로그인 필요':st==='err'?'⚠ 동기화 실패':st==='off'?'':'☁';
   el.title=msg||'';el.style.color=st==='err'||st==='login'?'#f59e0b':'';}
-async function cloudSync(opt){opt=opt||{};
+async function cloudSync(opt){opt=opt||{};if(RTMP){syncSoon();return;}
   if(!fbHost()){syUI('off');return;}
   if(!fbw()){syUI('login','현장관리 앱에서 구글 로그인을 하면 컴퓨터·휴대폰이 같은 자료를 씁니다.');return;}
   if(syBusy){syQueued=true;return;}syBusy=true;syUI('busy');
