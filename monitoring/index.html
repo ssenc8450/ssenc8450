@@ -1792,7 +1792,7 @@ function finOpinion(site){const r=rcfg(site),insts=instsOf(site.id),L=[];let k=1
   L.push(`${k++}. 계측기간(${kdot(r.start)} ~ ${kdot(r.end)}) 동안 측정·분석한 결과, `+(fmax>0?`${allEnd?'최종':'최근'} 계측 결과 ${fmax}차 관리기준치를 초과한 계측기가 있어 해당 구간 주변 지반·시설물에 대한 점검 및 지속적인 관찰이 필요한 것으로 판단된다.`:hmax>0?'계측기간 중 일부 계측기에서 관리기준치를 초과한 바 있으나, '+(allEnd?'최종':'최근')+' 계측 결과 전 계측기가 1차 관리기준치 이내로 나타나 흙막이 가시설 및 주변 지반·인접 구조물은 안정한 상태로 판단된다.':'전 계측기가 1차 관리기준치 이내로 관리되어 흙막이 가시설 및 주변 지반·인접 구조물은 안정한 상태로 판단된다.'));
   L.push(...per);
   if(T('opEndF').trim())L.push(`${k++}. ${T('opEndF').trim()}`);return L.join('\n');}
-function ch5Final(t,ss,site){const r=rcfg(site),prof=t.mode==='profile',useH=!!t.hCoef,ratio=t.basis==='ratio',val=t.basis==='value',d=vdec(t),u=vunit(t),nm=finName(t).replace(' 변화량','');const E=finEnd(ss),W=E?'최종':'누적',LV=E?'최종값':'최근값';
+function ch5Final(t,ss,site){const r=rcfg(site),prof=t.mode==='profile',useH=!!t.hCoef,ratio=t.basis==='ratio',val=t.basis==='value',d=vdec(t),u=vunit(t),nm=finName(t).replace(' 변화량','');const E=finEnd(ss),W=E?'최종':'누적',LV='최종값';
   const anyAbs=ss.some(s=>s.c);const critStr=s=>s.c?s.c.map(v=>critCell(t,v,s.inst)):(s.rc?s.rc.map(v=>t.rateDays==1?`${fmt(v,d)}${u}/<br>day`:`${fmt(v,d)}${u}<br>(${t.rateDays}일)`):['-','-','-']);
   const cs=ss.map(s=>critStr(s).join('|'));const merge=cs.every(x=>x===cs[0]);
   const showIF=!val,showW=!prof&&t.code!=='SG';/* 지중경사계·변형률계는 주간 최대 변화량 칸 없음 */const nc=1+(useH?1:0)+(showIF?2:0)+(val?0:1)+(prof?1:0)+(showW?1:0)+3+1;
