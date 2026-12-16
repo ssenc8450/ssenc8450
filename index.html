@@ -4221,7 +4221,36 @@ let graphSelectedLabels = [];
 let missingOpen = false;
 
 // ── Storage ──
+// 현장 '마지막 업데이트' 시각: 열려 있는 현장의 기록·날짜·메모·사진이 바뀌면 site.updatedAt 갱신
+function _siteSig(site){
+  var ph = site.photos||{}, pc = Object.keys(ph).sort().map(function(k){ return k+':'+((ph[k]||[]).length); }).join(',');
+  var str = JSON.stringify([site.records||[], site.dates||[], site.memos||{}, pc]);
+  var h = 2166136261;
+  for(var i=0;i<str.length;i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return str.length+':'+(h>>>0);
+}
+function siteTouchCheck(){
+  try {
+    if(!state || !state.sites) return;
+    var m = window._siteSigs || (window._siteSigs = {});
+    var idx = state.selectedSiteIdx, cur = (idx>=0) ? state.sites[idx] : null;
+    state.sites.forEach(function(site){
+      var sig = _siteSig(site), prev = m[site.name];
+      if(prev !== undefined && prev !== sig && site === cur) site.updatedAt = Date.now();
+      m[site.name] = sig;
+    });
+  } catch(e){}
+}
+// 정렬 기준: updatedAt 과 마지막 계측일(그날 0시) 중 늦은 값
+function siteRecency(site){
+  var t = +site.updatedAt || 0;
+  var last = (site.dates||[]).map(function(d){ return String(d).replace(/\//g,'-'); }).sort().pop();
+  if(last){ var dt = new Date(last+'T00:00:00').getTime(); if(dt > t) t = dt; }
+  return t;
+}
+
 function saveState() {
+  siteTouchCheck();
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
   } catch(e) {
@@ -4280,6 +4309,7 @@ function loadState() {
       favorites: p.favorites || [],
       archived: p.archived || []
     };
+    window._siteSigs = null; siteTouchCheck();
   } catch(e) { console.warn('loadState error:', e); }
 }
 
@@ -6775,7 +6805,7 @@ function renderDashboard() {
       return;
     }
     const dashQ = ($('siteSearchInput')?.value || '').trim().toLowerCase();
-    let filteredSites = [...activeSites].sort((a,b)=>(b.dates[b.dates.length-1]||'').localeCompare(a.dates[a.dates.length-1]||''));
+    let filteredSites = [...activeSites].sort((a,b)=>siteRecency(b)-siteRecency(a));
     if(dashQ) filteredSites = filteredSites.filter(s => s.name.toLowerCase().includes(dashQ));
     if(!filteredSites.length){
       cards.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-sub);font-size:13px;">검색 결과가 없습니다.</div>';
@@ -16940,6 +16970,9 @@ function mergeSitesData(cloudJson, localJson){
       // geo / siteMemo 는 로컬이 있으면 로컬 우선
       if(ls.geo) cs.geo = ls.geo;
       if(ls.siteMemo) cs.siteMemo = ls.siteMemo;
+      // 마지막 업데이트 시각은 더 늦은 쪽
+      const ua = Math.max(+cs.updatedAt||0, +ls.updatedAt||0);
+      if(ua) cs.updatedAt = ua;
     });
     local.sites = Object.values(byName);
     return JSON.stringify(local);
