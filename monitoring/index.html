@@ -2533,7 +2533,7 @@ function buildReport0(site){
    <p class="body">${keepEnd(cellH(T(FIN?'submitF':'submit')))}</p>
    <table class="sinfo"><tr><th>공 사 명</th><td>${esc(ttl(site))}</td></tr><tr><th>${FIN?'보고 구분':'보고 회차'}</th><td>${FIN?'최종 보고':`제 ${r.round} 회`}</td></tr><tr><th>계측 기간</th><td>${kdot(r.start)} ~ ${kdot(r.end)}</td></tr>${site.client?`<tr><th>발 주 처</th><td>${esc(site.client)}</td></tr>`:''}${site.builder?`<tr><th>시 공 사</th><td>${esc(site.builder)}</td></tr>`:''}</table>
    <div class="sdate">${kdot(r.date)}</div>
-   <div class="sco"><div class="sbox">
+   <div class="sco${r.peOn&&(r.peName||'').trim()?' eq':''}"><div class="sbox">
      <div class="cname">${(()=>{const ch=[...co.replace(/\s+/g,'')];const last=ch.pop()||'';return ch.map(c=>`<span>${esc(c)}</span>`).join('')+`<span class="slast">${esc(last)}${stampSrc()?`<img class="stamp" src="${stampSrc()}">`:''}</span>`;})()}</div>${st.ceo?`<div class="ceo">대표 ${esc(st.ceo)}</div>`:''}${r.peOn&&(r.peName||'').trim()?(()=>{const ch=[...r.peName.replace(/\s+/g,'')],last=ch.pop();
        return `<div class="pe"><span class="pt">${esc(st.peTitle||'토질및기초기술사')}</span><span class="pn">${ch.map(c=>`<span>${esc(c)}</span>`).join('')}<span class="slast">${esc(last)}${st.peStamp?`<img class="stamp pst" src="${st.peStamp}">`:''}</span>${st.peStamp?'':'<span class="pin">(인)</span>'}</span></div>`;})():''}</div></div></section>`;
   /* 목차 */
@@ -2629,7 +2629,8 @@ table.sinfo{margin:14mm auto 0;border-collapse:collapse;font-size:11pt;min-width
 .sco{margin-bottom:16mm;text-align:right;padding-right:14mm}.sco .sbox{display:inline-block;text-align:left;min-width:56mm}
 .sco .addr{font-size:12pt;font-weight:700;letter-spacing:.32em;line-height:2.1;margin-bottom:6mm;white-space:nowrap}
 .sco .cname{font-size:12.5pt;font-weight:800;display:flex;justify-content:space-between;align-items:center}.sco .cname>span:first-child{font-size:11pt}
-.sco .pe{margin-top:17mm;font-size:12.5pt;font-weight:800;display:flex;justify-content:space-between;white-space:nowrap;align-items:center;gap:9mm}.sco .pe .pt{font-size:11.5pt}.sco .pe .pn{display:inline-flex;gap:5mm;align-items:center}.sco .pe .pin{font-size:10pt;font-weight:600;margin-left:-2mm}
+.sco.eq .sbox{min-width:0}.sco.eq .cname{justify-content:flex-end;gap:5mm}
+.sco .pe{margin-top:17mm;font-size:12.5pt;font-weight:800;display:flex;justify-content:flex-end;white-space:nowrap;align-items:center;gap:9mm}.sco .pe .pt{font-size:11.5pt}.sco .pe .pn{display:inline-flex;gap:5mm;align-items:center}.sco .pe .pin{font-size:10pt;font-weight:600;margin-left:-2mm}
 .sco .ceo{font-size:11pt;font-weight:600;margin-top:4px;text-align:right}
 /* 직인: 오른쪽 끝 '씨' 위에, 글자보다 크게 겹쳐 찍음 (빨간 인주만, 나머지 투명) */
 .sco .slast{position:relative;display:inline-block}.sco .stamp{position:absolute;left:50%;top:50%;width:22mm;height:22mm;max-width:none;transform:translate(-48%,-52%);object-fit:contain;mix-blend-mode:multiply;opacity:.95;pointer-events:none}
