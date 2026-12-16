@@ -376,7 +376,9 @@ function typeCharts(type,insts,until,opt){
   return out;
 }
 function profileOf(inst,until,n){
-  const rs=readsOf(inst.id,until).filter(r=>r.profile&&r.profile.length).slice(-(n||6));
+  return profSer(readsOf(inst.id,until).filter(r=>r.profile&&r.profile.length).slice(-(n||6)));
+}
+function profSer(rs){
   const k=rs.length;
   return rs.map((r,i)=>({name:r.date,color:SEQ[SEQ.length-k+i],pts:r.profile}));
 }
@@ -1832,9 +1834,10 @@ const dsGroups=(li,per)=>{const g={};li.forEach(i=>{const m=String(i.no).match(/
 function dsSheets(t,li,site,until,full){
   const sname=ttl(site),out=[],R=i=>readsOf(i.id,until),ini=i=>i.initial===''||i.initial==null?null:+i.initial,d=vdec(t),loc=i=>'도면 참조';
   if(t.mode==='profile'){li.forEach(i=>{const rs=R(i).filter(x=>x.profile&&x.profile.length);if(!rs.length)return;
-      const ch=[];for(let k=0;k<rs.length;k+=6)ch.push(rs.slice(k,k+6));const use=full?ch.map((c,ci)=>[c,ci]):[[ch[ch.length-1],ch.length-1]];
+      /* full=true(엑셀)·'all'(최종보고서): 처음부터 6개씩 묶은 모든 시트 · 그 외(주간보고서): 최근 6개 날짜 */
+      const ch=[];for(let k=0;k<rs.length;k+=6)ch.push(rs.slice(k,k+6));const use=full?ch.map((c,ci)=>[c,ci]):[[rs.slice(-6),ch.length-1]];
       use.forEach(([c,ci])=>{const depths=[...new Set(c.flatMap(x=>x.profile.map(p=>p[0])))].sort((a,b)=>a-b);const last=ci===ch.length-1;
-        out.push({inst:i,name:last?dsNum(i.no):`${dsNum(i.no)}-${ci+1}`,order:last?0:ci+1,title:'지중경사계 누적 변위량 DATA SHEET',
+        out.push({inst:i,name:last?dsNum(i.no):`${dsNum(i.no)}-${ci+1}`,order:full==='all'?ci:last?0:ci+1,prs:c,title:'지중경사계 누적 변위량 DATA SHEET',
           info:[['현 장 명',sname],['계측기 No',i.no],['계 측 위 치',loc(i)],['초기측정일',rs[0].date]],sub:'Displace Change (mm)',
           head:[['Depth (m)',...c.map(x=>x.date)]],rows:depths.map(z=>[-z,...c.map(x=>{const p=x.profile.find(q=>q[0]===z);return p?r2(p[1],2):null;})]),dec:[1,2]});});});
     return out.sort((a,b)=>a.inst===b.inst?a.order-b.order:0);}
@@ -2418,13 +2421,13 @@ function dsPages(s,t,until,first){
   return pages.map((rs,pi)=>{const av=pi?availN:avail1;const rh=Math.max(MIN,Math.min(MAX,av/Math.max(1,rs.length)));const fs=Math.min(8.6,Math.max(5.6,rh*1.75));
     const tbl=`${s.sub&&!pi?`<div class="dsp-s">${esc(s.sub)}</div>`:''}<table class="dsp-d" style="--rh:${rh.toFixed(2)}mm;font-size:${fs.toFixed(1)}pt;table-layout:fixed">${(n=>n?`<colgroup>${'<col>'.repeat(n)}</colgroup>`:'')(Math.max(0,...s.rows.map(r=>r.length)))}${head}<tbody>${rs.map(r=>`<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody></table>`;
     if(pi)return `<div class="dsp">${bar}<div class="dsp-cont">(계속)</div>${tbl}</div>`;
-    if(prof){const i=s.inst;const ser=profileOf(i,until,6),c=critOf(i,t);
+    if(prof){const i=s.inst;const ser=s.prs?profSer(s.prs):profileOf(i,until,6),c=critOf(i,t);
       return `<div class="dsp${first?' f':''}">${bar}${info}<div class="dsp-p"><div>${tbl}</div><div class="dsp-pc"><div class="dsp-ct">누적 변위그래프</div>${legendP(ser,c)}${profileChart({series:ser,crit:c,W:300,H:Math.round(300*Math.max(130,PAGE_MM-(first?16:0)-11-infoMM-42)/74),xr:50})}</div></div></div>`;}
     const ch=dsChart(s,t,until,chartH);
     return `<div class="dsp${first?' f':''}">${bar}${info}${below?'':ch}${tbl}${below?ch:''}</div>`;}).join('');}
 function dataSheet(t,li,r){
   const site=S.sites.find(x=>x.id===(li[0]||{}).siteId)||curSite();
-  const sh=dsSheets(t,li,site,r.end,false);let h=sh.map((s,k)=>dsPages(s,t,r.end,k===0)).join('');
+  const sh=dsSheets(t,li,site,r.end,isFin(site)?'all':false);let h=sh.map((s,k)=>dsPages(s,t,r.end,k===0)).join('');
   /* 지중경사계 최대변위 경시변화 쪽은 쓰지 않음 (심도별 변위그래프로 충분) */
   return h;
 }
