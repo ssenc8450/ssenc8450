@@ -1166,6 +1166,7 @@ html.theme-dark .leaflet-tile-pane img, html.theme-dark .leaflet-marker-pane img
         <div style="display:flex; align-items:center; gap:8px; margin-bottom:2px;">
           <div id="currentSiteTitle" style="font-size:18px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1;">현장명</div>
           <button onclick="openMsrReport(true)" title="계측관리 보고서 만들기" style="width:auto; padding:4px 9px; background:#e8f0fe; border:1px solid #bfdbfe; border-radius:8px; color:#1e40af; cursor:pointer; font-size:12px; font-weight:800; flex-shrink:0;">📑 보고서</button>
+          <button onclick="msrDlMenu()" title="이번 회차 한글 보고서·엑셀 받기" style="width:auto; padding:4px 9px; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:8px; color:#047857; cursor:pointer; font-size:12px; font-weight:800; flex-shrink:0;">⬇ 받기</button>
           <button onclick="openSiteReport()" style="width:auto; padding:4px 9px; background:#fee500; border:none; border-radius:8px; color:#191919; cursor:pointer; font-size:12px; font-weight:800; flex-shrink:0;">💬 보고</button>
           <button id="editSiteNameBtn" style="width:auto; padding:4px 8px; background:none; border:1px solid var(--border); border-radius:8px; color:var(--text-sub); cursor:pointer; font-size:12px; display:flex; align-items:center; gap:3px; flex-shrink:0;">
             <i data-lucide="pencil" size="12"></i> 수정
@@ -3790,6 +3791,54 @@ function openMsrReport(curSite){
     f.src = 'monitoring/index.html?embed=1&v=' + Date.now() + (name ? '&site=' + encodeURIComponent(name) : '');
   }
   try { if(typeof logAction==='function') logAction('열기','계측보고서', name || '전체'); } catch(e){}
+}
+// ⬇ 받기 — 보고서 화면을 열지 않고 이 현장의 이번 회차 한글 보고서·엑셀을 바로 내려받음
+function msrDlMenu(){
+  var name=''; try{ var st=state.sites[state.selectedSiteIdx]; if(st&&st.name) name=st.name; }catch(e){}
+  var old=document.getElementById('msrDlSheet'); if(old) old.remove();
+  var d=document.createElement('div'); d.id='msrDlSheet';
+  d.style.cssText='position:fixed;inset:0;z-index:999999;background:rgba(15,23,42,.45);display:flex;align-items:flex-end;justify-content:center;font-family:"Noto Sans KR",sans-serif;';
+  var b='display:block;width:100%;text-align:left;padding:13px 14px;margin:0 0 8px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;font-size:14px;font-weight:700;color:#0f172a;cursor:pointer;';
+  d.innerHTML='<div style="background:#f8fafc;width:100%;max-width:480px;border-radius:18px 18px 0 0;padding:16px 14px 22px;box-shadow:0 -4px 20px rgba(0,0,0,.15)">'
+    +'<div style="font-size:15px;font-weight:800;margin:0 2px 4px">⬇ 이번 회차 받기</div>'
+    +'<div style="font-size:12px;color:#64748b;margin:0 2px 12px">'+(name?name.replace(/</g,'&lt;'):'현장')+' · 계측 보고서에 정해 둔 회차·기간 기준</div>'
+    +'<button data-k="all" style="'+b+'">📦 전부 (한글 보고서 + 엑셀) <span style="font-weight:400;color:#64748b;font-size:12px">zip 한 개</span></button>'
+    +'<button data-k="hwpx" style="'+b+'">📝 한글 보고서만 <span style="font-weight:400;color:#64748b;font-size:12px">.hwpx</span></button>'
+    +'<button data-k="xlsx" style="'+b+'">📊 엑셀 데이터시트만</button>'
+    +'<button data-k="" style="'+b+'text-align:center;color:#64748b;background:#f1f5f9">닫기</button></div>';
+  d.onclick=function(e){ var t=e.target.closest('button'); if(e.target===d||(t&&!t.dataset.k)){ d.remove(); return; } if(t){ d.remove(); msrDownload(t.dataset.k, name); } };
+  document.body.appendChild(d);
+}
+var _msrDlBusy=false;
+async function msrDownload(kind, name){
+  if(_msrDlBusy){ try{showToast('지금 파일을 만드는 중입니다');}catch(e){} return; }
+  _msrDlBusy=true;
+  var box=document.getElementById('msrApp'), f=document.getElementById('msrFrame');
+  var hidden = box.style.display==='none';
+  var ov=document.createElement('div');
+  ov.style.cssText='position:fixed;inset:0;z-index:1000000;background:rgba(15,23,42,.35);display:flex;align-items:center;justify-content:center;font-family:"Noto Sans KR",sans-serif;';
+  ov.innerHTML='<div style="background:#fff;padding:18px 22px;border-radius:14px;font-size:14px;font-weight:700;box-shadow:0 4px 18px rgba(0,0,0,.2)">⏳ 한글·엑셀 파일 만드는 중…<div style="font-size:12px;color:#64748b;font-weight:400;margin-top:4px">10초 정도 걸릴 수 있어요</div></div>';
+  document.body.appendChild(ov);
+  // 보고서 화면이 닫혀 있어도 모양을 재야 하므로 안 보이게 펼쳐 둠
+  if(hidden){ box.style.visibility='hidden'; box.style.display='flex'; box.style.left='-20000px'; }
+  try{
+    if(!(f._ready && f.contentWindow && typeof f.contentWindow.msrExport==='function')){
+      await new Promise(function(ok,no){ f.onload=function(){ f._ready=true; ok(); }; setTimeout(function(){ no(new Error('보고서 프로그램을 불러오지 못했습니다')); },60000);
+        f.src='monitoring/index.html?embed=1&v='+Date.now(); });
+      for(var i=0;i<50 && typeof f.contentWindow.msrExport!=='function';i++) await new Promise(function(r){setTimeout(r,100);});
+    }
+    var res=await f.contentWindow.msrExport(name, kind);
+    var blob=new Blob([res.data],{type:res.type}), a=document.createElement('a');
+    a.href=URL.createObjectURL(blob); a.download=res.name; document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },1500);
+    try{ showToast('저장: '+res.name); }catch(e){}
+    if(res.note && res.note.length) alert(res.note.join('\n'));
+    try{ if(typeof logAction==='function') logAction('받기','계측보고서', (name||'')+' '+kind); }catch(e){}
+  }catch(e){ console.error(e); alert('파일을 만들지 못했습니다: '+(e&&e.message||e)); }
+  finally{
+    if(hidden){ box.style.display='none'; box.style.visibility=''; box.style.left=''; }
+    ov.remove(); _msrDlBusy=false;
+  }
 }
 function closeMsrApp(fromPop){
   var box = document.getElementById('msrApp');

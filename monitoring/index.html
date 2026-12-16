@@ -2616,6 +2616,19 @@ function navPad(){try{if(window.parent===window)return;const bn=window.parent.do
   const nb=bn.getBoundingClientRect(),fb=fr.getBoundingClientRect();const pad=Math.max(0,Math.round(fb.bottom-nb.top))+24;document.documentElement.style.setProperty('--navpad',pad+'px');}catch(e){}}
 if(EMBED){navPad();setTimeout(navPad,800);window.addEventListener('resize',navPad);}
 /* 앱이 이 화면을 다시 열 때 호출: 해당 현장으로 바꾸고 새 계측값을 가져옴 */
+/* 현장관리 앱에서 바로 받기: 그 현장의 이번 회차 한글 보고서·엑셀을 만들어 돌려줌 (내려받기는 앱 쪽에서) — kind: hwpx | xlsx | all */
+window.msrExport=async function(name,kind){for(let i=0;i<150&&!(S&&S.types);i++)await new Promise(r=>setTimeout(r,100));/* 처음 불러올 때 저장값 읽기 끝날 때까지 */
+  try{await cloudSync({pullOnly:true,render:false});}catch(e){}
+  try{if(name)appEntry(name);appSyncAll();}catch(e){console.warn(e);}
+  const site=curSite();if(!site||(name&&site.link!==name&&site.name!==name))throw new Error('계측 보고서에 이 현장이 없습니다. 먼저 「📑 보고서」를 한 번 열어 계측기를 등록해 주세요.');
+  const r=rcfg(site),note=[],lib=await hwpxLib();
+  if(kind==='hwpx')return {name:rName(site,'hwpx'),data:await reportHwpx(site),type:'application/hwp+zip',note};
+  await loadXLSX();const books=dsBooks(site,r.end);
+  if(kind==='xlsx'&&books.length===1)return {name:books[0].name,data:await dsBuild(site,books[0],r.end,note),type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',note};
+  const z=new lib.JSZip();if(kind!=='xlsx')z.file(rName(site,'hwpx'),await reportHwpx(site));
+  for(const b of books)z.file(b.name,await dsBuild(site,b,r.end,note));
+  if(kind==='xlsx'&&!books.length)throw new Error('이번 회차 엑셀로 만들 측정 기록이 없습니다.');
+  return {name:kind==='xlsx'?rName(site,'zip').replace(/\.zip$/,'_엑셀.zip'):rName(site,'zip'),data:await z.generateAsync({type:'uint8array',compression:'DEFLATE'}),type:'application/zip',note,round:r.round};};
 window.msrOpen=async function(name){try{await cloudSync({pullOnly:true,render:false});}catch(e){}try{if(name)appEntry(name);appSyncAll();}catch(e){console.warn(e);}render();window.scrollTo(0,0);cloudSync();};
 /* ================= 현장관리 앱 연동 =================
    같은 주소(사이트)의 현장관리 앱이 브라우저에 저장한 'hyunjang_v4'를 읽어
