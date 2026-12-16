@@ -1847,7 +1847,7 @@ const cellH=s=>esc(s).replace(/\n/g,'<br>').replace(/ {2}/g,'&nbsp;&nbsp;');
 const squeeze=s=>/^(\S )+\S$/.test(s)?s.replace(/ /g,''):s;
 function critRows(t){ // 2.2.2 관리기준표 행
   const rows=[];const ds=t.basis==='ratio'?'허용치':'3차 관리기준';
-  if(t.code==='EL'){if(elCm()==='T')return [elTLv().map(v=>`${fracDeg(v)} (${fmt(v,3)}°)`).concat([elDeg()?'건물경사계 기준':'건물경사계 기준 (변위량 = 빔 길이 × sin 각도로 환산)'])];
+  if(t.code==='EL'){if(elCm()==='T')return [elTLv().map(v=>`${fracDeg(v)} (${fmt(v,3)}°)`).concat([''])];
     return [['H/500','H/250','-',(t.note&&!/H\/500/.test(t.note)?t.note+' · ':'')+'H = 옹벽 높이 (변위율 기준 H/500 ~ H/250) · 일일 변위 2mm 이하']];}
   if(t.hCoef)rows.push([`${ds}×0.6`,`${ds}×0.8`,`${hcOf(t)}H`,'H = 최대굴착깊이']);
   if(full3(t.levels)){if(t.basis==='ratio')rows.push(t.levels.map(v=>v===100?'허용치':`허용치×${+(v/100).toFixed(2)}`).concat([t.note||'구조계산서 참조']));
