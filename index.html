@@ -6345,9 +6345,10 @@ function siteGeoSearchOpen(){
   var site = state.sites[state.selectedSiteIdx]; if(!site) return;
   var old = document.getElementById('sgsModal'); if(old) old.remove();
   var d = document.createElement('div'); d.id = 'sgsModal';
-  d.style.cssText = 'position:fixed;inset:0;z-index:999999;background:rgba(15,23,42,.5);display:flex;align-items:flex-end;justify-content:center;font-family:"Noto Sans KR",sans-serif;';
+  // 키보드가 올라와도 가려지지 않게: 화면 위쪽에 붙이고, 보이는 영역(visualViewport) 높이에 맞춤
+  d.style.cssText = 'position:fixed;left:0;right:0;top:0;height:100%;z-index:999999;background:rgba(15,23,42,.5);display:flex;align-items:flex-start;justify-content:center;font-family:"Noto Sans KR",sans-serif;';
   var q0 = (site.geo && site.geo.addr) || '';
-  d.innerHTML = '<div style="background:#fff;width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 14px 20px;box-sizing:border-box;">'
+  d.innerHTML = '<div id="sgsPanel" style="background:#fff;width:100%;max-width:520px;max-height:100%;overflow:auto;-webkit-overflow-scrolling:touch;border-radius:0 0 18px 18px;padding:calc(14px + env(safe-area-inset-top,0px)) 14px 20px;box-sizing:border-box;">'
     + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;"><div style="font-size:15px;font-weight:800;">🔍 현장 위치 지정</div><button id="sgsX" style="width:auto;background:none;border:none;font-size:20px;color:#64748b;cursor:pointer;">✕</button></div>'
     + '<div style="font-size:12px;color:#64748b;margin-bottom:8px;">주소(예: 양주시 덕정동 123) 또는 장소 이름(예: 덕정역)을 넣고 검색하세요.</div>'
     + '<div style="display:flex;gap:6px;"><input id="sgsQ" value="'+q0.replace(/"/g,'&quot;')+'" placeholder="주소 또는 장소 이름" style="flex:1;min-width:0;padding:10px;border:1px solid #cbd5e1;border-radius:9px;font-size:14px;"><button id="sgsGo" style="width:auto;padding:10px 14px;font-weight:800;background:#fee500;border:none;border-radius:9px;cursor:pointer;">검색</button></div>'
@@ -6358,9 +6359,14 @@ function siteGeoSearchOpen(){
     + '</div>';
   document.body.appendChild(d);
   _sgs = { site: site, pick: null, map: null, marker: null, kakao: false };
-  d.onclick = function(e){ if(e.target === d) d.remove(); };
-  document.getElementById('sgsX').onclick = function(){ d.remove(); };
-  var go = function(){ siteGeoSearchRun(document.getElementById('sgsQ').value.trim()); };
+  var vv = window.visualViewport;
+  var fit = function(){ if(!vv) return; d.style.top = vv.offsetTop + 'px'; d.style.height = vv.height + 'px'; };
+  if(vv){ vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit(); }
+  var close = function(){ if(vv){ vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); } d.remove(); };
+  d.onclick = function(e){ if(e.target === d) close(); };
+  document.getElementById('sgsX').onclick = close;
+  // 검색하면 키보드를 내려서 결과가 바로 보이게
+  var go = function(){ var q = document.getElementById('sgsQ'); try{ q.blur(); }catch(e){} siteGeoSearchRun(q.value.trim()); };
   document.getElementById('sgsGo').onclick = go;
   document.getElementById('sgsQ').onkeydown = function(e){ if(e.key === 'Enter') go(); };
   document.getElementById('sgsSave').onclick = siteGeoSearchSave;
@@ -6417,6 +6423,7 @@ function _sgsPickText(){
 function siteGeoSearchShow(x){
   _sgs.pick = { lat: x.lat, lng: x.lng, addr: x.addr || x.name, name: x.name };
   document.getElementById('sgsMapWrap').style.display = 'block';
+  setTimeout(function(){ try{ document.getElementById('sgsMapWrap').scrollIntoView({block:'nearest',behavior:'smooth'}); }catch(e){} }, 120);
   _sgsPickText();
   var el = document.getElementById('sgsMap');
   if(_sgs.kakao){
