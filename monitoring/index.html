@@ -356,6 +356,15 @@ function typeCharts(type,insts,until,opt){
   opt=opt||{};const out=[];const per=opt.per||6;
   for(let g=0;g<insts.length;g+=per){
     const grp=insts.slice(g,g+per);
+    /* 변형률계 + 그래프 단위 축력: 허용치 대비 % 대신 축력(kN)으로, 관리기준선 = 허용치 × 단계 % */
+    if(type.code==='SG'&&type.basis==='ratio'&&sgChartU(type)==='kN'){
+      const series=grp.map((inst,i)=>({name:inst.no,color:CAT[i],pts:readsOf(inst.id,until).slice(-(opt.last||9999)).map(r=>[r.date,sgKN(type,r.value-base0(inst))]).filter(p=>p[1]!=null&&isFinite(p[1]))}));
+      const ck=inst=>{const c=critOf(inst,type),d=+inst.design;if(!c||!d)return null;const x=c.map(v=>sgConv(type,d*v/100,'kN'));return x.every(v=>v!=null)?x:null;};
+      const cl=grp.map(ck),same=cl.every(c=>JSON.stringify(c)===JSON.stringify(cl[0]));
+      const M=Math.max(sgRange(grp,type,'kN'),...cl.filter(Boolean).map(c=>Math.abs(c[2])));
+      const crit=same&&cl[0]?cl[0].map(x=>{const y=+x.toFixed(1);return Math.abs(y)>M?x:y;}):null;
+      out.push({title:insts.length>per?`(${g/per+1}/${Math.ceil(insts.length/per)})`:'',html:legend(series,crit)+timeChart({series,crit,signed:true,fix:[-M,M,sgStep('kN',M)],yTitle:'축력 (kN)',unit:'kN',dec:2,W:opt.W,H:opt.H})});
+      continue;}
     const series=grp.map((inst,i)=>({name:inst.no,color:CAT[i],pts:readsOf(inst.id,until).slice(-(opt.last||9999)).map(r=>[r.date,metricOf(inst,type,r)]).filter(p=>p[1]!=null)}));
     const cs=grp.map(i=>JSON.stringify(critOf(i,type)));const same=cs.every(c=>c===cs[0]);
     let crit=same?critOf(grp[0],type):null;
@@ -1183,7 +1192,7 @@ function vInstPage(id){
     ${s.rc?tile('변화속도',s.rv==null?'-':sgn(s.rv,t.dec)+' '+esc(t.unit),`${t.rateDays==1?'1일':t.rateDays+'일'} 기준 · 1차 ${s.rc[0]}`):''}
     ${tile('관리기준',c?c.map(x=>fmt(x,mdec(t))).join(' / '):s.rc?s.rc.join(' / '):'-',c?munit(t)+(full3(i.crit)?' · 개별 기준':' · 항목 기본'):s.rc?`${t.unit}/${t.rateDays==1?'일':t.rateDays+'일'} (변화속도)`:'기준 없음')}
     ${tile('측정 횟수',rs.length+'회',rs[0]?rs[0].date+' ~':'')}</div>
-   <div class="g2"><div class="card"><h2>그래프</h2>${rs.length?(t.mode==='profile'?(()=>{const ser=profileOf(i);return legend(ser,c)+profileChart({series:ser,crit:c});})():'')+(t.code==='SG'?(()=>{const _s=_SGSID;_SGSID=i.siteId;try{return dsChart({insts:[i]},tt,null,300);}finally{_SGSID=_s;}})():typeCharts(t,[i]).map(x=>x.html).join('')):'<div class="empty">측정값이 없습니다.</div>'}</div>
+   <div class="g2"><div class="card"><h2>그래프</h2>${rs.length?(t.mode==='profile'?(()=>{const ser=profileOf(i);return legend(ser,c)+profileChart({series:ser,crit:c});})():'')+(()=>{const _s=_SGSID;_SGSID=i.siteId;try{return typeCharts(t,[i]).map(x=>x.html).join('');}finally{_SGSID=_s;}})():'<div class="empty">측정값이 없습니다.</div>'}</div>
     <div class="card"><h2>설치 사진 · 정보</h2><div class="iphoto">${i.photo?`<img src="${i.photo}" alt="설치 사진">`:'<span class="muted">설치 사진 없음</span>'}</div>
      <div class="row" style="margin:8px 0"><button class="btn sm" onclick="pickImage(d=>{S.instruments.find(x=>x.id==='${id}').photo=d;save();render();})">사진 ${i.photo?'바꾸기':'올리기'}</button>${i.photo?`<button class="btn sm dan" onclick="delete S.instruments.find(x=>x.id==='${id}').photo;save();render()">삭제</button>`:''}</div>
      <table class="t kv">${[['설치일',i.installDate],['상태',i.state||'정상'],t.mode==='profile'?['설치 심도',i.depth&&i.depth+' m']:null,t.hCoef?['굴착고 H',i.excav&&fmt(+i.excav,0)+' mm']:null,t.basis==='ratio'?['허용치',i.design&&i.design+' '+U]:null,['비고',i.memo]].filter(Boolean).map(([a,b])=>`<tr><th>${a}</th><td>${esc(b||'-')}</td></tr>`).join('')}</table></div></div>
