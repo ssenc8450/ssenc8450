@@ -1654,7 +1654,7 @@ html.theme-dark .leaflet-tile-pane img, html.theme-dark .leaflet-marker-pane img
 
 <!-- 로그인/메뉴 제어 -->
 <script>
-const _ID = 'ssenc8450', _PW = '8450';
+/* 간편 로그인(아이디·비밀번호)은 코드에 비밀번호가 노출돼 제거 — 구글 로그인만 사용 */
 let siteInited = false, quoteInited = false, giseongInited = false, maeipInited = false, maechulInited = false, ledgerInited = false;
 
 var isLoggedIn = false;
@@ -3553,6 +3553,8 @@ window.handleAuthChange = function(user){
     if(typeof logAction === 'function') logAction('로그인', '시스템', `Google 로그인: ${email}`);
     // 🔐 로그인 완료 → 그동안 막혀 있던 클라우드 동기화 재시작
     if(typeof window.kickCloudSyncAfterLogin === 'function') window.kickCloudSyncAfterLogin();
+    // 로그인 전에 열려던 화면(견적·기성 등)이 있으면 이어서 열기
+    if(typeof pendingApp !== 'undefined' && pendingApp){ var _pa = pendingApp; pendingApp = null; try{ openApp(_pa); }catch(e){} }
   } else {
     loginDebug('user=null (로그아웃 상태)');
     // 로그아웃 상태
@@ -3726,50 +3728,11 @@ function openSiteOnly(){
 
 function requireLogin(appType){
   if(isLoggedIn){ openApp(appType); return; }
+  // 로그인 안 됨 → 구글 로그인 화면으로 (허용된 구글 계정만 통과)
   pendingApp = appType;
-  var modal = document.getElementById('quick-login-modal');
-  if(!modal){
-    modal = document.createElement('div');
-    modal.id = 'quick-login-modal';
-    modal.style.cssText = 'position:fixed;inset:0;z-index:999999;background:rgba(13,27,42,0.85);display:flex;align-items:center;justify-content:center;padding:20px;';
-    modal.innerHTML = '<div style="background:#1a2332;border-radius:16px;padding:28px 24px;width:100%;max-width:320px;box-shadow:0 20px 60px rgba(0,0,0,0.5);">'
-      +'<div style="text-align:center;margin-bottom:20px;">'
-        +'<div style="font-size:18px;font-weight:900;color:#fff;margin-bottom:4px;">(주)신성이앤씨</div>'
-        +'<div style="font-size:12px;color:#6b7280;">로그인 후 이용 가능합니다</div>'
-      +'</div>'
-      +'<div style="margin-bottom:12px;">'
-        +'<label style="font-size:11px;color:#9ca3af;font-weight:700;display:block;margin-bottom:5px;">아이디</label>'
-        +'<input id="ql-id" type="text" placeholder="아이디" style="width:100%;padding:10px 12px;background:#0d1b2a;border:1.5px solid #374151;border-radius:8px;color:#fff;font-size:14px;outline:none;box-sizing:border-box;font-family:\'Noto Sans KR\',sans-serif;"/>'
-      +'</div>'
-      +'<div style="margin-bottom:16px;">'
-        +'<label style="font-size:11px;color:#9ca3af;font-weight:700;display:block;margin-bottom:5px;">비밀번호</label>'
-        +'<input id="ql-pw" type="password" placeholder="비밀번호" onkeydown="if(event.key===\'Enter\')doQuickLogin()" style="width:100%;padding:10px 12px;background:#0d1b2a;border:1.5px solid #374151;border-radius:8px;color:#fff;font-size:14px;outline:none;box-sizing:border-box;font-family:\'Noto Sans KR\',sans-serif;"/>'
-      +'</div>'
-      +'<div id="ql-err" style="color:#f87171;font-size:12px;margin-bottom:10px;text-align:center;min-height:16px;"></div>'
-      +'<button onclick="doQuickLogin()" style="width:100%;padding:12px;background:#0d1b2a;color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;font-family:\'Noto Sans KR\',sans-serif;margin-bottom:8px;">로 그 인</button>'
-      +'<button onclick="document.getElementById(\'quick-login-modal\').style.display=\'none\'" style="width:100%;padding:10px;background:transparent;color:#6b7280;border:none;font-size:13px;cursor:pointer;font-family:\'Noto Sans KR\',sans-serif;">취소</button>'
-      +'</div>';
-    document.body.appendChild(modal);
-  }
-  document.getElementById('ql-id').value = '';
-  document.getElementById('ql-pw').value = '';
-  document.getElementById('ql-err').textContent = '';
-  modal.style.display = 'flex';
-  setTimeout(function(){ document.getElementById('ql-id').focus(); }, 100);
-}
-
-function doQuickLogin(){
-  const id = (document.getElementById('ql-id')?.value||'').trim();
-  const pw = (document.getElementById('ql-pw')?.value||'').trim();
-  if(id === _ID && pw === _PW){
-    isLoggedIn = true;
-    document.getElementById('quick-login-modal').style.display = 'none';
-    document.getElementById('siteApp').style.display = 'none';
-    if(pendingApp){ openApp(pendingApp); pendingApp = null; }
-  } else {
-    var errEl = document.getElementById('ql-err');
-    if(errEl) errEl.textContent = '아이디 또는 비밀번호가 올바르지 않습니다.';
-  }
+  var ls = document.getElementById('loginScreen'); if(ls) ls.style.display = 'flex';
+  var ms = document.getElementById('menuScreen'); if(ms) ms.style.display = 'none';
+  try{ if(typeof showToast==='function') showToast('구글 계정으로 로그인해 주세요.'); }catch(e){}
 }
 
 window._appNavStack = window._appNavStack || [];
