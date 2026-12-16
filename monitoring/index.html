@@ -152,7 +152,7 @@ const DEFAULT_TYPES=[
  {code:'V',name:'진동계',unit:'mm/s',mode:'single',basis:'value',levels:[6,8,10],hCoef:null,rate:null,rateDays:7,dec:2,
   goal:'발생하는 진동의 크기를',note:'10mm/s(1.0cm/s) 이내 (상업용 건축물)',
   desc:'발파 및 장비 작업에 의한 최대입자속도(PPV)를 측정하여 인접 구조물의 진동 영향 검토'},
- {code:'T',name:'건물경사계',unit:'°',mode:'single',basis:'change',levels:[0.057,0.076,0.114],hCoef:null,rate:null,rateDays:7,dec:3,
+ {code:'T',name:'건물경사계',unit:'°',mode:'single',basis:'change',levels:[0.057,0.067,0.114],hCoef:null,rate:null,rateDays:7,dec:3,
   goal:'인접 건물의 기울기 변화를',note:'',
   desc:'인접한 건물에 설치하여 건물의 경사 및 변형상태를 측정하여 그 건물의 안정성 판단'},
  {code:'C',name:'균열측정계',unit:'mm',mode:'single',basis:'change',levels:[0.2,0.38,0.5],hCoef:null,rate:null,rateDays:7,dec:2,
@@ -174,10 +174,13 @@ const EL_TG=['옹벽','구조물'];const elTg=sid=>{const s=siteById(sid||_SGSID
 /* 빔 개수: EL-1X·EL-1Y처럼 끝의 X/Y(축)만 다른 계측기는 빔 하나 */
 const elBeamKey=no=>String(no||'').replace(/\s+/g,'').replace(/[-_]?\(?[XYxy](축)?\)?$/,'').toUpperCase();
 const nSpots=(t,insts)=>t&&t.code==='EL'?new Set(insts.map(i=>elBeamKey(i.no))).size:insts.length;
-const elTLv=()=>{const t=S.types.find(x=>x.code==='T');return t&&full3(t.levels)?t.levels.map(Number):[0.057,0.076,0.114];};
+const elTLv=()=>{const t=S.types.find(x=>x.code==='T');return t&&full3(t.levels)?t.levels.map(Number):[0.057,0.067,0.114];};
 function elPatch(t){if(!t||t.code!=='EL')return;const d=Object.getOwnPropertyDescriptor(t,'unit');if(d&&d.get)return;
   Object.defineProperty(t,'unit',{get(){return elDeg(this.__sid)?'°':'mm';},set(v){},enumerable:true,configurable:true});}
-function elPatchAll(){if(!S||!S.types)return;if(!S.types.some(t=>t.code==='EL'))S.types.push(Object.assign({id:uid()},DEFAULT_TYPES.find(x=>x.code==='EL')));S.types.forEach(elPatch);}
+function elPatchAll(){if(!S||!S.types)return;
+  /* 건물경사계 2차 기준 1/750(0.076°) → 1/850(0.067°): 예전 기본값 그대로인 항목·계측기만 한 번 바꿈 */
+  if(S.settings&&!S.settings.t850){const old=a=>full3(a)&&a.map(Number).join()==='0.057,0.076,0.114';S.types.forEach(t=>{if(t.code==='T'&&old(t.levels))t.levels=[0.057,0.067,0.114];});
+    const tid=new Set(S.types.filter(t=>t.code==='T').map(t=>t.id));(S.instruments||[]).forEach(i=>{if(tid.has(i.typeId)&&old(i.crit))i.crit=[0.057,0.067,0.114];});S.settings.t850=1;}if(!S.types.some(t=>t.code==='EL'))S.types.push(Object.assign({id:uid()},DEFAULT_TYPES.find(x=>x.code==='EL')));S.types.forEach(elPatch);}
 function elDeg0(i){if(i.deg0!==''&&i.deg0!=null&&isFinite(+i.deg0))return +i.deg0;const r=readsOf(i.id).find(q=>rawGet(q,'#DEG')!=null);return r?rawGet(r,'#DEG'):null;}
 function elRecalc(i){const t=typeById(i.typeId);if(!t||t.code!=='EL')return;const d0=elDeg0(i);i.initial=0;if(d0==null)return;
   readsOf(i.id).forEach(r=>{const g=rawGet(r,'#DEG');if(g!=null&&!(r.x&&r.x['#v']!=null))r.value=kMul(rawCalc(t,i,{'#DEG':g},d0),kOf(r));});}
