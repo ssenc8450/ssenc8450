@@ -6260,7 +6260,8 @@ function siteGeoRender(){
   if(!g || !g.lat){
     box.innerHTML =
       '<div style="font-size:11px;color:var(--text-sub);padding:2px 2px 8px;">아직 저장된 위치가 없습니다. 현장에서 아래 버튼을 누르면 좌표가 기록됩니다.</div>'
-      + '<button onclick="geoCaptureForSite(state.sites[state.selectedSiteIdx], true)" style="width:100%;padding:10px;font-size:13px;font-weight:700;background:var(--primary);color:#fff;border:none;border-radius:9px;cursor:pointer;">📍 현재 위치 저장</button>';
+      + '<button onclick="geoCaptureForSite(state.sites[state.selectedSiteIdx], true)" style="width:100%;padding:10px;font-size:13px;font-weight:700;background:var(--primary);color:#fff;border:none;border-radius:9px;cursor:pointer;">📍 현재 위치 저장</button>'
+      + '<button onclick="siteGeoSearchOpen()" style="width:100%;margin-top:6px;padding:10px;font-size:13px;font-weight:700;background:#fee500;color:#191919;border:none;border-radius:9px;cursor:pointer;">🔍 주소·장소로 지정 (카카오맵)</button>';
     var regEl = document.getElementById('siteGeoRegion'); if(regEl) regEl.textContent='';
     applySiteGeoCollapsed();
     return;
@@ -6271,12 +6272,13 @@ function siteGeoRender(){
   var when = g.ts ? new Date(g.ts).toLocaleDateString('ko-KR') : '';
   box.innerHTML =
     '<div id="siteGeoMap" style="width:100%;height:200px;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:#e9eef2;z-index:0;margin-bottom:8px;"></div>'
-    +'<div style="font-size:11px;color:var(--text-sub);margin-bottom:8px;">좌표 '+lat+', '+lng+(g.acc?(' · 정확도 ±'+g.acc+'m'):'')+(when?(' · '+when+' 기록'):'')+'</div>'
+    +'<div style="font-size:11px;color:var(--text-sub);margin-bottom:8px;">좌표 '+lat+', '+lng+((g.src==='kakao'||g.src==='osm')?(' · '+(g.src==='kakao'?'카카오맵':'지도')+' 지정'+(g.addr?(' ('+String(g.addr).replace(/</g,'&lt;')+')'):'')):(g.acc?(' · 정확도 ±'+g.acc+'m'):''))+(when?(' · '+when+' 기록'):'')+'</div>'
     +'<div style="display:flex;gap:6px;align-items:stretch;">'
     +  '<a href="'+naver+'" target="_blank" rel="noopener" style="flex:0 0 auto;padding:9px 15px;font-size:14px;font-weight:800;background:#03c75a;color:#fff;border-radius:8px;text-decoration:none;white-space:nowrap;line-height:1;display:flex;align-items:center;">N</a>'
     +  '<a href="'+gmap+'" target="_blank" rel="noopener" style="flex:0 0 auto;padding:9px 15px;font-size:14px;font-weight:800;background:#e8f0fe;color:#1a73e8;border-radius:8px;text-decoration:none;white-space:nowrap;line-height:1;display:flex;align-items:center;">G</a>'
     +  '<button onclick="if(confirm(\'현재 위치로 다시 저장할까요? (기존 좌표는 덮어써집니다)\'))geoCaptureForSite(state.sites[state.selectedSiteIdx], true)" style="flex:1;padding:9px 10px;font-size:13px;font-weight:700;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text-sub);cursor:pointer;white-space:nowrap;">다시 잡기</button>'
-    +'</div>';
+    +'</div>'
+    +'<button onclick="siteGeoSearchOpen()" style="width:100%;margin-top:6px;padding:10px;font-size:13px;font-weight:700;background:#fee500;color:#191919;border:none;border-radius:9px;cursor:pointer;">🔍 주소·장소로 지정 (카카오맵)</button>';
   // 카카오맵 우선, 안 되면 Leaflet(OpenStreetMap)으로 상세 지도 렌더
   ensureKakaoMap(function(){
     var el = document.getElementById('siteGeoMap');
@@ -6306,6 +6308,135 @@ function siteGeoLeaflet(lat, lng){
   });
 }
 
+// ── 🔍 현장 위치를 주소·장소 이름으로 지정 (GPS가 안 맞을 때) ──
+// 카카오맵에서 검색 → 결과 고르기 → 지도에서 눌러 핀 미세조정 → 저장. 카카오맵이 안 되면 OpenStreetMap 검색으로.
+var _sgs = null;
+function siteGeoSearchOpen(){
+  var site = state.sites[state.selectedSiteIdx]; if(!site) return;
+  var old = document.getElementById('sgsModal'); if(old) old.remove();
+  var d = document.createElement('div'); d.id = 'sgsModal';
+  d.style.cssText = 'position:fixed;inset:0;z-index:999999;background:rgba(15,23,42,.5);display:flex;align-items:flex-end;justify-content:center;font-family:"Noto Sans KR",sans-serif;';
+  var q0 = (site.geo && site.geo.addr) || '';
+  d.innerHTML = '<div style="background:#fff;width:100%;max-width:520px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 14px 20px;box-sizing:border-box;">'
+    + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;"><div style="font-size:15px;font-weight:800;">🔍 현장 위치 지정</div><button id="sgsX" style="width:auto;background:none;border:none;font-size:20px;color:#64748b;cursor:pointer;">✕</button></div>'
+    + '<div style="font-size:12px;color:#64748b;margin-bottom:8px;">주소(예: 양주시 덕정동 123) 또는 장소 이름(예: 덕정역)을 넣고 검색하세요.</div>'
+    + '<div style="display:flex;gap:6px;"><input id="sgsQ" value="'+q0.replace(/"/g,'&quot;')+'" placeholder="주소 또는 장소 이름" style="flex:1;min-width:0;padding:10px;border:1px solid #cbd5e1;border-radius:9px;font-size:14px;"><button id="sgsGo" style="width:auto;padding:10px 14px;font-weight:800;background:#fee500;border:none;border-radius:9px;cursor:pointer;">검색</button></div>'
+    + '<div id="sgsList" style="margin-top:8px;"></div>'
+    + '<div id="sgsMapWrap" style="display:none;margin-top:8px;"><div id="sgsMap" style="width:100%;height:240px;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#e9eef2;"></div>'
+    + '<div id="sgsPick" style="font-size:12px;color:#334155;margin:6px 2px;"></div><div style="font-size:11px;color:#64748b;margin:0 2px 8px;">핀이 정확하지 않으면 지도에서 실제 현장 자리를 눌러 옮기세요.</div>'
+    + '<button id="sgsSave" style="width:100%;padding:12px;font-size:14px;font-weight:800;background:var(--primary,#2563eb);color:#fff;border:none;border-radius:10px;cursor:pointer;">이 위치로 저장</button></div>'
+    + '</div>';
+  document.body.appendChild(d);
+  _sgs = { site: site, pick: null, map: null, marker: null, kakao: false };
+  d.onclick = function(e){ if(e.target === d) d.remove(); };
+  document.getElementById('sgsX').onclick = function(){ d.remove(); };
+  var go = function(){ siteGeoSearchRun(document.getElementById('sgsQ').value.trim()); };
+  document.getElementById('sgsGo').onclick = go;
+  document.getElementById('sgsQ').onkeydown = function(e){ if(e.key === 'Enter') go(); };
+  document.getElementById('sgsSave').onclick = siteGeoSearchSave;
+  setTimeout(function(){ try{ document.getElementById('sgsQ').focus(); }catch(e){} }, 50);
+  ensureKakaoMap(function(){ _sgs.kakao = !!(window.kakao && kakao.maps && kakao.maps.services); }, function(){ _sgs.kakao = false; });
+}
+function _sgsKakaoSearch(q){
+  return new Promise(function(ok){
+    var out = [], left = 2;
+    var fin = function(){ if(--left === 0) ok(out); };
+    try{
+      new kakao.maps.services.Geocoder().addressSearch(q, function(r, st){
+        if(st === kakao.maps.services.Status.OK) r.slice(0, 5).forEach(function(x){ out.unshift({ name: (x.road_address && x.road_address.address_name) || x.address_name, addr: x.address_name, lat: +x.y, lng: +x.x }); });
+        fin();
+      });
+    }catch(e){ fin(); }
+    try{
+      new kakao.maps.services.Places().keywordSearch(q, function(r, st){
+        if(st === kakao.maps.services.Status.OK) r.slice(0, 8).forEach(function(x){ out.push({ name: x.place_name, addr: x.road_address_name || x.address_name, lat: +x.y, lng: +x.x }); });
+        fin();
+      });
+    }catch(e){ fin(); }
+  });
+}
+async function _sgsOsmSearch(q){
+  try{
+    var res = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=kr&accept-language=ko&q=' + encodeURIComponent(q));
+    var js = await res.json();
+    return (js || []).map(function(x){ return { name: x.display_name.split(',').slice(0, 2).join(','), addr: x.display_name.split(',').reverse().map(function(t){ return t.trim(); }).filter(function(t){ return !/^\d{5}$/.test(t) && t !== '대한민국'; }).join(' '), lat: +x.lat, lng: +x.lon }; });
+  }catch(e){ return []; }
+}
+async function siteGeoSearchRun(q){
+  var list = document.getElementById('sgsList'); if(!list) return;
+  if(!q){ list.innerHTML = '<div style="font-size:12px;color:#ef4444;">검색할 주소나 장소 이름을 넣어 주세요.</div>'; return; }
+  list.innerHTML = '<div style="font-size:12px;color:#64748b;">검색 중…</div>';
+  await new Promise(function(r){ ensureKakaoMap(function(){ _sgs.kakao = !!(window.kakao && kakao.maps && kakao.maps.services); r(); }, function(){ _sgs.kakao = false; r(); }); });
+  var rs = _sgs.kakao ? await _sgsKakaoSearch(q) : await _sgsOsmSearch(q);
+  var seen = {}; rs = rs.filter(function(x){ var k = x.lat.toFixed(5) + ',' + x.lng.toFixed(5); if(seen[k]) return false; seen[k] = 1; return true; });
+  if(!rs.length){ list.innerHTML = '<div style="font-size:12px;color:#ef4444;">찾은 곳이 없습니다. 시·군·동 이름을 넣거나 다르게 적어 보세요.</div>'; return; }
+  _sgs.results = rs;
+  var esc = function(t){ return String(t || '').replace(/&/g,'&amp;').replace(/</g,'&lt;'); };
+  list.innerHTML = '<div style="font-size:11px;color:#64748b;margin:0 2px 4px;">' + (_sgs.kakao ? '카카오맵' : 'OpenStreetMap') + ' 검색 결과 ' + rs.length + '곳 — 맞는 곳을 누르세요</div>'
+    + rs.map(function(x, i){ return '<button data-i="' + i + '" style="display:block;width:100%;text-align:left;padding:9px 10px;margin-bottom:5px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;cursor:pointer;"><div style="font-size:13px;font-weight:700;color:#0f172a;">' + esc(x.name) + '</div>' + (x.addr && x.addr !== x.name ? '<div style="font-size:11px;color:#64748b;">' + esc(x.addr) + '</div>' : '') + '</button>'; }).join('');
+  list.querySelectorAll('button[data-i]').forEach(function(b){ b.onclick = function(){
+    list.querySelectorAll('button[data-i]').forEach(function(o){ o.style.background = '#f8fafc'; o.style.borderColor = '#e2e8f0'; });
+    b.style.background = '#fffbe6'; b.style.borderColor = '#facc15';
+    siteGeoSearchShow(rs[+b.dataset.i]); }; });
+  if(rs.length === 1) list.querySelector('button[data-i]').click();
+}
+function _sgsPickText(){
+  var p = _sgs.pick, el = document.getElementById('sgsPick'); if(!el || !p) return;
+  el.innerHTML = '📍 <b>' + String(p.addr || p.name || '').replace(/</g,'&lt;') + '</b><br><span style="color:#64748b;">좌표 ' + p.lat.toFixed(6) + ', ' + p.lng.toFixed(6) + (p.moved ? ' · 지도에서 옮김' : '') + '</span>';
+}
+function siteGeoSearchShow(x){
+  _sgs.pick = { lat: x.lat, lng: x.lng, addr: x.addr || x.name, name: x.name };
+  document.getElementById('sgsMapWrap').style.display = 'block';
+  _sgsPickText();
+  var el = document.getElementById('sgsMap');
+  if(_sgs.kakao){
+    var pos = new kakao.maps.LatLng(x.lat, x.lng);
+    if(!_sgs.map){
+      _sgs.map = new kakao.maps.Map(el, { center: pos, level: 3 });
+      _sgs.map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);
+      _sgs.map.addControl(new kakao.maps.MapTypeControl(), kakao.maps.ControlPosition.TOPRIGHT);
+      _sgs.marker = new kakao.maps.Marker({ position: pos, map: _sgs.map });
+      kakao.maps.event.addListener(_sgs.map, 'click', function(ev){ var ll = ev.latLng; _sgs.marker.setPosition(ll); _sgsMoved(ll.getLat(), ll.getLng()); });
+    }
+    _sgs.marker.setPosition(pos);
+    setTimeout(function(){ try{ _sgs.map.relayout(); _sgs.map.setCenter(pos); _sgs.map.setLevel(3); }catch(e){} }, 60);
+  } else {
+    ensureLeaflet(function(){
+      if(!window.L) return;
+      if(!_sgs.map){
+        _sgs.map = L.map(el).setView([x.lat, x.lng], 17); addBaseTiles(_sgs.map);
+        _sgs.marker = L.marker([x.lat, x.lng]).addTo(_sgs.map);
+        _sgs.map.on('click', function(ev){ _sgs.marker.setLatLng(ev.latlng); _sgsMoved(ev.latlng.lat, ev.latlng.lng); });
+      }
+      _sgs.marker.setLatLng([x.lat, x.lng]);
+      setTimeout(function(){ try{ _sgs.map.invalidateSize(); _sgs.map.setView([x.lat, x.lng], 17); }catch(e){} }, 60);
+    });
+  }
+}
+function _sgsMoved(lat, lng){
+  var p = _sgs.pick; if(!p) return; p.lat = lat; p.lng = lng; p.moved = true; _sgsPickText();
+  // 옮긴 자리의 주소를 다시 읽음 (카카오맵일 때)
+  try{
+    if(_sgs.kakao) new kakao.maps.services.Geocoder().coord2Address(lng, lat, function(r, st){
+      if(st === kakao.maps.services.Status.OK && r[0]){ var a = (r[0].road_address && r[0].road_address.address_name) || (r[0].address && r[0].address.address_name); if(a && _sgs.pick === p){ p.addr = a; _sgsPickText(); } }
+    });
+  }catch(e){}
+}
+function siteGeoSearchSave(){
+  var p = _sgs && _sgs.pick, site = _sgs && _sgs.site; if(!p || !site) return;
+  var parts = String(p.addr || '').split(' ').filter(Boolean);
+  site.geo = { lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6), src: 'kakao', addr: p.addr || '', ts: Date.now() };
+  if(parts.length >= 2) site.geo.region = parts.slice(0, 2).join(' ');
+  if(!_sgs.kakao) site.geo.src = 'osm';
+  try{ saveState(); }catch(e){}
+  try{ if(typeof autoSyncUpload === 'function') autoSyncUpload(); }catch(e){}
+  try{ if(typeof logAction === 'function') logAction('등록', '현장위치', site.name + ' (주소 지정: ' + (p.addr || '') + ')'); }catch(e){}
+  var m = document.getElementById('sgsModal'); if(m) m.remove();
+  if(typeof showToast === 'function') showToast('현장 위치를 저장했습니다');
+  _siteGeoCollapsed = false;
+  try{ if(state.sites[state.selectedSiteIdx] === site) siteGeoRender(); }catch(e){}
+}
+
 // ── 카카오맵 (JavaScript 키 · 카카오 개발자 콘솔에 등록된 사이트 주소에서만 동작) ──
 var KAKAO_JS_KEY = 'd40f0883acccd3a8701be76bec22b42f';
 var _kakaoState = '', _kakaoQueue = [];
@@ -6323,7 +6454,7 @@ function ensureKakaoMap(ok, fail){
   };
   var timer = setTimeout(function(){ done(false); }, 8000);
   var sc = document.createElement('script');
-  sc.src = 'https://dapi.kakao.com/v2/maps/sdk.js?autoload=false&appkey=' + KAKAO_JS_KEY;
+  sc.src = 'https://dapi.kakao.com/v2/maps/sdk.js?autoload=false&libraries=services&appkey=' + KAKAO_JS_KEY;
   sc.onload = function(){
     try{
       if(window.kakao && kakao.maps && kakao.maps.load){ kakao.maps.load(function(){ clearTimeout(timer); done(true); }); }
