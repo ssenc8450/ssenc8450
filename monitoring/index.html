@@ -258,7 +258,7 @@ function readsOf(instId,until){
 /* ================= 판정 ================= */
 function critOf(inst,type){
   if(full3(inst.crit))return inst.crit.map(Number);
-  if(type.code==='EL'&&elCm(inst.siteId)==='T'){const lv=elTLv();return elDeg(inst.siteId)?lv:lv.map(v=>+(elL(inst)*Math.sin(v*Math.PI/180)).toFixed(3));}
+  if(type.code==='EL'&&elCm(inst.siteId)==='T'){const lv=elTLv();return elDeg(inst.siteId)?lv:lv.map(v=>+(elL(inst)*Math.sin(Math.atan(1/fracN(v)))).toFixed(3));}
   if(type.hCoef&&+inst.excav){const c3=hcOf(type,inst.siteId)*inst.excav;return [c3*0.6,c3*0.8,c3];}
   if(full3(type.levels))return type.levels.map(Number);
   return null;
@@ -315,7 +315,9 @@ function statusOf(inst,until){
   return {inst,type,cur,prev,m,c,rc,rv,level,state,count:rs.length};
 }
 /* 각도(°) → 1/n 표기 */
-const fracDeg=v=>'1/'+Math.round(1/Math.tan(v*Math.PI/180)).toLocaleString();
+/* 각도 → 1/n 표기: 기준값은 소수 셋째 자리로 반올림돼 있어(0.057° = 1/1000) n을 가까운 50 단위로 맞춤 (1/1,005 → 1/1,000, 1/754 → 1/750) */
+const fracN=v=>{const n=1/Math.tan(Math.abs(v)*Math.PI/180);if(!isFinite(n))return null;return n>=200?Math.round(n/50)*50:Math.round(n);};
+const fracDeg=v=>'1/'+(fracN(v)||0).toLocaleString();
 function critCell(t,v,inst){
   if(t.basis==='ratio')return inst&&+inst.design?fmt(+inst.design*v/100,vdec(t)):fmt(v,1)+'%';
   if(t.unit==='°')return `${fracDeg(v)}<br><small>(${fmt(v,3)})</small>`;
@@ -1716,7 +1718,10 @@ const DEF_OP={
 const OP_VARS='{항목} 계측기 이름 · {개소} 설치 개소(EL-BEAM은 X·Y축을 합쳐 빔 개수) · {대상} EL-BEAM 대상(옹벽/구조물, 현장마다) · {측정개소} 금회 측정 개소 · {범위} 판정값 범위(예: 3.03mm ~ 6.88mm) · {측정범위} 측정값 그대로의 범위 · {최대} 최대값(계측기 번호) · {허용비} 허용치 대비 최대 % · {기준비} 1차 관리기준치 대비 최대 % · {판정} 관리기준 판정 문장 · {전회} 「, 전회(12.08.) 대비 변화량은 -0.11mm ~ +0.50mm」 · {금주}/{주간} 보고 주기에 맞춘 말 · {목적} 소견 문구';
 const sgFix=(t,x)=>{if(!t||t.code!=='SG')return x;x=String(x).replace(/초기치\s*대비\s*변위량은/g,'초기치 대비 응력 변화량은').replace(/측정 응력은/g,'초기치 대비 응력 변화량은');if(sgForce(t))x=x.replace(/작용하는 응력을/g,'작용하는 축력을').replace(/응력 변화량은/g,'축력 변화량은');return x;};
 const opTpl=t=>sgFix(t,(t.op&&t.op.trim())||DEF_OP[t.code]||DEF_OP._);
-function typeBullets(t,ss,site){if(isFin(site))return finBullets(t,ss,site);
+/* EL-BEAM 옹벽 높이 기준(H/500·H/250)일 때만: 일일 변위량 기준 줄 */
+const elDay=(t,site,L)=>{if(t&&t.code==='EL'&&elCm(site&&site.id)==='H'){const k=L.findIndex(x=>/^수직\(X축\)/.test(x));L.splice(k<0?L.length:k,0,'일일 변위량 2mm 이하 기준');}return L;};
+function typeBullets(t,ss,site){return elDay(t,site,typeBullets0(t,ss,site));}
+function typeBullets0(t,ss,site){if(isFin(site))return finBullets(t,ss,site);
   const w=PW(site),u=vunit(t),act=ss.filter(s=>!s.state),meas=act.filter(s=>s.cur);
   const rg=(a,d)=>{const lo=Math.min(...a),hi=Math.max(...a);return lo===hi?`${fmt(lo,d)}${u}`:`${fmt(lo,d)}${u} ~ ${fmt(hi,d)}${u}`;};
   const ended=ss.filter(s=>s.state==='종료');
@@ -1840,7 +1845,7 @@ const squeeze=s=>/^(\S )+\S$/.test(s)?s.replace(/ /g,''):s;
 function critRows(t){ // 2.2.2 관리기준표 행
   const rows=[];const ds=t.basis==='ratio'?'허용치':'3차 관리기준';
   if(t.code==='EL'){if(elCm()==='T')return [elTLv().map(v=>`${fracDeg(v)} (${fmt(v,3)}°)`).concat([elDeg()?'건물경사계 기준':'건물경사계 기준 (변위량 = 빔 길이 × sin 각도로 환산)'])];
-    return [['H/500','H/250','-',(t.note&&!/H\/500/.test(t.note)?t.note+' · ':'')+'H = 옹벽 높이 (변위율 기준 H/500 ~ H/250)']];}
+    return [['H/500','H/250','-',(t.note&&!/H\/500/.test(t.note)?t.note+' · ':'')+'H = 옹벽 높이 (변위율 기준 H/500 ~ H/250) · 일일 변위 2mm 이하']];}
   if(t.hCoef)rows.push([`${ds}×0.6`,`${ds}×0.8`,`${hcOf(t)}H`,'H = 최대굴착깊이']);
   if(full3(t.levels)){if(t.basis==='ratio')rows.push(t.levels.map(v=>v===100?'허용치':`허용치×${+(v/100).toFixed(2)}`).concat([t.note||'구조계산서 참조']));
     else rows.push(t.levels.map(v=>t.unit==='°'?`${fracDeg(v)} (${fmt(v,3)}°)`:`${fmt(v,Math.max(vdec(t),2))}${t.unit}`).concat([t.note||'']));}
