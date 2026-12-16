@@ -167,6 +167,9 @@ const DEFAULT_TYPES=[
    결과 단위는 현장마다(site.el.u = 'mm' | 'deg'), 빔 길이는 계측기마다(i.beamL, 기본 1000mm), 초기 각도는 i.deg0(비우면 첫 측정값) */
 const elDeg=sid=>{const s=siteById(sid||_SGSID||S.cur);return !!(s&&s.el&&s.el.u==='deg');};
 const elL=i=>+i.beamL>0?+i.beamL:1000;
+/* 관리기준 방식(현장마다): 'H' = 옹벽 높이 기준(H/500·H/250, 계측기 개별 기준) · 'T' = 건물경사계와 같게(건물경사계 항목의 각도 기준, mm 결과면 빔 길이로 환산) */
+const elCm=sid=>{const s=siteById(sid||_SGSID||S.cur);return s&&s.el&&s.el.cm==='T'?'T':'H';};
+const elTLv=()=>{const t=S.types.find(x=>x.code==='T');return t&&full3(t.levels)?t.levels.map(Number):[0.057,0.076,0.114];};
 function elPatch(t){if(!t||t.code!=='EL')return;const d=Object.getOwnPropertyDescriptor(t,'unit');if(d&&d.get)return;
   Object.defineProperty(t,'unit',{get(){return elDeg(this.__sid)?'°':'mm';},set(v){},enumerable:true,configurable:true});}
 function elPatchAll(){if(!S||!S.types)return;if(!S.types.some(t=>t.code==='EL'))S.types.push(Object.assign({id:uid()},DEFAULT_TYPES.find(x=>x.code==='EL')));S.types.forEach(elPatch);}
@@ -250,6 +253,7 @@ function readsOf(instId,until){
 /* ================= 판정 ================= */
 function critOf(inst,type){
   if(full3(inst.crit))return inst.crit.map(Number);
+  if(type.code==='EL'&&elCm(inst.siteId)==='T'){const lv=elTLv();return elDeg(inst.siteId)?lv:lv.map(v=>+(elL(inst)*Math.sin(v*Math.PI/180)).toFixed(3));}
   if(type.hCoef&&+inst.excav){const c3=hcOf(type,inst.siteId)*inst.excav;return [c3*0.6,c3*0.8,c3];}
   if(full3(type.levels))return type.levels.map(Number);
   return null;
@@ -1314,7 +1318,7 @@ function editInst(id,typeId){
    <label id="wInit"><span id="lInit">초기치</span><input type="number" step="any" id="fInit" value="${esc(i.initial)}"></label>
    <div id="wSg" class="full" style="display:none;border:1px dashed #c9d1db;border-radius:8px;padding:8px 10px"><div class="row" style="gap:10px"><label style="flex:1">탄성계수 (MPa)<input type="number" step="any" id="fSgE"></label><label style="flex:1">단면적 (cm²)<input type="number" step="any" id="fSgA"></label></div><div class="row" style="gap:10px;margin-top:6px"><label style="flex:1">관리기준 (판정·결과표·소견)<select id="fSgB" onchange="$('#wDesign').firstChild.textContent='허용치 ('+(this.value==='force'?'허용 축력 kN':'허용 응력 MPa')+')'"><option value="stress">응력 (MPa)</option><option value="force">축력 (kN)</option></select></label><label style="flex:1">그래프<select id="fSgC"><option value="stress">응력 (MPa)</option><option value="force">축력 (kN)</option></select></label></div><div class="muted" style="font-size:12px;margin-top:4px"><b>현장별 설정</b>입니다 — 이 현장의 변형률계에만 적용되고 다른 현장은 따로 정합니다. 탄성계수를 바꾸면 Reading(Hz)으로 계산된 응력이 다시 계산되고, 관리기준을 응력↔축력으로 바꾸면 이 현장 변형률계의 허용치를 단면적으로 바꿔 줍니다(축력 kN = 응력 MPa × 단면적 / 10).</div></div>
    <div id="wEl" class="full" style="display:none;border:1px dashed #c9d1db;border-radius:8px;padding:8px 10px"><div class="row" style="gap:10px"><label style="flex:1">빔 길이 L (mm)<input type="number" step="any" id="fElL" value="${esc(i.beamL||1000)}"></label><label style="flex:1">초기 각도 (°)<input type="number" step="any" id="fElD0" value="${esc(i.deg0==null?'':i.deg0)}" placeholder="비우면 첫 측정값"></label></div>
-    <div class="row" style="gap:10px;margin-top:6px"><label style="flex:1">결과 단위 (이 현장 공통 · 표·그래프·관리기준)<select id="fElU"><option value="mm">변위량 (mm)</option><option value="deg">각도 (°)</option></select></label><label style="flex:1">옹벽 높이 H (mm)<span class="row" style="flex-wrap:nowrap;gap:4px"><input type="number" step="any" id="fElH" value="${esc(i.elH||'')}" style="flex:1;min-width:0"><button class="btn sm" type="button" onclick="elCritH()">H/500·H/250</button></span></label></div>
+    <div class="row" style="gap:10px;margin-top:6px"><label style="flex:1">결과 단위 (이 현장 공통 · 표·그래프·관리기준)<select id="fElU"><option value="mm">변위량 (mm)</option><option value="deg">각도 (°)</option></select></label><label style="flex:1">관리기준 방식 (이 현장 공통)<select id="fElCm" onchange="elCmSync()"><option value="H">옹벽 높이 기준 (H/500·H/250)</option><option value="T">건물경사계와 같게</option></select></label><label id="wElH" style="flex:1">옹벽 높이 H (mm)<span class="row" style="flex-wrap:nowrap;gap:4px"><input type="number" step="any" id="fElH" value="${esc(i.elH||'')}" style="flex:1;min-width:0"><button class="btn sm" type="button" onclick="elCritH()">H/500·H/250</button></span></label></div>
     <div class="muted" style="font-size:12px;margin-top:4px">변위량(mm) = 빔 길이 L × sin(계측값 − 초기 각도). X축·Y축은 계측기를 따로 만드세요 (예: EL-1X, EL-1Y). [H/500·H/250]을 누르면 개별 관리기준 1차·2차를 높이로 채웁니다(mm 단위일 때).</div></div>
    <label id="wDesign">허용치 (설계하중·허용응력)<input type="number" step="any" id="fDesign" value="${esc(i.design)}"></label>
    <label id="wExcav">굴착고 H (mm)<input type="number" step="any" id="fExcav" value="${esc(i.excav)}"></label>
@@ -1332,8 +1336,9 @@ function instFormSync(){const t=typeById($('#fType').value);
   $('#wDesign').style.display=t.basis==='ratio'?'':'none';{const sg=t.code==='SG';$('#wSg').style.display=sg?'':'none';$('#lInit').textContent=sg?'초기치 (초기 Reading, Hz)':'초기치';if(sg){if($('#fSgE').dataset.t!==t.id+'|'+S.cur){const tc=sgT(t,S.cur);$('#fSgE').value=sgE(tc);$('#fSgA').value=sgA(tc)??'';$('#fSgB').value=sgForce(tc)?'force':'stress';$('#fSgC').value=sgChartF(tc)?'force':'stress';$('#fSgE').dataset.t=t.id+'|'+S.cur;}}}if(t.code==='SG')$('#wDesign').firstChild.textContent=`허용치 (${sgForce(sgT(t,S.cur))?'허용 축력 kN':'허용 응력 MPa'})`;$('#wExcav').style.display=$('#wHc').style.display=t.hCoef?'':'none';if(t.hCoef&&$('#fHc').dataset.t!==t.id){const v=hcOf(t,S.cur),o=[[0.002,'강성벽체 (콘크리트연속벽 t=600)'],[0.0025,'보통벽체 (콘크리트연속벽 t=400)'],[0.003,'연성벽체 (엄지말뚝+토류벽)']];if(!o.some(x=>x[0]===v))o.push([v,'직접 정한 값']);$('#fHc').innerHTML=o.map(([k,n])=>`<option value="${k}"${k===v?' selected':''}>${k}H · ${n}</option>`).join('');$('#fHc').dataset.t=t.id;}
   const base=full3(t.levels)?`기본값 ${t.levels.join(' / ')} ${munit(t)}`:t.hCoef?`3차 = ${hcOf(t,S.cur)}H, 1차 = ×0.6, 2차 = ×0.8`:'변화속도 기준만 사용';
   $('#critHint').innerHTML=`<span class="muted">${base} · ${BASIS[t.basis]}</span>`;
-  {const el=t.code==='EL';$('#wEl').style.display=el?'':'none';if(el){$('#wInit').style.display='none';$('#fElU').value=elDeg(S.cur)?'deg':'mm';}}
+  {const el=t.code==='EL';$('#wEl').style.display=el?'':'none';if(el){$('#wInit').style.display='none';$('#fElU').value=elDeg(S.cur)?'deg':'mm';$('#fElCm').value=elCm(S.cur);elCmSync();}}
   if(!$('#fNo').value){const n=instsOf(S.cur).filter(x=>x.typeId===t.id).length;$('#fNo').placeholder='예: '+t.code+'-'+(n+1);}}
+function elCmSync(){const T=$('#fElCm').value==='T';$('#wElH').style.display=T?'none':'';if(T)$('#critHint').innerHTML=`<span class="muted">건물경사계 기준 ${elTLv().map(v=>fracDeg(v)+' ('+fmt(v,3)+'°)').join(' / ')} · 비우면 이 기준 사용 · mm 결과면 빔 길이로 환산</span>`;}
 function elCritH(){const H=num($('#fElH').value);if(!(H>0)){alert('옹벽 높이 H(mm)를 먼저 입력하세요');return;}if($('#fElU').value==='deg'){alert('H/500·H/250은 mm 기준입니다. 결과 단위를 mm로 두고 채우세요.');return;}
   $('#fC1').value=+(H/500).toFixed(2);$('#fC2').value=+(H/250).toFixed(2);if(!$('#fC3').value){$('#fC3').focus();toast('3차 관리기준도 입력하세요 (3칸을 모두 채워야 개별 기준이 저장됩니다)');}}
 function saveInst(id){
@@ -1348,6 +1353,9 @@ function saveInst(id){
   {const t=typeById(o.typeId);if(t&&t.code==='EL'){const L=num($('#fElL').value),d0=$('#fElD0').value.trim();if(!(L>0)){alert('빔 길이를 0보다 큰 숫자(mm)로 입력하세요');return;}if(d0!==''&&num(d0)==null){alert('초기 각도는 숫자로 입력하세요');return;}
     if(full3(c)===false&&c.some(v=>v!=null)){if(!confirm('개별 관리기준은 1·2·3차를 모두 채워야 저장됩니다. 지금은 비운 채로 저장할까요?'))return;}
     o.beamL=L;o.deg0=d0===''?'':num(d0);o.elH=num($('#fElH').value)||'';o.initial=0;
+    {const site=curSite(),cm=$('#fElCm').value;if(cm!==elCm(site.id)){site.el=Object.assign({},site.el,{cm});
+      if(cm==='T'){const L=S.instruments.filter(x=>x.siteId===site.id&&(typeById(x.typeId)||{}).code==='EL'&&full3(x.crit));if((L.length||full3(o.crit))&&confirm('이 현장 EL-BEAM에 개별 관리기준(H/500·H/250 등)이 들어 있습니다.\n지우고 건물경사계 기준을 쓸까요?')){L.forEach(x=>x.crit=null);o.crit=null;}}
+      toast('이 현장 EL-BEAM 관리기준: '+(cm==='T'?'건물경사계와 같게':'옹벽 높이 기준'));}}
     const site=curSite(),toDeg=$('#fElU').value==='deg';if(toDeg!==elDeg(site.id)){site.el=Object.assign({},site.el,{u:toDeg?'deg':'mm'});elReconf(site.id,toDeg);if(full3(o.crit)){const cv=v=>+(toDeg?Math.asin(Math.max(-1,Math.min(1,v/L)))*180/Math.PI:L*Math.sin(v*Math.PI/180)).toFixed(toDeg?4:2);o.crit=o.crit.map(cv);}toast('이 현장 EL-BEAM 결과 단위: '+(toDeg?'각도(°)':'mm'));}}}
   {const t=typeById(o.typeId);if(t&&t.hCoef&&$('#fHc').value){const site=curSite(),v=+$('#fHc').value;if(v!==hcOf(t,site.id)){site.hc=Object.assign({},site.hc,{[t.id]:v});toast(`이 현장 ${t.name} 3차 관리기준 = ${v}H`);}}}
   if(id){const oi=S.instruments.find(x=>x.id===id);Object.assign(oi,o);if(typeById(oi.typeId).code==='SG')sgRecalc(oi);if(typeById(oi.typeId).code==='EL')elRecalc(oi);if(o.state!=='종료')delete oi.endDate;}else{const ni=Object.assign({id:uid(),siteId:S.cur,log:[]},o);S.instruments.push(ni);S.sub=S.sub||{};S.sub.inst={type:ni.typeId,id:ni.id};S.tab='inst';}
@@ -1822,6 +1830,8 @@ const cellH=s=>esc(s).replace(/\n/g,'<br>').replace(/ {2}/g,'&nbsp;&nbsp;');
 const squeeze=s=>/^(\S )+\S$/.test(s)?s.replace(/ /g,''):s;
 function critRows(t){ // 2.2.2 관리기준표 행
   const rows=[];const ds=t.basis==='ratio'?'허용치':'3차 관리기준';
+  if(t.code==='EL'){if(elCm()==='T')return [elTLv().map(v=>`${fracDeg(v)} (${fmt(v,3)}°)`).concat([elDeg()?'건물경사계 기준':'건물경사계 기준 (변위량 = 빔 길이 × sin 각도로 환산)'])];
+    return [['H/500','H/250','-',(t.note&&!/H\/500/.test(t.note)?t.note+' · ':'')+'H = 옹벽 높이 (변위율 기준 H/500 ~ H/250)']];}
   if(t.hCoef)rows.push([`${ds}×0.6`,`${ds}×0.8`,`${hcOf(t)}H`,'H = 최대굴착깊이']);
   if(full3(t.levels)){if(t.basis==='ratio')rows.push(t.levels.map(v=>v===100?'허용치':`허용치×${+(v/100).toFixed(2)}`).concat([t.note||'구조계산서 참조']));
     else rows.push(t.levels.map(v=>t.unit==='°'?`${fracDeg(v)} (${fmt(v,3)}°)`:`${fmt(v,Math.max(vdec(t),2))}${t.unit}`).concat([t.note||'']));}
