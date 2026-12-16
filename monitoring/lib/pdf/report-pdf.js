@@ -184,7 +184,12 @@ class Renderer {
   text(t, x, y, size, font, color, opt) {
     t = this.safe(t, font);
     if (!t) return;
+    const hv = opt && opt.heavy; if (opt) { opt = Object.assign({}, opt); delete opt.heavy; }
+    // 글자 외곽선(-webkit-text-stroke): 같은 색 외곽선을 덧그려 굵게 (선 두께 = 화면의 2배, 반은 글자 안쪽에 묻힘)
+    const L = this.L;
+    if (hv) this.pg.pushOperators(L.pushGraphicsState(), L.setTextRenderingMode(L.TextRenderingMode.FillAndOutline), L.setLineWidth(size * hv), L.setStrokingColor(color));
     try { this.pg.drawText(t, Object.assign({ x, y, size, font, color }, opt || {})); } catch (e) { /* 그릴 수 없는 글자 */ }
+    if (hv) this.pg.pushOperators(L.popGraphicsState());
   }
   /* 글꼴에 없는 글자는 비슷한 글자로 */
   safe(t, font) {
@@ -342,7 +347,8 @@ class Renderer {
     const op = this.opacityOf(el), color = this.rgb(col), off = this.baseOff(fs, bold);
     const rg = this.doc.createRange();
     let run = null;
-    const flush = () => { if (!run) return; this.text(run.t, this.X(run.x), this.Y(run.top + off), fs * PT, font, color, { opacity: col.a * op }); run = null; };
+    const sw = parseFloat(s.webkitTextStrokeWidth) || 0, heavy = sw > 0 ? sw * 2 / fs : 0; // 글자 외곽선(-webkit-text-stroke)
+    const flush = () => { if (!run) return; this.text(run.t, this.X(run.x), this.Y(run.top + off), fs * PT, font, color, { opacity: col.a * op, heavy }); run = null; };
     for (let i = 0; i < txt.length;) {
       const cp = txt.codePointAt(i), len = cp > 0xffff ? 2 : 1, ch = txt.substr(i, len);
       rg.setStart(tn, i); rg.setEnd(tn, i + len); i += len;
