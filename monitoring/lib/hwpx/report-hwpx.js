@@ -156,7 +156,8 @@ export async function reportToHwpx(doc, o) {
     let top, bot;
     if (whole) { top = cb.t; bot = cb.bo; }
     else { const rg = doc.createRange(); rg.setStartBefore(nodes[0]); rg.setEndAfter(nodes[nodes.length - 1]); const r = rg.getBoundingClientRect(); const fs = parseFloat(s.fontSize) || 13; const lh = s.lineHeight === 'normal' ? fs * 1.3 : parseFloat(s.lineHeight); const hl = Math.max(0, (lh - fs * 1.15) / 2); top = r.top - hl; bot = r.bottom + hl; }
-    const pctx = { left: cb.l, top, land: ctx.land };
+    // 떠 있는 그림(도장 등) 위치의 기준 = 한글 문단의 왼쪽 끝: 칸 맞춤(noM)이면 칸 안쪽 왼쪽, 아니면 내용 왼쪽
+    const pctx = { left: ctx.noM ? ctx.L : cb.l, top, land: ctx.land };
     const nds = extra && extra.prefix ? nodes : nodes;
     const { xs, has, tabs, objOnly } = await inlineSegs(nds, pctx);
     if (!has && !(extra && extra.keepEmpty)) return;

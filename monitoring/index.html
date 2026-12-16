@@ -2537,7 +2537,7 @@ function buildReport0(site){
    <div class="sdate">${kdot(r.date)}</div>
    <div class="sco${r.peOn&&(r.peName||'').trim()?' eq':''}"><div class="sbox">
      <div class="cw">${(()=>{const p=coSplit(co);return p.pre?`<div class="cpre">${[...p.pre].map(c=>`<span>${esc(c)}</span>`).join('')}</div>`:'';})()}<div class="cname">${(()=>{const ch=[...coSplit(co).nm];const last=ch.pop()||'';return ch.map(c=>`<span>${esc(c)}</span>`).join('')+`<span class="slast">${esc(last)}${stampSrc()?`<img class="stamp" src="${stampSrc()}">`:''}</span>`;})()}</div></div>${st.ceo?`<div class="ceo">대표 ${esc(st.ceo)}</div>`:''}${r.peOn&&(r.peName||'').trim()?(()=>{const ch=[...r.peName.replace(/\s+/g,'')],last=ch.pop();
-       return `<div class="pe"><span class="pt">${esc(st.peTitle||'토질및기초기술사')}</span><span class="pn">${ch.map(c=>`<span>${esc(c)}</span>`).join('')}<span class="slast">${esc(last)}${st.peStamp?`<img class="stamp pst" src="${st.peStamp}">`:''}</span>${st.peStamp?'':'<span class="pin">(인)</span>'}</span></div>`;})():''}</div></div></section>`;
+       return `<div class="pe"><span class="pt">${esc(st.peTitle||'토질및기초기술사')}</span>${ch.map(c=>`<span>${esc(c)}</span>`).join('')}<span class="slast">${esc(last)}${st.peStamp?`<img class="stamp pst" src="${st.peStamp}">`:''}</span>${st.peStamp?'':'<span class="pin">(인)</span>'}</div>`;})():''}</div></div></section>`;
   /* 목차 */
   const c5=CN.ch5;
   const toc=[[CN.ch1,'ch1',['1.1 과업배경 및 범위','1.2 과업구간']],[CN.ch2,'ch2',[`${CN.ch2}.1 계측관리 기본방향`,`${CN.ch2}.2 계측관리 기준`]],[CN.ch3,'ch3',[`${CN.ch3}.1 계측기 설치수량`]]];
@@ -2632,7 +2632,7 @@ table.sinfo{margin:14mm auto 0;border-collapse:collapse;font-size:11pt;min-width
 .sco .addr{font-size:12pt;font-weight:700;letter-spacing:.32em;line-height:2.1;margin-bottom:6mm;white-space:nowrap}
 .sco .cw{display:table;margin-left:auto}.sco .cpre{font-size:11pt;font-weight:700;display:flex;justify-content:space-between;margin-bottom:6.5mm}.sco .cname{font-size:12.5pt;font-weight:800;display:flex;justify-content:flex-end;align-items:center;gap:5mm}
 
-.sco .pe{margin-top:17mm;font-size:12.5pt;font-weight:800;display:flex;justify-content:flex-end;white-space:nowrap;align-items:center;gap:9mm}.sco .pe .pt{font-size:11.5pt}.sco .pe .pn{display:inline-flex;gap:5mm;align-items:center}.sco .pe .pin{font-size:10pt;font-weight:600;margin-left:-2mm}
+.sco .pe{margin-top:17mm;font-size:12.5pt;font-weight:800;display:flex;justify-content:flex-end;white-space:nowrap;align-items:center;gap:5mm}.sco .pe .pt{font-size:11.5pt;margin-right:4mm}.sco .pe .pin{font-size:10pt;font-weight:600;margin-left:-2mm}
 .sco .ceo{font-size:11pt;font-weight:600;margin-top:4px;text-align:right}
 /* 직인: 오른쪽 끝 '씨' 위에, 글자보다 크게 겹쳐 찍음 (빨간 인주만, 나머지 투명) */
 .sco .slast{position:relative;display:inline-block}.sco .stamp{position:absolute;left:50%;top:50%;width:22mm;height:22mm;max-width:none;transform:translate(-48%,-52%);object-fit:contain;mix-blend-mode:multiply;opacity:.95;pointer-events:none}
