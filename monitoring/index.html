@@ -1795,7 +1795,7 @@ function finOpinion(site){const r=rcfg(site),insts=instsOf(site.id),L=[];let k=1
 function ch5Final(t,ss,site){const r=rcfg(site),prof=t.mode==='profile',useH=!!t.hCoef,ratio=t.basis==='ratio',val=t.basis==='value',d=vdec(t),u=vunit(t),nm=finName(t).replace(' 변화량','');const E=finEnd(ss),W=E?'최종':'누적',LV=E?'최종값':'최근값';
   const anyAbs=ss.some(s=>s.c);const critStr=s=>s.c?s.c.map(v=>critCell(t,v,s.inst)):(s.rc?s.rc.map(v=>t.rateDays==1?`${fmt(v,d)}${u}/<br>day`:`${fmt(v,d)}${u}<br>(${t.rateDays}일)`):['-','-','-']);
   const cs=ss.map(s=>critStr(s).join('|'));const merge=cs.every(x=>x===cs[0]);
-  const showIF=!val&&!prof,showW=!prof;/* 지중경사계는 주간 최대 변화량 칸 없음 */const nc=1+(useH?1:0)+(showIF?2:0)+(val?0:1)+(prof?1:0)+(showW?1:0)+3+1;
+  const showIF=!val&&!prof,showW=!prof&&t.code!=='SG';/* 지중경사계·변형률계는 주간 최대 변화량 칸 없음 */const nc=1+(useH?1:0)+(showIF?2:0)+(val?0:1)+(prof?1:0)+(showW?1:0)+3+1;
   let h=`<table class="g r5">${r5Cols(nc)}<thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${showIF?`<th rowspan="2">초기치<br>(${u})</th><th rowspan="2">${LV}<br>(${u})</th>`:''}${val?'':`<th rowspan="2">${W}<br>${nm}<br>(${u})</th>`}${prof?'<th rowspan="2">깊이</th>':''}${showW?`<th rowspan="2">${val?'최대값':'주간 최대<br>변화량'}<br>(${u})</th>`:''}<th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr><tr><th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
   ss.forEach((s,j)=>{const i=s.inst,f=finInfo(s,t,r.end);
     h+=`<tr${f&&f.fl>=1?' class="hl"':''}><td class="c"><b>${esc(i.no)}</b></td>${useH?`<td class="c">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}`;
