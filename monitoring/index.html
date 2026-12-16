@@ -2405,10 +2405,34 @@ async function reportPdf(site,onProgress){const K=await pdfKit();
   try{if(f1.contentDocument.querySelector('.plan-pg.land'))f2=await mk(269,true);
     return await K.mod.reportToPdf(f1.contentDocument,{PDFLib:window.PDFLib,fontkit:window.fontkit,fonts:{r:K.r,b:K.b},landDoc:f2&&f2.contentDocument,head,foot,title:rName(site,'').slice(0,-1),creator:S.settings.company||'',onProgress});}
   finally{f1.remove();if(f2)f2.remove();}}
-async function rPdf(){rSave();const site=curSite();toast('PDF 만드는 중…');
-  try{const g=site.mapGeo;if(g&&!g.baked&&site.mapImg){toast('위치도 지도 그림 만드는 중…');try{await mapToData(site);}catch(e){console.warn('위치도 변환 실패',e);alert('위치도 지도를 PDF에 넣을 수 없습니다(카카오 지도 그림 읽기 막힘).\n위치도를 캡처 이미지로 올리면 PDF에 들어갑니다. 나머지는 그대로 만듭니다.');}}
-    const u8=await reportPdf(site,(i,n)=>{if(i===n||i%5===0)toast(`PDF 만드는 중… ${i}/${n}쪽`);});download(rName(site,'pdf'),u8,'application/pdf');toast('PDF 저장');}
-  catch(e){console.error(e);alert('PDF를 만들지 못했습니다: '+(e&&e.message||e));}}
+/* PDF 용 위치도: 카카오 지도는 그림 복사가 막혀 있음(화면·인쇄 표시만 허용) →
+   같은 자리·같은 축척의 OpenStreetMap 지도(그림 복사 허용)로 만들어 이 PDF에만 씀 */
+const OSMC={};
+async function osmMap(g){const lat=+(g.clat??g.lat),lng=+(g.clng??g.lng),key=[lat,lng,g.level,g.lat,g.lng].join(',');if(OSMC[key])return OSMC[key];
+  const W=1800,H=1200,Z=Math.max(3,Math.min(19,21-(g.level||4)));   // 카카오 레벨 L ≈ 웹지도 줌 20-L, 2배 선명하게 +1
+  const P=(la,ln)=>{const n=256*2**Z,s=Math.sin(la*Math.PI/180);return [(ln+180)/360*n,(0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n];};
+  const [cx,cy]=P(lat,lng),x0=cx-W/2,y0=cy-H/2;
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#f2efe9';x.fillRect(0,0,W,H);
+  const jobs=[];for(let tx=Math.floor(x0/256);tx<=Math.floor((x0+W)/256);tx++)for(let ty=Math.floor(y0/256);ty<=Math.floor((y0+H)/256);ty++){
+    const m=2**Z;if(ty<0||ty>=m)continue;const wx=((tx%m)+m)%m;
+    jobs.push(imgLoad(`https://tile.openstreetmap.org/${Z}/${wx}/${ty}.png`,true).then(im=>x.drawImage(im,tx*256-x0,ty*256-y0,256,256)));}
+  const res=await Promise.allSettled(jobs);if(!res.some(r=>r.status==='fulfilled'))throw new Error('OpenStreetMap 지도를 불러오지 못했습니다');
+  const [px,py]=P(+g.lat,+g.lng).map((v,i)=>v-(i?y0:x0));
+  x.fillStyle='#e60012';x.strokeStyle='#fff';x.lineWidth=6;x.beginPath();x.arc(px,py-44,20,Math.PI,0);x.lineTo(px,py);x.closePath();x.fill();x.stroke();x.fillStyle='#fff';x.beginPath();x.arc(px,py-44,8,0,7);x.fill();
+  const at='© OpenStreetMap contributors';x.font='22px sans-serif';const tw=x.measureText(at).width;x.fillStyle='rgba(255,255,255,.8)';x.fillRect(W-tw-16,H-34,tw+16,34);x.fillStyle='#333';x.fillText(at,W-tw-8,H-10);
+  x.getImageData(0,0,1,1);
+  return OSMC[key]={img:c.toDataURL('image/jpeg',0.9),mx:Math.min(.97,Math.max(.03,px/W)),my:Math.min(.97,Math.max(.03,py/H))};}
+async function rPdf(){rSave();const site=curSite();toast('PDF 만드는 중…');let back=null;
+  try{const g=site.mapGeo;
+    if(g&&!g.baked&&site.mapImg&&g.lat!=null){toast('위치도 지도 그림 만드는 중…');
+      try{const o=await osmMap(g),g2=Object.assign({},g,{mx:o.mx,my:o.my});const img=await mapBake(o.img,g2,mapLabel(site,g));
+        back=[site.mapImg,site.mapGeo];site.mapImg=img;site.mapGeo=Object.assign(g2,{baked:1});}
+      catch(e){console.warn('위치도 변환 실패',e);alert('위치도 지도를 PDF에 넣지 못했습니다(인터넷 연결 확인).\n위치도를 캡처 이미지로 올리면 PDF에 들어갑니다. 나머지는 그대로 만듭니다.');}}
+    const u8=await reportPdf(site,(i,n)=>{if(i===n||i%5===0)toast(`PDF 만드는 중… ${i}/${n}쪽`);});
+    if(back){site.mapImg=back[0];site.mapGeo=back[1];back=null;}
+    download(rName(site,'pdf'),u8,'application/pdf');toast('PDF 저장');}
+  catch(e){console.error(e);alert('PDF를 만들지 못했습니다: '+(e&&e.message||e));}
+  finally{if(back){site.mapImg=back[0];site.mapGeo=back[1];}}}
 /* 이번 회차 전부: 한글 보고서 + 항목별 엑셀 데이터시트를 zip 하나로 */
 async function rAll(){rSave();const site=curSite(),r=rcfg(site);toast('보고서·엑셀 만드는 중…');
   try{const lib=await hwpxLib(),z=new lib.JSZip(),note=[];z.file(rName(site,'hwpx'),await reportHwpx(site));
