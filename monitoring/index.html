@@ -170,7 +170,7 @@ const elL=i=>+i.beamL>0?+i.beamL:1000;
 /* 관리기준 방식(현장마다): 'H' = 옹벽 높이 기준(H/500·H/250, 계측기 개별 기준) · 'T' = 건물경사계와 같게(건물경사계 항목의 각도 기준, mm 결과면 빔 길이로 환산) */
 const elCm=sid=>{const s=siteById(sid||_SGSID||S.cur);return s&&s.el&&s.el.cm==='T'?'T':'H';};
 /* EL-BEAM 소견의 대상(현장마다): 옹벽 · 구조물 */
-const EL_TG=['옹벽','구조물'];const elTg=sid=>{const s=siteById(sid||_SGSID||S.cur),v=s&&s.el&&s.el.tg;return v||'옹벽';};
+const EL_TG=['옹벽','구조물'];const EL_WK=['','굴착공사','해체공사'];const elWk=sid=>{const s=siteById(sid||_SGSID||S.cur),v=s&&s.el&&s.el.wk;return v||'';};const elWkS=sid=>elWk(sid)?elWk(sid)+' 시 ':'';const elTg=sid=>{const s=siteById(sid||_SGSID||S.cur),v=s&&s.el&&s.el.tg;return v||'옹벽';};
 /* 빔 개수: EL-1X·EL-1Y처럼 끝의 X/Y(축)만 다른 계측기는 빔 하나 */
 const elBeamKey=no=>String(no||'').replace(/\s+/g,'').replace(/[-_]?\(?[XYxy](축)?\)?$/,'').toUpperCase();
 const nSpots=(t,insts)=>t&&t.code==='EL'?new Set(insts.map(i=>elBeamKey(i.no))).size:insts.length;
@@ -1328,7 +1328,7 @@ function editInst(id,typeId){
    <label id="wInit"><span id="lInit">초기치</span><input type="number" step="any" id="fInit" value="${esc(i.initial)}"></label>
    <div id="wSg" class="full" style="display:none;border:1px dashed #c9d1db;border-radius:8px;padding:8px 10px"><div class="row" style="gap:10px"><label style="flex:1">탄성계수 (MPa)<input type="number" step="any" id="fSgE"></label><label style="flex:1">단면적 (cm²)<input type="number" step="any" id="fSgA"></label></div><div class="row" style="gap:10px;margin-top:6px"><label style="flex:1">관리기준 (판정·결과표·소견)<select id="fSgB" onchange="$('#wDesign').firstChild.textContent='허용치 ('+(this.value==='force'?'허용 축력 kN':'허용 응력 MPa')+')'"><option value="stress">응력 (MPa)</option><option value="force">축력 (kN)</option></select></label><label style="flex:1">그래프<select id="fSgC"><option value="stress">응력 (MPa)</option><option value="force">축력 (kN)</option></select></label></div><div class="muted" style="font-size:12px;margin-top:4px"><b>현장별 설정</b>입니다 — 이 현장의 변형률계에만 적용되고 다른 현장은 따로 정합니다. 탄성계수를 바꾸면 Reading(Hz)으로 계산된 응력이 다시 계산되고, 관리기준을 응력↔축력으로 바꾸면 이 현장 변형률계의 허용치를 단면적으로 바꿔 줍니다(축력 kN = 응력 MPa × 단면적 / 10).</div></div>
    <div id="wEl" class="full" style="display:none;border:1px dashed #c9d1db;border-radius:8px;padding:8px 10px"><div class="row" style="gap:10px"><label style="flex:1">빔 길이 L (mm)<input type="number" step="any" id="fElL" value="${esc(i.beamL||1000)}"></label><label style="flex:1">초기 각도 (°)<input type="number" step="any" id="fElD0" value="${esc(i.deg0==null?'':i.deg0)}" placeholder="비우면 첫 측정값"></label></div>
-    <div class="row" style="gap:10px;margin-top:6px"><label style="flex:1">결과 단위 (이 현장 공통 · 표·그래프·관리기준)<select id="fElU"><option value="mm">변위량 (mm)</option><option value="deg">각도 (°)</option></select></label><label style="flex:1">관리기준 방식 (이 현장 공통)<select id="fElCm" onchange="elCmSync()"><option value="H">옹벽 높이 기준 (H/500·H/250)</option><option value="T">건물경사계와 같게</option></select></label><label style="flex:1">소견 대상 (이 현장 공통)<select id="fElTg">${EL_TG.map(v=>`<option${elTg(S.cur)===v?' selected':''}>${v}</option>`).join('')}</select></label></div><div class="row" style="gap:10px;margin-top:6px"><label id="wElH" style="flex:1">옹벽 높이 H (mm)<span class="row" style="flex-wrap:nowrap;gap:4px"><input type="number" step="any" id="fElH" value="${esc(i.elH||'')}" style="flex:1;min-width:0"><button class="btn sm" type="button" onclick="elCritH()">H/500·H/250</button></span></label></div>
+    <div class="row" style="gap:10px;margin-top:6px"><label style="flex:1">결과 단위 (이 현장 공통)<select id="fElU"><option value="mm">변위량 (mm)</option><option value="deg">각도 (°)</option></select></label><label style="flex:1">관리기준 방식 (이 현장 공통)<select id="fElCm" onchange="elCmSync()"><option value="H">옹벽 높이 기준 (H/500·H/250)</option><option value="T">건물경사계와 같게</option></select></label></div><div class="row" style="gap:10px;margin-top:6px"><label style="flex:1">소견 대상 (이 현장 공통)<select id="fElTg">${EL_TG.map(v=>`<option${elTg(S.cur)===v?' selected':''}>${v}</option>`).join('')}</select></label><label style="flex:1">소견 공사 종류<select id="fElWk">${EL_WK.map(v=>`<option value="${v}"${elWk(S.cur)===v?' selected':''}>${v||'없음'}</option>`).join('')}</select></label></div><div class="row" style="gap:10px;margin-top:6px"><label id="wElH" style="flex:1">옹벽 높이 H (mm)<span class="row" style="flex-wrap:nowrap;gap:4px"><input type="number" step="any" id="fElH" value="${esc(i.elH||'')}" style="flex:1;min-width:0"><button class="btn sm" type="button" onclick="elCritH()">H/500·H/250</button></span></label></div>
     <div class="muted" style="font-size:12px;margin-top:4px">변위량(mm) = 빔 길이 L × sin(계측값 − 초기 각도). X축·Y축은 계측기를 따로 만드세요 (예: EL-1X, EL-1Y). [H/500·H/250]을 누르면 개별 관리기준 1차·2차를 높이로 채웁니다(mm 단위일 때).</div></div>
    <label id="wDesign">허용치 (설계하중·허용응력)<input type="number" step="any" id="fDesign" value="${esc(i.design)}"></label>
    <label id="wExcav">굴착고 H (mm)<input type="number" step="any" id="fExcav" value="${esc(i.excav)}"></label>
@@ -1348,6 +1348,7 @@ function instFormSync(){const t=typeById($('#fType').value);
   $('#critHint').innerHTML=`<span class="muted">${base} · ${BASIS[t.basis]}</span>`;
   {const el=t.code==='EL';$('#wEl').style.display=el?'':'none';if(el){$('#wInit').style.display='none';$('#fElU').value=elDeg(S.cur)?'deg':'mm';$('#fElCm').value=elCm(S.cur);elCmSync();}}
   if(!$('#fNo').value){const n=instsOf(S.cur).filter(x=>x.typeId===t.id).length;$('#fNo').placeholder='예: '+t.code+'-'+(n+1);}}
+function elWkSet(v){rSave();const site=curSite();site.el=Object.assign({},site.el,{wk:v});save();rPreview();toast('EL-BEAM 소견: '+(v||'공사 종류 없음'));}
 function elTgSet(v){rSave();const site=curSite();site.el=Object.assign({},site.el,{tg:v});save();rPreview();toast('EL-BEAM 소견 대상: '+v);}
 function elCmSync(){const T=$('#fElCm').value==='T';$('#wElH').style.display=T?'none':'';if(T)$('#critHint').innerHTML=`<span class="muted">건물경사계 기준 ${elTLv().map(v=>fracDeg(v)+' ('+fmt(v,3)+'°)').join(' / ')} · 비우면 이 기준 사용 · mm 결과면 빔 길이로 환산</span>`;}
 function elCritH(){const H=num($('#fElH').value);if(!(H>0)){alert('옹벽 높이 H(mm)를 먼저 입력하세요');return;}if($('#fElU').value==='deg'){alert('H/500·H/250은 mm 기준입니다. 결과 단위를 mm로 두고 채우세요.');return;}
@@ -1364,7 +1365,7 @@ function saveInst(id){
   {const t=typeById(o.typeId);if(t&&t.code==='EL'){const L=num($('#fElL').value),d0=$('#fElD0').value.trim();if(!(L>0)){alert('빔 길이를 0보다 큰 숫자(mm)로 입력하세요');return;}if(d0!==''&&num(d0)==null){alert('초기 각도는 숫자로 입력하세요');return;}
     if(full3(c)===false&&c.some(v=>v!=null)){if(!confirm('개별 관리기준은 1·2·3차를 모두 채워야 저장됩니다. 지금은 비운 채로 저장할까요?'))return;}
     o.beamL=L;o.deg0=d0===''?'':num(d0);o.elH=num($('#fElH').value)||'';o.initial=0;
-    {const site=curSite(),tg=$('#fElTg').value;if(tg!==elTg(site.id))site.el=Object.assign({},site.el,{tg});}
+    {const site=curSite(),tg=$('#fElTg').value,wk=$('#fElWk').value;if(tg!==elTg(site.id)||wk!==elWk(site.id))site.el=Object.assign({},site.el,{tg,wk});}
     {const site=curSite(),cm=$('#fElCm').value;if(cm!==elCm(site.id)){site.el=Object.assign({},site.el,{cm});
       if(cm==='T'){const L=S.instruments.filter(x=>x.siteId===site.id&&(typeById(x.typeId)||{}).code==='EL'&&full3(x.crit));if((L.length||full3(o.crit))&&confirm('이 현장 EL-BEAM에 개별 관리기준(H/500·H/250 등)이 들어 있습니다.\n지우고 건물경사계 기준을 쓸까요?')){L.forEach(x=>x.crit=null);o.crit=null;}}
       toast('이 현장 EL-BEAM 관리기준: '+(cm==='T'?'건물경사계와 같게':'옹벽 높이 기준'));}}
@@ -1641,7 +1642,7 @@ function vReport(){stampFix();setTimeout(mapFix,50);{const s0=curSite(),a=s0&&(s
    <h3>1.2.3 사진 대지 (현장 전경, 최대 4장)</h3><div class="imgs">
     ${[0,1,2,3].map(k=>{const p=r.photos[k]||{};return slot(p.img,p.cap,`pickImage(d=>{rSave();const r=rcfg(curSite());r.photos[${k}]=Object.assign(r.photos[${k}]||{},{img:d});save();vReport();})`,`rSave();rcfg(curSite()).photos[${k}]=null;save();vReport()`,'rCap'+k);}).join('')}</div></div>
    <div class="card"><h2>제5장 계측 결과 소견</h2><p class="muted">항목별 분석 소견(▪ 한 줄에 한 항목)은 <b>기본 문구</b>에 이번 측정값을 넣어 자동으로 채워집니다. 이번 회차만 고치려면 아래에서 바로 고치세요. 매번 쓰는 문구 자체를 바꾸려면 <a href="#" onclick="event.preventDefault();rSave();S.sub=S.sub||{};S.sub.admin='types';go('admin')">⚙ 관리자 › 계측항목·관리기준</a>에서 항목별로 고치고 저장하세요.</p>
-    ${types.map(t=>{const g=opGen(site,t),o=r.ops&&r.ops[t.id],ed=o!=null&&o.trim();return `<label style="display:block;margin-bottom:10px"><span class="row" style="justify-content:space-between"><b>${esc(t.name)} 분석 소견</b>${t.code==='EL'?` <select style="width:auto;display:inline-block;padding:2px 6px;margin-left:6px;font-size:13px" title="소견의 대상" onchange="elTgSet(this.value)">${EL_TG.map(v=>`<option${elTg(site.id)===v?' selected':''}>${v}</option>`).join('')}</select>`:''}<span class="muted" id="opst_${t.id}">${ed?'✎ 이번 회차 직접 수정함':'기본 문구 자동'}</span></span><textarea data-op="${t.id}" data-gen="${esc(g)}" style="min-height:110px">${esc(ed?sgFix(t,o):g)}</textarea>${ed?`<button class="btn sm" style="margin-top:4px" onclick="event.preventDefault();delete rcfg(curSite()).ops['${t.id}'];save();vReport()">↺ 기본 문구로 되돌리기</button>`:''}</label>`;}).join('')}
+    ${types.map(t=>{const g=opGen(site,t),o=r.ops&&r.ops[t.id],ed=o!=null&&o.trim();return `<label style="display:block;margin-bottom:10px"><span class="row" style="justify-content:space-between"><b>${esc(t.name)} 분석 소견</b>${t.code==='EL'?` <select style="width:auto;display:inline-block;padding:2px 6px;margin-left:6px;font-size:13px" title="소견의 대상" onchange="elTgSet(this.value)">${EL_TG.map(v=>`<option${elTg(site.id)===v?' selected':''}>${v}</option>`).join('')}</select> <select style="width:auto;display:inline-block;padding:2px 6px;font-size:13px" title="공사 종류" onchange="elWkSet(this.value)">${EL_WK.map(v=>`<option value="${v}"${elWk(site.id)===v?' selected':''}>${v||'공사 종류 없음'}</option>`).join('')}</select>`:''}<span class="muted" id="opst_${t.id}">${ed?'✎ 이번 회차 직접 수정함':'기본 문구 자동'}</span></span><textarea data-op="${t.id}" data-gen="${esc(g)}" style="min-height:110px">${esc(ed?sgFix(t,o):g)}</textarea>${ed?`<button class="btn sm" style="margin-top:4px" onclick="event.preventDefault();delete rcfg(curSite()).ops['${t.id}'];save();vReport()">↺ 기본 문구로 되돌리기</button>`:''}</label>`;}).join('')}
     <h3>종합 분석 소견</h3><textarea id="rOp" style="min-height:140px" placeholder="비워두면 자동 작성된 소견이 들어갑니다">${esc(opClean(r.opinion,site))}</textarea>
     <div class="row" style="margin-top:8px"><button class="btn" onclick="rSave();$('#rOp').value=autoOpinion(curSite());rSave();rPreview()">✨ 종합 소견 자동 작성</button></div></div>
    ${roundCard(site)}<div class="card"><div id="rChk"></div><div class="row"><button class="btn" onclick="rPreview()">↻ 미리보기</button><button class="btn pri" onclick="rPdf()">📄 PDF 받기</button><button class="btn" onclick="rPrint()">🖨 인쇄</button><button class="btn" onclick="rHtml()">HTML 저장</button><button class="btn" onclick="rHwpx()">📝 한글(HWPX) 저장</button><button class="btn pri" onclick="rAll()">📦 이번 회차 전부 받기 (한글+엑셀)</button><button class="btn" onclick="dsDialog()">📊 엑셀 데이터시트 (회사 양식)</button><button class="btn" onclick="rCsv()">엑셀(CSV) 저장</button><span style="flex:1"></span>${isFin(site)?'':'<button class="btn" onclick="rNext()">다음 회차로 ›</button>'}</div>
@@ -1716,9 +1717,9 @@ const DEF_OP={
  V:'터파기(굴착공사) 시 발생되는 진동을 확인하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, {금주} 최대 진동속도는 {최대}로 {판정}',
  SG:'STRUT에 작용하는 응력을 검토하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, 초기치 대비 응력 변화량은 {범위}로 {판정}\n현장담당자는 굴착 진행에 따른 STRUT 등 지보재의 변형·손상 여부에 대한 지속적인 육안 관찰이 필요한 것으로 사료된다.',
  L:'흙막이 지지구조(STRUT·어스앵커)에 작용하는 축력을 검토하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, 초기치 대비 하중 변화량은 {범위}로 {판정}',
- EL:'당 현장 {대상}에 발생되는 변위량(각변위)을 확인하기 위해 설치된 {항목} {개소}개소에 대한 측정 및 분석 결과, 초기치 대비 {범위}로 {판정}\n수직(X축) +(전면 방향), -(배면 방향) / 수평(Y축) -(좌측), +(우측)',
+ EL:'당 현장 {공사}{대상}에 발생되는 변위량(각변위)을 확인하기 위해 설치된 {항목} {개소}개소에 대한 측정 및 분석 결과, 초기치 대비 {범위}로 {판정}\n수직(X축) +(전면 방향), -(배면 방향) / 수평(Y축) -(좌측), +(우측)',
  _:'터파기(굴착공사) 시 {목적} 확인하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석하였다.\n측정값은 {범위}로 나타났으며, {판정}'};
-const OP_VARS='{항목} 계측기 이름 · {개소} 설치 개소(EL-BEAM은 X·Y축을 합쳐 빔 개수) · {대상} EL-BEAM 대상(옹벽/구조물, 현장마다) · {측정개소} 금회 측정 개소 · {범위} 판정값 범위(예: 3.03mm ~ 6.88mm) · {측정범위} 측정값 그대로의 범위 · {최대} 최대값(계측기 번호) · {허용비} 허용치 대비 최대 % · {기준비} 1차 관리기준치 대비 최대 % · {판정} 관리기준 판정 문장 · {전회} 「, 전회(12.08.) 대비 변화량은 -0.11mm ~ +0.50mm」 · {금주}/{주간} 보고 주기에 맞춘 말 · {목적} 소견 문구';
+const OP_VARS='{항목} 계측기 이름 · {개소} 설치 개소(EL-BEAM은 X·Y축을 합쳐 빔 개수) · {대상} EL-BEAM 대상(옹벽/구조물, 현장마다) · {공사} EL-BEAM 공사 종류(「굴착공사 시 」/「해체공사 시 」, 선택 안 하면 빈칸) · {측정개소} 금회 측정 개소 · {범위} 판정값 범위(예: 3.03mm ~ 6.88mm) · {측정범위} 측정값 그대로의 범위 · {최대} 최대값(계측기 번호) · {허용비} 허용치 대비 최대 % · {기준비} 1차 관리기준치 대비 최대 % · {판정} 관리기준 판정 문장 · {전회} 「, 전회(12.08.) 대비 변화량은 -0.11mm ~ +0.50mm」 · {금주}/{주간} 보고 주기에 맞춘 말 · {목적} 소견 문구';
 const sgFix=(t,x)=>{if(!t||t.code!=='SG')return x;x=String(x).replace(/초기치\s*대비\s*변위량은/g,'초기치 대비 응력 변화량은').replace(/측정 응력은/g,'초기치 대비 응력 변화량은');if(sgForce(t))x=x.replace(/작용하는 응력을/g,'작용하는 축력을').replace(/응력 변화량은/g,'축력 변화량은');return x;};
 const opTpl=t=>sgFix(t,(t.op&&t.op.trim())||DEF_OP[t.code]||DEF_OP._);
 /* EL-BEAM 옹벽 높이 기준(H/500·H/250)일 때만: 일일 변위량 기준 줄 */
@@ -1734,7 +1735,7 @@ function typeBullets0(t,ss,site){if(isFin(site))return finBullets(t,ss,site);
     return [`${t.name} ${nSpots(t,ss.map(s=>s.inst))}개소는 계측이 모두 종료되었으며, ${t.basis==='value'?'최종 측정 '+nm:'초기치 대비 최종 '+nm}은 ${v.length?rg(v,vdec(t)):'-'}로 나타났다.`,
       `계측 종료 : ${ss.map(s=>s.inst.no+(s.inst.endDate?`(${s.inst.endDate})`:'')).join(', ')}`];}
   const nA=nSpots(t,ss.map(s=>s.inst)),nL=nSpots(t,ss.filter(s=>s.state!=='종료').map(s=>s.inst));
-  const V={'대상':elTg(site&&site.id),'항목':t.name,'개소':ended.length?`${nA}개소 중 ${nL}`:nA,'측정개소':meas.length,'금주':w.c,'주간':w.w,'목적':t.goal||'계측 대상의 거동을'};
+  const V={'대상':elTg(site&&site.id),'공사':elWkS(site&&site.id),'항목':t.name,'개소':ended.length?`${nA}개소 중 ${nL}`:nA,'측정개소':meas.length,'금주':w.c,'주간':w.w,'목적':t.goal||'계측 대상의 거동을'};
   if(meas.length){
     const vals=meas.map(s=>shownOf(s.inst,t,s.cur));V['범위']=rg(vals,vdec(t));
     {/* 전회 대비 변화량 (금회 − 전회) */const pr=meas.filter(s=>s.prev).map(s=>({d:dday(s.prev.date),v:shownOf(s.inst,t,s.cur)-shownOf(s.inst,t,s.prev)})).filter(x=>isFinite(x.v));
@@ -1885,10 +1886,10 @@ function finBullets(t,ss,site){const r=rcfg(site),u=vunit(t),nm=finName(t);
   const res=`${t.basis==='value'?'계측기간 중 '+nm:'초기치 대비 '+(E?'최종 ':'누적 ')+nm}은 ${rg(vals)}${pv}로 ${jd}`;
   /* 주간 소견 양식이 여러 줄이면(목적 / 결과 / 현장담당자 육안 관찰…) 결과 줄만 최종 결과로 바꾸고 나머지 줄은 그대로 */
   const nF=nSpots(t,F.map(x=>x.s.inst));
-  const NEED=/\{(범위|측정범위|최대|허용비|판정|전회|기준비)\}/,V={'대상':elTg(site&&site.id),'항목':t.name,'개소':nF,'목적':t.goal||'계측 대상의 거동을','금주':'계측기간','주간':'주간'};
+  const NEED=/\{(범위|측정범위|최대|허용비|판정|전회|기준비)\}/,V={'대상':elTg(site&&site.id),'공사':elWkS(site&&site.id),'항목':t.name,'개소':nF,'목적':t.goal||'계측 대상의 거동을','금주':'계측기간','주간':'주간'};
   const tl=opTpl(t).split('\n').map(x=>x.trim().replace(/^[▪■·\-]\s*/,'')).filter(Boolean);
   if(tl.length<2)return [`${t.name} ${nF}개소에 대하여 계측기간 동안 측정·분석한 결과, ${res}`];
-  const one=t.code==='EL'?`당 현장 ${elTg(site&&site.id)}에 설치된 ${t.name} ${nF}개소에 대하여 계측기간 동안 측정·분석한 결과, ${res}`:`${t.name} ${nF}개소에 대하여 계측기간 동안 측정·분석한 결과, ${res}`;
+  const one=t.code==='EL'?`당 현장 ${elWkS(site&&site.id)}${elTg(site&&site.id)}에 설치된 ${t.name} ${nF}개소에 대하여 계측기간 동안 측정·분석한 결과, ${res}`:`${t.name} ${nF}개소에 대하여 계측기간 동안 측정·분석한 결과, ${res}`;
   const L=[];let done=false;tl.forEach((x,j)=>{if(NEED.test(x)){if(!done){done=true;L.push(j===0?one:res);}return;}
     L.push(x.replace(/\{([^{}]+)\}/g,(m0,k)=>k in V?String(V[k]):m0).replace(/\(\s*\)/g,'').replace(/\s{2,}/g,' ').replace(/\s+([,.])/g,'$1'));});
   if(!done)L.splice(1,0,res);
