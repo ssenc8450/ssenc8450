@@ -557,9 +557,29 @@ async function mapBake(src,g,addr){const im=await imgLoad(src,!/^data:/.test(src
 function mapHtml(site){const g=site.mapGeo;if(!site.mapImg)return '';if(!g||g.baked)return `<img src="${site.mapImg}">`;
   return `<span style="position:relative;display:inline-block;max-width:100%;max-height:100%;line-height:0"><img src="${site.mapImg}" style="display:block"><span style="position:absolute;inset:0">${mapAnnSvg(900,600,g.mx??.5,g.my??.5,mapLabel(site,g)).replace('<svg ','<svg style="width:100%;height:100%" preserveAspectRatio="none" ')}</span></span>`;}
 /* 예전에 저장한 카카오맵 위치도에도 표시를 한 번 합성 */
+/* 카카오 정적 지도 주소는 다른 페이지에서 그림을 읽을 수 없음(PDF·합성 불가) →
+   같은 중심·확대 단계의 카카오맵 타일을 모아 그림(데이터)으로 다시 만듦 */
+async function mapTiles(g){await kakaoLoad();const W=900,H=600,K=2;
+  const hold=document.createElement('div');hold.style.cssText=`position:fixed;left:-10000px;top:0;width:${W}px;height:${H}px`;document.body.appendChild(hold);
+  try{const map=new kakao.maps.Map(hold,{center:new kakao.maps.LatLng(g.clat??g.lat,g.clng??g.lng),level:g.level||4,draggable:false});
+    await new Promise(ok=>{let d=0;kakao.maps.event.addListener(map,'tilesloaded',()=>{if(!d){d=1;ok();}});setTimeout(ok,8000);});
+    await new Promise(r=>setTimeout(r,400));
+    const box=hold.getBoundingClientRect(),c=document.createElement('canvas');c.width=W*K;c.height=H*K;const x=c.getContext('2d');x.fillStyle='#f2efe9';x.fillRect(0,0,c.width,c.height);
+    let n=0;for(const im of hold.querySelectorAll('img')){const r=im.getBoundingClientRect();if(r.width<64||r.right<=box.left||r.left>=box.right||r.bottom<=box.top||r.top>=box.bottom||!im.src||/marker|sprite|ico/i.test(im.src))continue;
+      const t=await imgLoad(im.src,true);x.drawImage(t,(r.left-box.left)*K,(r.top-box.top)*K,r.width*K,r.height*K);n++;}
+    if(!n)throw new Error('지도 타일이 없습니다');
+    /* 현장 핀 */
+    const px=(g.mx??.5)*W*K,py=(g.my??.5)*H*K;x.fillStyle='#e60012';x.strokeStyle='#fff';x.lineWidth=3*K;x.beginPath();x.arc(px,py-22*K,10*K,Math.PI,0);x.lineTo(px,py);x.closePath();x.fill();x.stroke();x.fillStyle='#fff';x.beginPath();x.arc(px,py-22*K,4*K,0,7);x.fill();
+    x.getImageData(0,0,1,1);return c.toDataURL('image/jpeg',0.9);}
+  finally{hold.remove();}}
+/* 위치도를 그림 데이터로(표시 합성 포함). 정적 지도 주소라 못 읽으면 타일로 다시 만듦 */
+async function mapToData(site){const g=site&&site.mapGeo;if(!g||!site.mapImg||g.baked)return false;
+  try{site.mapImg=await mapBake(site.mapImg,g,mapLabel(site,g));}
+  catch(e){if(g.lat==null)throw e;site.mapImg=await mapBake(await mapTiles(g),g,mapLabel(site,g));}
+  g.baked=1;delete g.tried;save();return true;}
 let _mapFixing=false;
-async function mapFix(){const site=curSite();const g=site&&site.mapGeo;if(!g||g.baked||g.tried||!site.mapImg||_mapFixing)return;_mapFixing=true;
-  try{site.mapImg=await mapBake(site.mapImg,g,mapLabel(site,g));g.baked=1;save();if(S.tab==='report')vReport();}catch(e){g.tried=1;}finally{_mapFixing=false;}}
+async function mapFix(){const site=curSite();const g=site&&site.mapGeo;if(!g||g.baked||g.tried2||!site.mapImg||_mapFixing)return;_mapFixing=true;
+  try{if(await mapToData(site)&&S.tab==='report')vReport();}catch(e){console.warn('위치도 변환 실패',e);g.tried2=1;}finally{_mapFixing=false;}}
 async function kmapSave(){if(!KM)return;const btn=$('#kmSave');btn.disabled=true;btn.textContent='저장 중…';
   const site=curSite(),ctr=KM.map.getCenter(),lv=KM.map.getLevel(),mp=KM.mk.getPosition();
   /* 현장 표시가 지도 가운데에서 몇 픽셀 떨어졌는지 (같은 확대 단계라 정적 지도에서도 같음) */
@@ -574,7 +594,7 @@ async function kmapSave(){if(!KM)return;const btn=$('#kmSave');btn.disabled=true
   /* 가능하면 이미지 자체를 저장(오프라인·인쇄 안전), 안 되면 지도 주소로 */
   let img=src;try{const r=await fetch(src);if(r.ok){const b=await r.blob();img=await new Promise(ok=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.readAsDataURL(b);});}}catch(e){}
   const geo={addr:KM.addr,label:KM.label,lat:mp.getLat(),lng:mp.getLng(),clat:ctr.getLat(),clng:ctr.getLng(),level:lv,mx:Math.min(.97,Math.max(.03,(450+dx)/900)),my:Math.min(.97,Math.max(.03,(300+dy)/600))};
-  const raw=img;try{img=await mapBake(raw,geo,mapLabel(site,geo));geo.baked=1;}catch(e){console.warn('위치도 표시 합성 실패',e);img=raw;}
+  const raw=img;try{img=await mapBake(raw,geo,mapLabel(site,geo));geo.baked=1;}catch(e){try{img=await mapBake(await mapTiles(geo),geo,mapLabel(site,geo));geo.baked=1;}catch(e2){console.warn('위치도 표시 합성 실패',e,e2);img=raw;}}
   site.mapImg=img;site.mapGeo=geo;
   save();closeDlg();vReport();toast('카카오맵 위치도를 저장했습니다');}
 
@@ -2386,7 +2406,8 @@ async function reportPdf(site,onProgress){const K=await pdfKit();
     return await K.mod.reportToPdf(f1.contentDocument,{PDFLib:window.PDFLib,fontkit:window.fontkit,fonts:{r:K.r,b:K.b},landDoc:f2&&f2.contentDocument,head,foot,title:rName(site,'').slice(0,-1),creator:S.settings.company||'',onProgress});}
   finally{f1.remove();if(f2)f2.remove();}}
 async function rPdf(){rSave();const site=curSite();toast('PDF 만드는 중…');
-  try{const u8=await reportPdf(site,(i,n)=>{if(i===n||i%5===0)toast(`PDF 만드는 중… ${i}/${n}쪽`);});download(rName(site,'pdf'),u8,'application/pdf');toast('PDF 저장');}
+  try{const g=site.mapGeo;if(g&&!g.baked&&site.mapImg){toast('위치도 지도 그림 만드는 중…');try{await mapToData(site);}catch(e){console.warn('위치도 변환 실패',e);alert('위치도 지도를 PDF에 넣을 수 없습니다(카카오 지도 그림 읽기 막힘).\n위치도를 캡처 이미지로 올리면 PDF에 들어갑니다. 나머지는 그대로 만듭니다.');}}
+    const u8=await reportPdf(site,(i,n)=>{if(i===n||i%5===0)toast(`PDF 만드는 중… ${i}/${n}쪽`);});download(rName(site,'pdf'),u8,'application/pdf');toast('PDF 저장');}
   catch(e){console.error(e);alert('PDF를 만들지 못했습니다: '+(e&&e.message||e));}}
 /* 이번 회차 전부: 한글 보고서 + 항목별 엑셀 데이터시트를 zip 하나로 */
 async function rAll(){rSave();const site=curSite(),r=rcfg(site);toast('보고서·엑셀 만드는 중…');
