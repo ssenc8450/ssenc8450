@@ -2419,7 +2419,7 @@ function dsPages(s,t,until,first){
     const tbl=`${s.sub&&!pi?`<div class="dsp-s">${esc(s.sub)}</div>`:''}<table class="dsp-d" style="--rh:${rh.toFixed(2)}mm;font-size:${fs.toFixed(1)}pt;table-layout:fixed">${(n=>n?`<colgroup>${'<col>'.repeat(n)}</colgroup>`:'')(Math.max(0,...s.rows.map(r=>r.length)))}${head}<tbody>${rs.map(r=>`<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody></table>`;
     if(pi)return `<div class="dsp">${bar}<div class="dsp-cont">(계속)</div>${tbl}</div>`;
     if(prof){const i=s.inst;const ser=profileOf(i,until,6),c=critOf(i,t);
-      return `<div class="dsp${first?' f':''}">${bar}${info}<div class="dsp-p"><div>${tbl}</div><div class="dsp-pc"><div class="dsp-ct">누적 변위그래프</div>${legendP(ser,c)}${profileChart({series:ser,crit:c,W:300,H:560,xr:50})}</div></div></div>`;}
+      return `<div class="dsp${first?' f':''}">${bar}${info}<div class="dsp-p"><div>${tbl}</div><div class="dsp-pc"><div class="dsp-ct">누적 변위그래프</div>${legendP(ser,c)}${profileChart({series:ser,crit:c,W:300,H:Math.round(300*Math.max(130,PAGE_MM-(first?16:0)-11-infoMM-42)/74),xr:50})}</div></div></div>`;}
     const ch=dsChart(s,t,until,chartH);
     return `<div class="dsp${first?' f':''}">${bar}${info}${below?'':ch}${tbl}${below?ch:''}</div>`;}).join('');}
 function dataSheet(t,li,r){
