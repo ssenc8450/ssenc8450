@@ -2517,6 +2517,8 @@ function profileTable(ser,full){
 /* 문단 끝 두 어절은 붙여서(“협조를 / 부탁드립니다.”처럼 끊기지 않게) */
 const keepEnd=h=>h.split(/(<br\s*\/?>)/i).map(seg=>/^<br/i.test(seg)?seg:seg.replace(/(\S+)\s+(\S+)\s*$/,'<span style="white-space:nowrap">$1 $2</span>')).join('');
 function buildReport(site){const p=_SGSID;_SGSID=site&&site.id;try{return buildReport0(site);}finally{_SGSID=p;}}
+/* 제출문 회사명: '주식회사' 는 윗줄 작게, 회사 이름은 아랫줄 */
+function coSplit(co){const a=String(co||'').replace(/\s+/g,'');const m=a.match(/^(?:㈜|\(주\)|주식회사)(.+)$/)||a.match(/^(.+?)(?:㈜|\(주\)|주식회사)$/);return m?{pre:'주식회사',nm:m[1]}:{pre:'',nm:a};}
 function buildReport0(site){
   const r=rcfg(site),insts=instsOf(site.id),sts=insts.map(i=>statusOf(i,r.end)),st=S.settings,co=st.company||'',FIN=isFin(site),title=FIN?(st.titleF||'계측최종보고서'):(st.title||'계측주간보고서');
   const types=S.types.filter(t=>insts.some(i=>i.typeId===t.id));
@@ -2534,7 +2536,7 @@ function buildReport0(site){
    <table class="sinfo"><tr><th>공 사 명</th><td>${esc(ttl(site))}</td></tr><tr><th>${FIN?'보고 구분':'보고 회차'}</th><td>${FIN?'최종 보고':`제 ${r.round} 회`}</td></tr><tr><th>계측 기간</th><td>${kdot(r.start)} ~ ${kdot(r.end)}</td></tr>${site.client?`<tr><th>발 주 처</th><td>${esc(site.client)}</td></tr>`:''}${site.builder?`<tr><th>시 공 사</th><td>${esc(site.builder)}</td></tr>`:''}</table>
    <div class="sdate">${kdot(r.date)}</div>
    <div class="sco${r.peOn&&(r.peName||'').trim()?' eq':''}"><div class="sbox">
-     <div class="cname">${(()=>{const ch=[...co.replace(/\s+/g,'')];const last=ch.pop()||'';return ch.map(c=>`<span>${esc(c)}</span>`).join('')+`<span class="slast">${esc(last)}${stampSrc()?`<img class="stamp" src="${stampSrc()}">`:''}</span>`;})()}</div>${st.ceo?`<div class="ceo">대표 ${esc(st.ceo)}</div>`:''}${r.peOn&&(r.peName||'').trim()?(()=>{const ch=[...r.peName.replace(/\s+/g,'')],last=ch.pop();
+     <div class="cw">${(()=>{const p=coSplit(co);return p.pre?`<div class="cpre">${[...p.pre].map(c=>`<span>${esc(c)}</span>`).join('')}</div>`:'';})()}<div class="cname">${(()=>{const ch=[...coSplit(co).nm];const last=ch.pop()||'';return ch.map(c=>`<span>${esc(c)}</span>`).join('')+`<span class="slast">${esc(last)}${stampSrc()?`<img class="stamp" src="${stampSrc()}">`:''}</span>`;})()}</div></div>${st.ceo?`<div class="ceo">대표 ${esc(st.ceo)}</div>`:''}${r.peOn&&(r.peName||'').trim()?(()=>{const ch=[...r.peName.replace(/\s+/g,'')],last=ch.pop();
        return `<div class="pe"><span class="pt">${esc(st.peTitle||'토질및기초기술사')}</span><span class="pn">${ch.map(c=>`<span>${esc(c)}</span>`).join('')}<span class="slast">${esc(last)}${st.peStamp?`<img class="stamp pst" src="${st.peStamp}">`:''}</span>${st.peStamp?'':'<span class="pin">(인)</span>'}</span></div>`;})():''}</div></div></section>`;
   /* 목차 */
   const c5=CN.ch5;
@@ -2626,10 +2628,10 @@ img{max-width:100%}
 .submit .body{font-size:12pt;line-height:2.1;text-indent:1em;word-break:keep-all;margin:0 6mm}
 table.sinfo{margin:14mm auto 0;border-collapse:collapse;font-size:11pt;min-width:70%}table.sinfo th{text-align:left;padding:6px 18px;color:#444;font-weight:600;border-bottom:1px solid #ddd;white-space:nowrap}table.sinfo td{padding:6px 18px;border-bottom:1px solid #ddd}
 .sdate{text-align:center;font-size:13pt;margin:auto 0;padding-top:10mm;font-weight:700}
-.sco{margin-bottom:16mm;text-align:right;padding-right:14mm}.sco .sbox{display:inline-block;text-align:left;min-width:56mm}
+.sco{margin-bottom:16mm;text-align:right;padding-right:14mm}.sco .sbox{display:inline-block;text-align:left}
 .sco .addr{font-size:12pt;font-weight:700;letter-spacing:.32em;line-height:2.1;margin-bottom:6mm;white-space:nowrap}
-.sco .cname{font-size:12.5pt;font-weight:800;display:flex;justify-content:space-between;align-items:center}.sco .cname>span:first-child{font-size:11pt}
-.sco.eq .sbox{min-width:0}.sco.eq .cname{justify-content:flex-end;gap:5mm}
+.sco .cw{display:table;margin-left:auto}.sco .cpre{font-size:10.5pt;font-weight:700;display:flex;gap:2.4mm;margin-bottom:3.5mm}.sco .cname{font-size:12.5pt;font-weight:800;display:flex;justify-content:flex-end;align-items:center;gap:5mm}
+
 .sco .pe{margin-top:17mm;font-size:12.5pt;font-weight:800;display:flex;justify-content:flex-end;white-space:nowrap;align-items:center;gap:9mm}.sco .pe .pt{font-size:11.5pt}.sco .pe .pn{display:inline-flex;gap:5mm;align-items:center}.sco .pe .pin{font-size:10pt;font-weight:600;margin-left:-2mm}
 .sco .ceo{font-size:11pt;font-weight:600;margin-top:4px;text-align:right}
 /* 직인: 오른쪽 끝 '씨' 위에, 글자보다 크게 겹쳐 찍음 (빨간 인주만, 나머지 투명) */
