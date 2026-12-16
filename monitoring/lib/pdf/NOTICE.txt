@@ -1,0 +1,5 @@
+이 폴더의 외부 파일
+- pdf-lib.min.js        : pdf-lib 1.17.1 (MIT) — LICENSE-pdf-lib.md
+- fontkit.umd.min.js    : @pdf-lib/fontkit 1.1.1 (MIT, Copyright (c) 2014 Devon Govett, 2020 Andrew Dillon)
+- fonts/Pretendard-*.ttf: Pretendard 1.3.9 (SIL Open Font License 1.1) — fonts/LICENSE-Pretendard-OFL.txt
+report-pdf.js 는 이 프로그램 전용 코드.

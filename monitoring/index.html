@@ -1550,8 +1550,8 @@ function vReport(){stampFix();setTimeout(mapFix,50);{const s0=curSite(),a=s0&&(s
     ${types.map(t=>{const g=opGen(site,t),o=r.ops&&r.ops[t.id],ed=o!=null&&o.trim();return `<label style="display:block;margin-bottom:10px"><span class="row" style="justify-content:space-between"><b>${esc(t.name)} 분석 소견</b><span class="muted" id="opst_${t.id}">${ed?'✎ 이번 회차 직접 수정함':'기본 문구 자동'}</span></span><textarea data-op="${t.id}" data-gen="${esc(g)}" style="min-height:110px">${esc(ed?sgFix(t,o):g)}</textarea>${ed?`<button class="btn sm" style="margin-top:4px" onclick="event.preventDefault();delete rcfg(curSite()).ops['${t.id}'];save();vReport()">↺ 기본 문구로 되돌리기</button>`:''}</label>`;}).join('')}
     <h3>종합 분석 소견</h3><textarea id="rOp" style="min-height:140px" placeholder="비워두면 자동 작성된 소견이 들어갑니다">${esc(opClean(r.opinion,site))}</textarea>
     <div class="row" style="margin-top:8px"><button class="btn" onclick="rSave();$('#rOp').value=autoOpinion(curSite());rSave();rPreview()">✨ 종합 소견 자동 작성</button></div></div>
-   ${roundCard(site)}<div class="card"><div class="row"><button class="btn" onclick="rPreview()">↻ 미리보기</button><button class="btn pri" onclick="rPrint()">🖨 인쇄 / PDF</button><button class="btn" onclick="rHtml()">HTML 저장</button><button class="btn" onclick="rHwpx()">📝 한글(HWPX) 저장</button><button class="btn pri" onclick="rAll()">📦 이번 회차 전부 받기 (한글+엑셀)</button><button class="btn" onclick="dsDialog()">📊 엑셀 데이터시트 (회사 양식)</button><button class="btn" onclick="rCsv()">엑셀(CSV) 저장</button><span style="flex:1"></span>${isFin(site)?'':'<button class="btn" onclick="rNext()">다음 회차로 ›</button>'}</div>
-   <p class="muted">PDF로 저장하려면 인쇄 창에서 대상을 'PDF로 저장'으로 고르세요. 용지 A4, 여백 '기본값', '배경 그래픽' 체크를 권장합니다.</p></div>
+   ${roundCard(site)}<div class="card"><div class="row"><button class="btn" onclick="rPreview()">↻ 미리보기</button><button class="btn pri" onclick="rPdf()">📄 PDF 받기</button><button class="btn" onclick="rPrint()">🖨 인쇄</button><button class="btn" onclick="rHtml()">HTML 저장</button><button class="btn" onclick="rHwpx()">📝 한글(HWPX) 저장</button><button class="btn pri" onclick="rAll()">📦 이번 회차 전부 받기 (한글+엑셀)</button><button class="btn" onclick="dsDialog()">📊 엑셀 데이터시트 (회사 양식)</button><button class="btn" onclick="rCsv()">엑셀(CSV) 저장</button><span style="flex:1"></span>${isFin(site)?'':'<button class="btn" onclick="rNext()">다음 회차로 ›</button>'}</div>
+   <p class="muted"><b>📄 PDF 받기</b>: 글자가 그림이 아닌 진짜 글자로 들어가 확대해도 깨지지 않습니다(휴대폰은 이 버튼을 쓰세요). 인쇄 창의 'PDF로 저장'은 휴대폰에서 글자가 뭉개질 수 있습니다.</p></div>
    <iframe class="prev" id="rFrame" title="보고서 미리보기"></iframe>`;
   document.querySelectorAll('#main input,#main textarea').forEach(el=>{if(el.type!=='file')el.addEventListener('change',()=>{rSave();rPreview();});});
   rPreview();
@@ -2362,6 +2362,32 @@ let RHWPX=null;async function reportHwpx(site){const lib=await hwpxLib();if(!RHW
   finally{f.remove();}}
 async function rHwpx(){rSave();const site=curSite();toast('한글 파일 만드는 중…');try{const u8=await reportHwpx(site);download(rName(site,'hwpx'),u8,'application/hwp+zip');toast('한글(HWPX) 저장');}
   catch(e){console.error(e);alert('한글 파일을 만들지 못했습니다: '+(e&&e.message||e));}}
+/* PDF 받기: 인쇄 모양 그대로, 글자는 진짜 글자(프리텐다드)로 — 휴대폰 'PDF로 저장'처럼 그림으로 뭉개지지 않음 */
+let PDFKIT=null;function loadJs(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error(src+' 불러오기 실패'));document.head.appendChild(s);});}
+async function pdfKit(){if(PDFKIT)return PDFKIT;return PDFKIT=(async()=>{const u=x=>new URL('lib/pdf/'+x,location.href).href;
+  if(!window.PDFLib)await loadJs(u('pdf-lib.min.js'));if(!window.fontkit)await loadJs(u('fontkit.umd.min.js'));
+  const ld=async f=>{const r=await fetch(u('fonts/'+f));if(!r.ok)throw new Error('글꼴 '+f+' 불러오기 실패');return new Uint8Array(await r.arrayBuffer());};
+  const [r,b]=await Promise.all([ld('Pretendard-Regular.ttf'),ld('Pretendard-Bold.ttf')]);
+  const mod=await import(u('report-pdf.js'));
+  return {mod,r,b,ru:URL.createObjectURL(new Blob([r],{type:'font/ttf'})),bu:URL.createObjectURL(new Blob([b],{type:'font/ttf'}))};})().catch(e=>{PDFKIT=null;throw e;});}
+async function reportPdf(site,onProgress){const K=await pdfKit();
+  let html=buildReport(site);const q=re=>{const m=re.exec(html);return m?JSON.parse(m[1]):'';};
+  const head={center:q(/@top-center\{content:("(?:[^"\\]|\\.)*")/),right:q(/@top-right\{content:("(?:[^"\\]|\\.)*")/)},foot={right:q(/@bottom-right\{content:("(?:[^"\\]|\\.)*")/)};
+  const ff=`@font-face{font-family:PdfF;font-weight:100 500;src:url(${K.ru}) format('truetype')}@font-face{font-family:PdfF;font-weight:600 900;src:url(${K.bu}) format('truetype')}*:not(code):not(pre){font-family:PdfF!important}`;
+  html=html.replace(/@media print\{/g,'@media all{').replace(/@media screen\{/g,'@media not all{');
+  const mk=async(wmm,land)=>{const h=html.replace('</head>',`<style>${ff}html,body{margin:0!important;padding:0!important;background:#fff!important;width:${wmm}mm}section{margin:0!important;box-shadow:none!important}</style></head>`);
+    const f=document.createElement('iframe');f.style.cssText=`position:fixed;left:-14000px;top:0;width:${wmm}mm;height:1200px;border:0;visibility:visible`;document.body.appendChild(f);
+    await new Promise(ok=>{f.onload=ok;f.srcdoc=h;});const doc=f.contentDocument;
+    if(land)[...doc.querySelectorAll('section')].forEach(x=>{if(!x.matches('.plan-pg.land'))x.remove();});
+    try{await doc.fonts.load('400 12px PdfF');await doc.fonts.load('700 12px PdfF');await doc.fonts.ready;}catch(e){}
+    await Promise.all([...doc.images].map(im=>im.complete?0:new Promise(ok=>{im.onload=im.onerror=ok;})));await new Promise(ok=>setTimeout(ok,300));return f;};
+  const f1=await mk(178,false);let f2=null;
+  try{if(f1.contentDocument.querySelector('.plan-pg.land'))f2=await mk(269,true);
+    return await K.mod.reportToPdf(f1.contentDocument,{PDFLib:window.PDFLib,fontkit:window.fontkit,fonts:{r:K.r,b:K.b},landDoc:f2&&f2.contentDocument,head,foot,title:rName(site,'').slice(0,-1),creator:S.settings.company||'',onProgress});}
+  finally{f1.remove();if(f2)f2.remove();}}
+async function rPdf(){rSave();const site=curSite();toast('PDF 만드는 중…');
+  try{const u8=await reportPdf(site,(i,n)=>{if(i===n||i%5===0)toast(`PDF 만드는 중… ${i}/${n}쪽`);});download(rName(site,'pdf'),u8,'application/pdf');toast('PDF 저장');}
+  catch(e){console.error(e);alert('PDF를 만들지 못했습니다: '+(e&&e.message||e));}}
 /* 이번 회차 전부: 한글 보고서 + 항목별 엑셀 데이터시트를 zip 하나로 */
 async function rAll(){rSave();const site=curSite(),r=rcfg(site);toast('보고서·엑셀 만드는 중…');
   try{const lib=await hwpxLib(),z=new lib.JSZip(),note=[];z.file(rName(site,'hwpx'),await reportHwpx(site));
