@@ -3031,7 +3031,7 @@ window.msrOpen=async function(name){try{await cloudSync({pullOnly:true,render:fa
    같은 주소(사이트)의 현장관리 앱이 브라우저에 저장한 'hyunjang_v4'를 읽어
    현장·계측값을 가져옵니다. 현장관리 앱 쪽 데이터는 읽기만 하고 고치지 않습니다. */
 const APP_KEY='hyunjang_v4';
-const APP_MAP={SG:'SG',LC:'L',WL:'W',TM:'T',EL:'T',CR:'C',SE:'SE',INC:'INC',V:'V'};
+const APP_MAP={SG:'SG',LC:'L',WL:'W',TM:'T',EL:'EL',CR:'C',SE:'SE',INC:'INC',V:'V'};/* EL(EL BEAM)은 a/b → X축/Y축 (예전엔 건물경사계 T로 잘못 들어갔음) */
 function appState(){try{const d=JSON.parse(localStorage.getItem(APP_KEY)||'null');return d&&Array.isArray(d.sites)?d:null;}catch(e){return null;}}
 function appSites(){const d=appState();if(!d)return [];const ar=d.archived||[];return d.sites.map((s,i)=>({s,i,arch:ar.includes(i)})).filter(x=>x.s&&x.s.name);}
 function appLast(s){return (s.dates||[]).map(normDate).filter(Boolean).sort().pop()||'';}
@@ -3041,15 +3041,21 @@ function appParse(label,value){const m=String(label||'').trim().match(/^([A-Za-z
   if(m[3]&&/^BM$/i.test(m[3]))return [];/* 기준점(BM)은 계측기가 아님 */
   const base=m[3]?`${tc}${m[2]}-${m[3]}`:`${tc}-${m[2]}`;
   const parts=String(value==null?'':value).split('/').map(v=>parseFloat(String(v).replace(/,/g,'').trim()));
+  if(tc==='EL')return parts.map((v,k)=>({t,no:base+'XY'[k],v,ab:k,el:1})).filter(x=>isFinite(x.v)&&x.ab<2);
   if(parts.length>1)return parts.map((v,k)=>({t,no:base+'AB'[k],v,ab:k})).filter(x=>isFinite(x.v)&&x.ab<2);
   return isFinite(parts[0])?[{t,no:base,v:parts[0]}]:[];}
 function appSync(site,silent){const a=appSites().find(x=>x.s.name===site.link);if(!a){if(!silent)alert(`현장관리 앱에서 "${site.link}" 현장을 찾지 못했습니다.\n앱에서 현장 이름이 바뀌었으면 [현장 수정]에서 다시 연결하세요.`);return null;}
   let add=0,upd=0,newI=0;const byNo={};instsOf(site.id).forEach(i=>byNo[normKey(i.no)]=i);
   (a.s.records||[]).forEach(r=>{const date=normDate(r.date);if(!date)return;
     appParse(r.label,r.value).forEach(p=>{let i=byNo[normKey(p.no)]||findInst(site.id,p.t.id,p.no);
-      if(!i){i={id:uid(),siteId:site.id,typeId:p.t.id,no:p.no,location:'',installDate:'',state:'정상',initial:'',design:'',excav:'',depth:'',interval:0.5,crit:null,memo:p.ab!=null?(p.ab?'B축':'A축'):''};S.instruments.push(i);byNo[normKey(p.no)]=i;newI++;}
+      if(!i){i={id:uid(),siteId:site.id,typeId:p.t.id,no:p.no,location:'',installDate:'',state:'정상',initial:'',design:'',excav:'',depth:'',interval:0.5,crit:null,memo:p.el?(p.ab?'Y축 (좌우)':'X축 (앞뒤)'):p.ab!=null?(p.ab?'B축':'A축'):''};S.instruments.push(i);byNo[normKey(p.no)]=i;newI++;}
       const ex=S.readings.find(x=>x.instId===i.id&&x.date===date);
       if(!ex){S.readings.push({id:uid(),instId:i.id,date,value:p.v});add++;}else if(ex.value!==p.v){ex.value=p.v;upd++;}});});
+  /* 예전 버그 정리: EL 값이 건물경사계(T-nA/B)에 들어간 것 — 그날 TM 기록이 없고 값이 EL 값과 같으면 지움 */
+  {const tT=S.types.find(x=>x.code==='T'),TM={},ELV={};(a.s.records||[]).forEach(r=>{const d=normDate(r.date),m=String(r.label||'').trim().match(/^(TM|EL)\s*([0-9A-Za-z]+)$/i);if(!d||!m)return;const k=m[2]+'|'+d;if(/TM/i.test(m[1]))TM[k]=1;else ELV[k]=String(r.value||'').split('/').map(v=>parseFloat(v));});
+   if(tT)instsOf(site.id).filter(i=>i.typeId===tT.id).forEach(i=>{const m=String(i.no).match(/^T-?([0-9A-Za-z]+?)([AB])$/i);if(!m)return;const ax=m[2].toUpperCase()==='A'?0:1;
+     S.readings=S.readings.filter(x=>{if(x.instId!==i.id)return true;const k=m[1]+'|'+x.date,e=ELV[k];if(!TM[k]&&e&&e[ax]===x.value){upd++;return false;}return true;});});
+   if(tT)S.instruments=S.instruments.filter(i=>!(i.siteId===site.id&&i.typeId===tT.id&&!S.readings.some(x=>x.instId===i.id)&&/^T-?[0-9A-Za-z]+[AB]$/i.test(i.no)&&!(a.s.records||[]).some(r=>new RegExp('^TM\\s*'+String(i.no).replace(/^T-?|[AB]$/gi,'')+'$','i').test(String(r.label).trim()))));}
   /* 초기치가 비어 있으면 첫 측정값으로 */
   instsOf(site.id).forEach(i=>{if(i.initial===''||i.initial==null){const f=S.readings.filter(x=>x.instId===i.id).sort((x,y)=>x.date<y.date?-1:1)[0];if(f&&typeById(i.typeId).mode!=='profile'&&typeById(i.typeId).code!=='SG'){i.initial=f.value;if(!i.installDate)i.installDate=f.date;}}});
   site.linkAt=new Date().toISOString();save();
