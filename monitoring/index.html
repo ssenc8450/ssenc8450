@@ -2720,7 +2720,7 @@ function dsPages(s,t,until,first){
   else{/* 여러 쪽: 쪽마다 고르게 나눔 */const cap1=Math.floor(avail1/3),capN=Math.floor(availN/3);const np=1+Math.ceil(Math.max(0,rows.length-cap1)/capN);const per=Math.ceil(rows.length/np);
     const n1=Math.min(cap1,per);pages=[rows.slice(0,n1)];const restPer=Math.ceil((rows.length-n1)/(np-1||1));for(let k=n1;k<rows.length;k+=restPer)pages.push(rows.slice(k,k+restPer));}
   return pages.map((rs,pi)=>{const av=pi?availN:avail1;const rh=Math.max(MIN,Math.min(MAX,av/Math.max(1,rs.length)));const fs=Math.min(8.6,Math.max(5.6,rh*1.75));
-    const tbl=`${s.sub&&!pi?`<div class="dsp-s">${esc(s.sub)}</div>`:''}<table class="dsp-d" style="--rh:${rh.toFixed(2)}mm;font-size:${fs.toFixed(1)}pt;table-layout:fixed">${(n=>n?`<colgroup>${'<col>'.repeat(n)}</colgroup>`:'')(Math.max(0,...s.rows.map(r=>r.length)))}${head}<tbody>${rs.map(r=>`<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody></table>`;
+    const tbl=`${s.sub&&!pi?`<div class="dsp-s">${esc(s.sub)}</div>`:''}<table class="dsp-d" style="--rh:${rh.toFixed(2)}mm;font-size:${fs.toFixed(1)}pt;table-layout:fixed">${(n=>{if(!n)return '';/* 칸이 많으면(지표침하계 6핀 등) 첫 칸(날짜)이 잘리지 않게 넓게, 나머지는 고르게 */const dw=n>8?Math.min(16,Math.max(10,fs*1.35)):0;if(!dw)return `<colgroup>${'<col>'.repeat(n)}</colgroup>`;const ow=((100-dw)/(n-1)).toFixed(3);return `<colgroup><col style="width:${dw}%">${`<col style="width:${ow}%">`.repeat(n-1)}</colgroup>`;})(Math.max(0,...s.rows.map(r=>r.length)))}${head}<tbody>${rs.map(r=>`<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody></table>`;
     if(pi)return `<div class="dsp">${bar}<div class="dsp-cont">(계속)</div>${tbl}</div>`;
     if(prof){const i=s.inst;const ser=s.prs?profSer(s.prs):profileOf(i,until,6),c=critOf(i,t);
       return `<div class="dsp${first?' f':''}">${bar}${info}<div class="dsp-p"><div>${tbl}</div><div class="dsp-pc"><div class="dsp-ct">누적 변위그래프</div>${legendP(ser,c)}${profileChart({series:ser,crit:c,W:300,H:Math.round(300*Math.max(130,PAGE_MM-(first?16:0)-11-infoMM-42)/74),xr:50})}</div></div></div>`;}
@@ -2915,7 +2915,7 @@ table.apx-l{margin:0 auto;font-size:13pt;border-collapse:collapse}table.apx-l td
 .dsp-i{font-size:8.6pt;line-height:1.65;margin:0 0 2mm 4mm}.dsp-i b{font-weight:700}
 table.dsp-g{width:100%;border-collapse:collapse;font-size:8pt;margin-bottom:2mm}table.dsp-g th{background:#3f3f3f;color:#fff;font-weight:600;padding:2px 6px;width:16%;border:.5pt solid #3f3f3f}table.dsp-g td{border:.5pt solid #999;padding:2px 6px;text-align:center}
 .dsp-c{margin:0 0 2mm}.dsp-c .lg{font-size:7.5pt;margin:0 0 1mm}.dsp-cont{font-size:8pt;color:#666;text-align:right;margin:-2mm 0 1mm}
-table.dsp-d{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}table.dsp-d th{background:#4d4d4d;color:#fff;font-weight:600;padding:1px 3px;border:.5pt solid #7a7a7a;line-height:1.25;height:6.5mm}
+table.dsp-d{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}table.dsp-d th{background:#4d4d4d;color:#fff;font-weight:600;padding:1px 3px;word-break:keep-all;border:.5pt solid #7a7a7a;line-height:1.25;height:6.5mm}
 table.dsp-d td{height:var(--rh);padding:0 4px;text-align:center;border-bottom:.4pt solid #d0d0d0;line-height:1;white-space:nowrap}table.dsp-d tbody tr:nth-child(even) td{background:#fafafa}
 .dsp-s{font-size:8pt;text-align:right;color:#444;margin-bottom:1mm}.dsp-p{display:flex;gap:3mm;align-items:flex-start}.dsp-p>div:first-child{flex:1.35}.dsp-pc{flex:1}.dsp-pc .lg{font-size:7pt}.dsp-ct{text-align:center;font-weight:700;font-size:9pt}
 .dsp>.dsh{margin-top:0}
