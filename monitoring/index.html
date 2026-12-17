@@ -684,7 +684,7 @@ async function kmapSave(){if(!KM)return;const btn=$('#kmSave');btn.disabled=true
   save();closeDlg();vReport();toast('카카오맵 위치도를 저장했습니다');}
 
 /* ================= 화면 ================= */
-const TABS=[['site','전체 현장'],['dash','대시보드'],['inst','계측기'],['input','측정값 입력'],['report','보고서'],['admin','⚙ 관리자']];
+const TABS=[['site','전체 현장'],['dash','대시보드'],['inst','계측기'],['input','측정값 입력'],['report','보고서'],['arch','📚 보관함'],['admin','⚙ 관리자']];
 function go(t){S.tab=t;save();render();window.scrollTo(0,0);}
 function render(){elPatchAll();if(elPairFix())save();
   const sel=$('#siteSel');
@@ -700,7 +700,7 @@ function render(){elPatchAll();if(elPairFix())save();
     $('#main').innerHTML=`<div class="card empty"><p>등록된 현장이 없습니다.</p><p><button class="btn pri" onclick="editSite()">+ 현장 등록</button> <button class="btn" onclick="loadSample()">예시 데이터 불러오기</button></p></div>`;return;
   }
   if(S.tab==='types'||S.tab==='backup')S.tab='admin';
-  ({dash:vDash,input:vInput,inst:vInst,report:vReport,site:vSite,admin:vAdmin})[S.tab||'dash']();
+  ({dash:vDash,input:vInput,inst:vInst,report:vReport,site:vSite,admin:vAdmin,arch:vArch})[S.tab||'dash']();
 }
 $('#siteSel').onchange=e=>{S.cur=e.target.value;save();render();};
 
@@ -1531,7 +1531,7 @@ function vSite(){
       <div><span>계측기</span>${f.insts.length}개</div><div><span>이번 회차 측정</span>${f.meas}/${f.act}</div><div><span>최근 측정</span>${f.last?f.last.slice(5):'-'}</div></div>
      ${f.over?`<div class="sover">⚠ 관리기준 초과 ${f.over}개소</div>`:''}${(m=>m.length?`<div class="sover" style="background:#fff7e0;color:#93370d;border-color:#f3c86b;cursor:pointer" onclick="event.stopPropagation();openSite('${s.id}','dash')">⏰ 측정 누락 ${m.length}개소 · ${esc(m.slice(0,4).map(x=>x.name).join(', '))}${m.length>4?' 외':''}</div>`:'')(missOf(s))}
      ${(r.hist||[]).length?`<div class="muted" style="font-size:12px">최근 발행: 제${r.hist[r.hist.length-1].round}회 (${r.hist[r.hist.length-1].date})</div>`:''}
-     <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" onclick="openSite('${s.id}','dash')">대시보드</button><button class="btn sm" onclick="openSite('${s.id}','input')">측정값 입력</button><button class="btn sm pri" onclick="openSite('${s.id}','report')">보고서</button><span style="flex:1"></span>${s.link?`<button class="btn sm" title="현장관리 앱에서 새 값 가져오기" onclick="appSync(siteById('${s.id}'));render()">↻</button>`:''}<button class="btn sm" onclick="editSite('${s.id}')">수정</button><button class="btn sm" onclick="copySite('${s.id}')">복사</button><button class="btn sm" onclick="closeSite('${s.id}')">${s.closed?'재개':'종료'}</button></div></div>`;}).join('')}</div>`;
+     <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" onclick="openSite('${s.id}','dash')">대시보드</button><button class="btn sm" onclick="openSite('${s.id}','input')">측정값 입력</button><button class="btn sm pri" onclick="openSite('${s.id}','report')">보고서</button><button class="btn sm" onclick="S.sub.archOpen={['${s.id}']:true};go('arch')">📚 보관함</button><span style="flex:1"></span>${s.link?`<button class="btn sm" title="현장관리 앱에서 새 값 가져오기" onclick="appSync(siteById('${s.id}'));render()">↻</button>`:''}<button class="btn sm" onclick="editSite('${s.id}')">수정</button><button class="btn sm" onclick="copySite('${s.id}')">복사</button><button class="btn sm" onclick="closeSite('${s.id}')">${s.closed?'재개':'종료'}</button></div></div>`;}).join('')}</div>`;
   if(cl.length)h+=`<div class="row" style="justify-content:center;margin-top:10px"><button class="btn" onclick="S.sub.siteClosed=!S.sub.siteClosed;save();vSite()">${showClosed?'종료 현장 숨기기':`종료 현장 ${cl.length}개 보기`}</button></div>`;
   $('#main').innerHTML=h;
 }
@@ -2652,7 +2652,8 @@ async function osmMap(g){const lat=+(g.clat??g.lat),lng=+(g.clng??g.lng),key=[la
   const at='© OpenStreetMap contributors';x.font='22px sans-serif';const tw=x.measureText(at).width;x.fillStyle='rgba(255,255,255,.8)';x.fillRect(W-tw-16,H-34,tw+16,34);x.fillStyle='#333';x.fillText(at,W-tw-8,H-10);
   x.getImageData(0,0,1,1);
   return OSMC[key]={img:c.toDataURL('image/jpeg',0.9),mx:Math.min(.97,Math.max(.03,px/W)),my:Math.min(.97,Math.max(.03,py/H))};}
-async function rPdf(){rSave();if(!rGate())return;const site=curSite();toast('PDF 만드는 중…');let back=null;
+async function rPdf(){rSave();if(!rGate())return;const site=curSite();try{const u8=await pdfMake(site);download(rName(site,'pdf'),u8,'application/pdf');toast('PDF 저장');}catch(e){console.error(e);alert('PDF를 만들지 못했습니다: '+(e&&e.message||e));}}
+async function pdfMake(site){toast('PDF 만드는 중…');let back=null;
   try{const g=site.mapGeo;
     if(g&&!g.baked&&site.mapImg&&g.lat!=null){toast('위치도 지도 그림 만드는 중…');
       try{const o=await osmMap(g),g2=Object.assign({},g,{mx:o.mx,my:o.my});const img=await mapBake(o.img,g2,mapLabel(site,g));
@@ -2660,8 +2661,7 @@ async function rPdf(){rSave();if(!rGate())return;const site=curSite();toast('PDF
       catch(e){console.warn('위치도 변환 실패',e);alert('위치도 지도를 PDF에 넣지 못했습니다(인터넷 연결 확인).\n위치도를 캡처 이미지로 올리면 PDF에 들어갑니다. 나머지는 그대로 만듭니다.');}}
     const u8=await reportPdf(site,(i,n)=>{if(i===n||i%5===0)toast(`PDF 만드는 중… ${i}/${n}쪽`);});
     if(back){site.mapImg=back[0];site.mapGeo=back[1];back=null;}
-    download(rName(site,'pdf'),u8,'application/pdf');toast('PDF 저장');}
-  catch(e){console.error(e);alert('PDF를 만들지 못했습니다: '+(e&&e.message||e));}
+    return u8;}
   finally{if(back){site.mapImg=back[0];site.mapGeo=back[1];}}}
 /* 이번 회차 전부: 한글 보고서 + 항목별 엑셀 데이터시트를 zip 하나로 */
 async function rAll(){rSave();if(!rGate())return;const site=curSite(),r=rcfg(site);toast('보고서·엑셀 만드는 중…');
@@ -2962,10 +2962,44 @@ async function rRoundDl(k,kind){if(RDL_BUSY){toast('지금 파일을 만드는 �
   try{const res=await withRound(site,R,()=>exportFiles(site,kind));download(res.name,res.data,res.type);toast('저장: '+res.name);if(res.note.length)alert(res.note.join('\n'));}
   catch(e){console.error(e);alert('파일을 만들지 못했습니다: '+(e&&e.message||e));}
   finally{RDL_BUSY=0;bt.forEach(b=>b.disabled=false);}}
+/* ================= 📚 보고서 보관함: 현장별 · 회차별로 다시 보기·받기 ================= */
+/* 다른 현장의 보고서를 만들 때는 잠깐 그 현장으로 바꿔 만들고 원래대로 (저장 안 함) */
+async function withSite(site,fin,fn){const bak=S.cur,bk=site.rkind;RTMP++;try{S.cur=site.id;site.rkind=fin?'final':'';return await fn();}finally{S.cur=bak;if(bk===undefined)delete site.rkind;else site.rkind=bk;RTMP--;}}
+function archRows(site){const L=roundList(site);const out=L.map((R,k)=>({R,k,fin:0}));if(site.reportF||site.rkind==='final'){const f=rcfgF(site);out.unshift({R:{round:'최종',start:f.start,end:f.end,date:f.date,cur:1},k:-1,fin:1});}return out;}
+function vArch(){S.sub=S.sub||{};const q=(S.sub.archQ||'').trim(),open=S.sub.archOpen||{};const sites=S.sites.slice().sort((a,b)=>(a.closed?1:0)-(b.closed?1:0)||(a.id===S.cur?-1:b.id===S.cur?1:0));
+  const lvPill=l=>l==null?'':pill(l);
+  const card=site=>{const rows=archRows(site),isOpen=open[site.id]!=null?open[site.id]:site.id===S.cur,more=S.sub.archAll&&S.sub.archAll[site.id],N=more?rows.length:Math.min(rows.length,8),iss=(rcfgW(site).hist||[]).length;
+    const row=({R,k,fin})=>{const st=fin?'':R.cur?'<span class="st" style="background:#eef4ff;color:#1d4ed8">작성 중</span>':R.saved?`<span class="st" style="background:#ecfdf3;color:#067647">발행 ${esc(R.at?R.at.slice(5).replace('-','/'):'')}</span>`:'<span class="st" style="background:#f9fafb;color:#98a2b3">기록 없음(기간 추정)</span>';
+      const a=`'${site.id}',${k},${fin}`;return `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px;border-bottom:1px solid #e5e9ef">
+       <div style="flex:1 1 200px;min-width:0"><b>${fin?'최종보고서':`제${R.round}회`}</b> ${st} ${R.saved?lvPill(R.lv):''}<div class="muted" style="font-size:12px;margin-top:2px">${kdot(R.start)} ~ ${kdot(R.end)} · 보고일 ${kdot(R.date)}</div></div>
+       <div style="display:flex;gap:4px;flex-wrap:wrap"><button class="btn sm pri" data-arch="1" onclick="archView(${a})">👁 보기</button><button class="btn sm" data-arch="1" onclick="archDl(${a},'pdf')">📄 PDF</button><button class="btn sm" data-arch="1" onclick="archDl(${a},'hwpx')">📝 한글</button><button class="btn sm" data-arch="1" onclick="archDl(${a},'xlsx')">📊 엑셀</button></div></div>`;};
+    return `<div class="card" style="padding:0;overflow:hidden${site.closed?';opacity:.85':''}"><div onclick="archTog('${site.id}',${isOpen?0:1})" style="display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer;background:${isOpen?'#f6f8fb':'#fff'}">
+      <div style="flex:1;min-width:0"><div style="font-weight:800;font-size:15px">${esc(site.name)}${site.closed?' <span class="muted" style="font-size:12px;font-weight:400">(종료 현장)</span>':''}</div><div class="muted" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(site.title||'')}</div></div>
+      <div class="muted" style="font-size:12px;text-align:right;white-space:nowrap">발행 ${iss}회 · 지금 제${rcfgW(site).round}회</div><div style="font-size:18px;color:#667085">${isOpen?'▾':'▸'}</div></div>
+      ${isOpen?`<div style="padding:0 8px 8px">${rows.slice(0,N).map(row).join('')}${rows.length>8?`<div style="text-align:center;margin-top:6px"><button class="btn sm" onclick="archMore('${site.id}')">${more?'접기':`이전 회차 더 보기 (${rows.length-8}개)`}</button></div>`:''}</div>`:''}</div>`;};
+  const list=sites.filter(s=>!q||(s.name+' '+(s.title||'')).toLowerCase().includes(q.toLowerCase()));
+  $('#main').innerHTML=`<div class="card"><h2 style="margin-bottom:4px">📚 보고서 보관함</h2><p class="muted" style="margin:0 0 8px">현장을 누르면 회차별 보고서가 나옵니다. <b>👁 보기</b>로 바로 보고, PDF·한글·엑셀로 다시 받을 수 있습니다. 지난 회차는 그 회차 마지막 날까지의 측정값과 그때 저장된 소견으로 다시 만듭니다 ([보고서] › 다음 회차로 넘길 때 그 회차가 '발행'으로 기록됩니다).</p>
+    <input placeholder="🔍 현장 이름·공사명 찾기" value="${esc(q)}" oninput="S.sub.archQ=this.value;clearTimeout(window._aq);window._aq=setTimeout(()=>{vArch();const i=document.querySelector('#main input');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}},250)"></div>
+   ${list.length?list.map(card).join(''):'<div class="card empty">현장이 없습니다.</div>'}`;}
+function archTog(sid,v){S.sub.archOpen=Object.assign({},S.sub.archOpen,{[sid]:!!v});vArch();}
+function archMore(sid){S.sub.archAll=Object.assign({},S.sub.archAll,{[sid]:!(S.sub.archAll&&S.sub.archAll[sid])});vArch();}
+let ARCH_BUSY=0;
+async function archRun(sid,k,fin,fn){const site=siteById(sid);if(!site)return;if(ARCH_BUSY){toast('지금 다른 보고서를 만드는 중입니다');return;}const R=fin?null:roundList(site)[k];if(!fin&&!R)return;
+  ARCH_BUSY=1;document.querySelectorAll('[data-arch]').forEach(b=>b.disabled=true);
+  try{return await withSite(site,fin,()=>fin?fn(site,'최종보고서'):withRound(site,R,()=>fn(site,`제${R.round}회`)));}
+  catch(e){console.error(e);alert('보고서를 만들지 못했습니다: '+(e&&e.message||e));}
+  finally{ARCH_BUSY=0;document.querySelectorAll('[data-arch]').forEach(b=>b.disabled=false);progHide();}}
+function archView(sid,k,fin){archRun(sid,k,fin,(site,lb)=>{const html=buildReport(site),name=rName(site,'pdf').replace(/\.pdf$/,'');let o=$('#archV');
+  if(!o){o=document.createElement('div');o.id='archV';o.style.cssText='position:fixed;inset:0;background:rgba(15,23,42,.6);z-index:25;display:flex;flex-direction:column;padding:10px;box-sizing:border-box';document.body.appendChild(o);}
+  o.innerHTML=`<div style="display:flex;align-items:center;gap:8px;background:#fff;border-radius:10px 10px 0 0;padding:8px 10px"><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(site.name)} · ${esc(lb)}</b><button class="btn sm" onclick="archDl('${sid}',${k},${fin},'pdf')">📄 PDF</button><button class="btn sm" onclick="$('#archV').style.display='none';$('#archV').innerHTML=''">✕ 닫기</button></div><iframe style="flex:1;border:0;background:#e9edf2;border-radius:0 0 10px 10px;width:100%"></iframe>`;
+  o.style.display='flex';o.querySelector('iframe').srcdoc=html;});}
+function archDl(sid,k,fin,kind){archRun(sid,k,fin,async(site,lb)=>{progShow(`${site.name} · ${lb}`,kind==='pdf'?'PDF 만드는 중…':kind==='hwpx'?'한글 보고서 만드는 중…':'엑셀 만드는 중…',null);
+  if(kind==='pdf'){const u8=await pdfMake(site);download(rName(site,'pdf'),u8,'application/pdf');toast('저장: '+rName(site,'pdf'));return;}
+  const res=await exportFiles(site,kind);download(res.name,res.data,res.type);toast('저장: '+res.name);if(res.note&&res.note.length)alert(res.note.join('\n'));});}
 function roundCard(site){if(isFin(site))return '';const L=roundList(site),N=S._rlAll?L.length:Math.min(L.length,6);
   const row=(R,k)=>`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:7px 8px;border-bottom:1px solid #e5e9ef;${R.cur?'background:#eef6ff;border-radius:6px;':''}"><div style="flex:1 1 170px;min-width:0"><b>제${R.round}회</b>${R.cur?' <span class="muted" style="font-size:11px">(지금)</span>':''} <span class="muted" style="font-size:12px;white-space:nowrap">${kdot(R.start)} ~ ${kdot(R.end)}</span></div>
     <div style="display:flex;gap:4px;flex-wrap:nowrap"><button class="btn sm pri" data-rdl="${k}" onclick="rRoundDl(${k},'all')">📦 전부</button><button class="btn sm" data-rdl="${k}" onclick="rRoundDl(${k},'hwpx')">📝 한글</button><button class="btn sm" data-rdl="${k}" onclick="rRoundDl(${k},'xlsx')">📊 엑셀</button></div></div>`;
-  return `<div class="card" id="roundCard"><h2>📥 회차별 받기 <span class="muted" style="font-size:12px;font-weight:400">— 회차마다 그 기간의 한글 보고서·엑셀</span></h2>
+  return `<div class="card" id="roundCard"><h2 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="flex:1">📥 회차별 받기 <span class="muted" style="font-size:12px;font-weight:400">— 회차마다 그 기간의 한글 보고서·엑셀</span></span><button class="btn sm" onclick="S.sub=S.sub||{};S.sub.archOpen={[S.cur]:true};go('arch')">📚 보관함</button></h2>
    <div>${L.slice(0,N).map(row).join('')}</div>
    ${L.length>6?`<div style="text-align:center;margin-top:6px"><button class="btn sm" onclick="rSave();S._rlAll=!S._rlAll;vReport()">${S._rlAll?'접기':`이전 회차 더 보기 (${L.length-6}개)`}</button></div>`:''}
    <p class="muted" style="margin:6px 0 0;font-size:12px">지난 회차는 그 회차 마지막 날까지의 측정값으로 다시 만듭니다. 소견은 '다음 회차로' 넘길 때 저장된 것이 있으면 그대로, 없으면 자동 문구로 들어갑니다.</p></div>`;}
