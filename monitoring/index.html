@@ -1258,7 +1258,10 @@ function gridSave(){let n=0,del=0;const bad=[];
 function instNav(type,id){S.sub=S.sub||{};S.sub.inst={type,id:id||null};save();render();window.scrollTo(0,0);}
 function instDetail(id){const i=S.instruments.find(x=>x.id===id);if(!i)return;closeDlg();S.cur=i.siteId;S.sub=S.sub||{};S.sub.inst={type:i.typeId,id};S.tab='inst';save();render();window.scrollTo(0,0);}
 function maxLv(li){return li.map(i=>statusOf(i)).reduce((m,s)=>s.level!==9&&s.level>m?s.level:m,-1);}
-function critText(t){const a=[];if(full3(t.levels))a.push(`${t.levels.map(v=>fmt(+v,mdec(t))).join(' / ')} ${munit(t)}`);if(t.hCoef)a.push(`굴착고 비례 (3차 ${hcOf(t)}H)`);if(full3(t.rate))a.push(`속도 ${t.rate.join(' / ')} ${t.unit}/${t.rateDays==1?'일':t.rateDays+'일'}`);return a.join(' · ')||'기준 없음';}
+/* EL-BEAM 관리기준은 현장마다(방식) · 계측기마다(옹벽 높이 기준)라 항목 기본값이 없음 → 현장 설정대로 보여 줌 */
+function elCritMiss(t,sid){return S.instruments.filter(i=>i.siteId===sid&&i.typeId===t.id&&i.state!=='미설치'&&!full3(i.crit)).length;}
+function critText(t){if(t&&t.code==='EL'){const sid=_SGSID||S.cur;if(elCm(sid)==='T')return elTLv().map(fracDeg).join(' / ')+' (건물경사계와 같게)';const m=elCritMiss(t,sid);return '옹벽 높이 기준 H/500 · H/250 (계측기별)'+(m?` — ${m}개 미입력`:'');}
+  const a=[];if(full3(t.levels))a.push(`${t.levels.map(v=>fmt(+v,mdec(t))).join(' / ')} ${munit(t)}`);if(t.hCoef)a.push(`굴착고 비례 (3차 ${hcOf(t)}H)`);if(full3(t.rate))a.push(`속도 ${t.rate.join(' / ')} ${t.unit}/${t.rateDays==1?'일':t.rateDays+'일'}`);return a.join(' · ')||'기준 없음';}
 function spark(i,t){const rs=readsOf(i.id).slice(-14);if(rs.length<2)return '<div class="spk muted">측정 2회 이상부터 그래프</div>';
   const v=rs.map(r=>shownOf(i,t,r)),lo=Math.min(...v),hi=Math.max(...v),W=150,H=36,sx=k=>4+k*(W-8)/(v.length-1),sy=x=>hi===lo?H/2:H-4-(x-lo)/(hi-lo)*(H-8);
   return `<svg class="spk" viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none"><polyline fill="none" stroke="#257de0" stroke-width="1.8" points="${v.map((x,k)=>sx(k).toFixed(1)+','+sy(x).toFixed(1)).join(' ')}"/><circle cx="${sx(v.length-1)}" cy="${sy(v[v.length-1])}" r="2.6" fill="#257de0"/></svg>`;}
@@ -1283,7 +1286,7 @@ function vInst(){
 }
 function typePanel(t,li,site){
   let h=`<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="margin:0 0 4px">${esc(t.name)} <span class="muted">${esc(t.code)} · ${esc(t.unit)}</span></h2>
-    <div class="muted">${esc(t.desc||'')}</div><div style="font-size:13px;margin-top:6px">관리기준: <b>${esc(critText(t))}</b> <span class="muted">(${BASIS[t.basis]})</span> · 계획 ${site.plan[t.id]??'-'} / 설치 ${li.filter(i=>i.state!=='미설치').length}</div></div>
+    <div class="muted">${esc(t.desc||'')}</div><div style="font-size:13px;margin-top:6px">관리기준: <b>${esc(critText(t))}</b> <span class="muted">(${BASIS[t.basis]})</span> · 계획 ${site.plan[t.id]??'-'} / 설치 ${li.filter(i=>i.state!=='미설치').length}</div>${t.code==='EL'?`<div class="row" style="gap:8px;align-items:center;margin-top:6px;font-size:13px"><span>관리기준 방식 (이 현장)</span><select onchange="elCmSet(this.value)" style="width:auto"><option value="H"${elCm(site.id)==='H'?' selected':''}>옹벽 높이 기준 (H/500·H/250)</option><option value="T"${elCm(site.id)==='T'?' selected':''}>건물경사계와 같게 (1/1,000·1/850·1/500)</option></select></div>${elCm(site.id)==='H'&&elCritMiss(t,site.id)?`<div style="font-size:12.5px;margin-top:6px;color:#b42318">⚠ 관리기준이 없는 계측기는 판정이 「안전」으로만 나옵니다. 계측기 [정보 수정]에서 옹벽 높이 H로 1·2·3차 관리기준을 넣거나, 방식을 「건물경사계와 같게」로 바꾸세요.</div>`:''}`:''}</div>
     <div class="row" style="justify-content:flex-end"><button class="btn" onclick="editType('${t.id}')">기준 수정</button>${t.mode!=='profile'?`<button class="btn" onclick="gridType='${t.id}';S.sub.input='grid';go('input')">표로 측정값 입력</button>`:''}<button class="btn" onclick="instPrint(${JSON.stringify(li.map(i=>i.id)).replace(/"/g,"'")})">🖨 개별표 출력</button><button class="btn" onclick="bulkInst('${t.id}')">여러 개 추가</button><button class="btn pri" onclick="editInst('','${t.id}')">+ ${esc(t.name)} 추가</button></div></div></div>`;
   if(!li.length)return h+`<div class="card empty">등록된 ${esc(t.name)}가 없습니다. <button class="btn sm pri" onclick="editInst('','${t.id}')">+ 추가</button></div>`;
   h+=`<div class="icards">${li.map(i=>{const s=statusOf(i),v=s.cur?shownOf(i,t,s.cur):null;
@@ -1396,6 +1399,9 @@ function instFormSync(){const t=typeById($('#fType').value);
 function elWkSet(v){rSave();const site=curSite();site.el=Object.assign({},site.el,{wk:v});save();rPreview();toast('EL-BEAM 소견: '+(v||'공사 종류 없음'));}
 function elTgSet(v){rSave();const site=curSite();site.el=Object.assign({},site.el,{tg:v});save();rPreview();toast('EL-BEAM 소견 대상: '+v);}
 function elCmSync(){const T=$('#fElCm').value==='T';$('#wElH').style.display=T?'none':'';if(T)$('#critHint').innerHTML=`<span class="muted">건물경사계 기준 ${elTLv().map(v=>fracDeg(v)+' ('+fmt(v,3)+'°)').join(' / ')} · 비우면 이 기준 사용 · mm 결과면 빔 길이로 환산</span>`;}
+function elCmSet(cm){const site=curSite();if(!site||cm===elCm(site.id))return;site.el=Object.assign({},site.el,{cm});
+  if(cm==='T'){const L=S.instruments.filter(x=>x.siteId===site.id&&(typeById(x.typeId)||{}).code==='EL'&&full3(x.crit));if(L.length&&confirm('이 현장 EL-BEAM에 개별 관리기준(H/500·H/250 등)이 들어 있습니다.\n지우고 건물경사계 기준을 쓸까요?'))L.forEach(x=>x.crit=null);}
+  save();render();toast('이 현장 EL-BEAM 관리기준: '+(cm==='T'?'건물경사계와 같게':'옹벽 높이 기준'));}
 function elCritH(){const H=num($('#fElH').value);if(!(H>0)){alert('옹벽 높이 H(mm)를 먼저 입력하세요');return;}if($('#fElU').value==='deg'){alert('H/500·H/250은 mm 기준입니다. 결과 단위를 mm로 두고 채우세요.');return;}
   $('#fC1').value=+(H/500).toFixed(2);$('#fC2').value=+(H/250).toFixed(2);if(!$('#fC3').value){$('#fC3').focus();toast('3차 관리기준도 입력하세요 (3칸을 모두 채워야 개별 기준이 저장됩니다)');}}
 function saveInst(id){
