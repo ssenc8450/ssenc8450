@@ -1,0 +1,5 @@
+글자 인식(OCR) 엔진 — 설계도면 PDF에서 그림으로 그려진 글자를 읽을 때만 불러옴
+
+- tesseract.min.js, worker.min.js : tesseract.js 5.1.1 (Apache-2.0) https://github.com/naptha/tesseract.js
+- tesseract-core-*.wasm.js : tesseract.js-core 5.1.1 (Apache-2.0, Tesseract OCR) — LICENSE.txt
+- kor.traineddata.gz, eng.traineddata.gz : @tesseract.js-data/kor, eng 1.0.0 (4.0.0_best_int, tessdata_best — Apache-2.0)
