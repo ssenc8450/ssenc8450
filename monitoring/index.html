@@ -361,9 +361,9 @@ function timeChart(o){
   const tsArr=all.map(p=>dt(p[0]));let t0=Math.min(...tsArr),t1=Math.max(...tsArr);if(t0===t1){t0-=3*864e5;t1+=3*864e5;}
   const ys=all.map(p=>p[1]);let lo=Math.min(0,...ys),hi=Math.max(0,...ys);
   const c=o.crit;
-  if(c){if(hi>0||lo>=0)hi=Math.max(hi,c[0]*1.08);if(lo<0&&o.signed)lo=Math.min(lo,-c[0]*1.08);}
+  if(c){/* 범위는 최소 3차 관리기준까지 (부호 있는 값은 ± 모두) */const c3=Math.max(...c.map(v=>Math.abs(+v||0)))*1.05;hi=Math.max(hi,c3);if(o.signed)lo=Math.min(lo,-c3);}
   if(o.sym){/* ± 모두 보이게(EL-BEAM): 0을 가운데로 */const m=Math.max(Math.abs(lo),Math.abs(hi),c?Math.max(...c.map(v=>Math.abs(+v||0)))*1.08:0)||1;lo=-m;hi=m;}
-  let tk=ticks(lo,hi,5);if(o.fix){const [a,b,st]=o.fix;const out=[];for(let v=Math.ceil(a/st-1e-9)*st;v<=b+st*1e-6;v+=st)out.push(+v.toFixed(10));tk={min:a,max:b,ticks:out,step:st};}const dd=stepDec(tk.step);
+  let tk=ticks(lo,hi,c?6:5);if(o.fix){const [a,b,st]=o.fix;const out=[];for(let v=Math.ceil(a/st-1e-9)*st;v<=b+st*1e-6;v+=st)out.push(+v.toFixed(10));tk={min:a,max:b,ticks:out,step:st};}const dd=stepDec(tk.step);
   const x=t=>L+(t-t0)/(t1-t0)*(W-L-R),y=v=>T+(tk.max-v)/(tk.max-tk.min)*(H-T-B);
   const labEvery=(H-T-B)/Math.max(1,tk.ticks.length-1)<13?2:1;
   let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;display:block" xmlns="http://www.w3.org/2000/svg" font-family="Malgun Gothic,Apple SD Gothic Neo,sans-serif">`;
@@ -386,7 +386,7 @@ function profileChart(o){
   const W=o.W||380,H=o.H||430,L=52,R=14,T=26,B=14;
   const all=[];o.series.forEach(s=>s.pts.forEach(p=>all.push(p)));
   if(!all.length)return '<div class="empty">표시할 데이터가 없습니다</div>';
-  const dmax=Math.max(...all.map(p=>p[0]));let m=Math.max(...all.map(p=>Math.abs(p[1])));if(o.crit)m=Math.max(m,o.crit[0]*1.08);if(!m)m=1;
+  const dmax=Math.max(...all.map(p=>p[0]));let m=Math.max(...all.map(p=>Math.abs(p[1])));if(o.crit)m=Math.max(m,Math.max(...o.crit.map(v=>Math.abs(+v||0)))*1.05);if(!m)m=1;
   const dmin=Math.min(...all.map(p=>p[0]));const tx=o.xr?{min:-o.xr,max:o.xr,step:o.xr/2,ticks:[-1,-.5,0,.5,1].map(k=>k*o.xr)}:ticks(-m,m,6),ty=ticks(dmin,dmax,8),dx=stepDec(tx.step);/* 심도 축은 첫 측정 심도(예: 0.5m)부터 */if(ty.min<dmin){ty.min=dmin;ty.ticks=ty.ticks.filter(d=>d>=dmin-1e-9);if(ty.ticks[0]>dmin+1e-9)ty.ticks.unshift(dmin);}
   const x=v=>L+(v-tx.min)/(tx.max-tx.min)*(W-L-R),y=d=>T+(d-ty.min)/(ty.max-ty.min)*(H-T-B);
   let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;display:block" xmlns="http://www.w3.org/2000/svg" font-family="Malgun Gothic,Apple SD Gothic Neo,sans-serif">`;
