@@ -187,6 +187,16 @@ function elRecalc(i){const t=typeById(i.typeId);if(!t||t.code!=='EL')return;cons
 /* 결과 단위를 바꾼 현장: 개별 관리기준을 mm ↔ ° 로 바꾸고(빔 길이 기준) 측정값 다시 계산 */
 function elReconf(sid,toDeg){S.instruments.filter(i=>i.siteId===sid&&(typeById(i.typeId)||{}).code==='EL').forEach(i=>{const L=elL(i);
   if(full3(i.crit))i.crit=i.crit.map(v=>+(toDeg?Math.asin(Math.max(-1,Math.min(1,v/L)))*180/Math.PI:L*Math.sin(v*Math.PI/180)).toFixed(toDeg?4:2));elRecalc(i);});}
+/* EL-BEAM 한 개 = X축(앞뒤) + Y축(좌우): 안에서는 계측기 두 개(EL-1X, EL-1Y)로 두고, 입력·그래프는 한 빔으로 묶음 */
+const elAx=no=>{const m=String(no||'').replace(/\s+/g,'').match(/([XYxy])(축)?\)?$/);return m?m[1].toUpperCase():'';};
+const elBase=no=>String(no||'').trim().replace(/[-_ ]?\(?[XYxy](축)?\)?$/,'');
+function elPair(i){const L=S.instruments.filter(x=>x.siteId===i.siteId&&x.typeId===i.typeId&&elBeamKey(x.no)===elBeamKey(i.no));return {X:L.find(x=>elAx(x.no)==='X'),Y:L.find(x=>elAx(x.no)==='Y')};}
+const elPairArr=i=>{const p=elPair(i);const a=[p.X,p.Y].filter(Boolean);return a.length?a:[i];};
+/* 축 표시 없는 EL 계측기(예: EL-1)는 X축(EL-1X)으로 바꾸고 Y축 짝(EL-1Y)을 만듦 */
+function elPairFix(){if(!S||!S.instruments)return false;const T=new Set(S.types.filter(t=>t.code==='EL').map(t=>t.id));const L=S.instruments.filter(i=>T.has(i.typeId));if(!L.length)return false;let ch=false;
+  L.forEach(i=>{if(!elAx(i.no)){i.no=String(i.no).trim()+'X';ch=true;}});
+  L.forEach(i=>{const p=elPair(i);['X','Y'].forEach(a=>{if(p[a])return;const src=p.X||p.Y;if(!src)return;const n=Object.assign({},src,{id:uid(),no:elBase(src.no)+a,deg0:'',log:[]});delete n.photo;S.instruments.push(n);p[a]=n;ch=true;});});
+  return ch;}
 const BASIS={change:'초기치 대비 변위량',value:'측정값',ratio:'허용치(설계값) 대비'};
 const STATES=['정상','종료','망실','협의중','부재','미설치'];
 /* 계측기 상태(보고 기준일 until 기준): 종료일이 아직 안 된 보고서에서는 정상으로 봄 */
@@ -330,7 +340,7 @@ function critShort(s){const t=s.type;if(s.c)return '±'+fmt(s.c[0],mdec(t))+' '+
 
 /* ================= 차트 (SVG) ================= */
 function niceStep(range,n){const raw=range/n;const p=Math.pow(10,Math.floor(Math.log10(raw)));const f=raw/p;return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p;}
-function ticks(lo,hi,n){if(lo===hi){lo-=1;hi+=1;}const s=niceStep(hi-lo,n||5);const a=Math.floor(lo/s+1e-9)*s,b=Math.ceil(hi/s-1e-9)*s;const out=[];for(let v=a;v<=b+s*1e-6;v+=s)out.push(+v.toFixed(10));return{min:a,max:b,ticks:out,step:s};}
+function ticks(lo,hi,n){if(lo===hi){lo-=1;hi+=1;}const s=niceStep(hi-lo,n||5);const a=Math.floor(lo/s+1e-9)*s,b=Math.ceil(hi/s-1e-9)*s;const out=[];for(let v=a;v<=b+s*1e-6;v+=s)out.push(+v.toFixed(10)+0);return{min:a,max:b,ticks:out,step:s};}
 function stepDec(s){const str=String(+s.toFixed(10));return Math.min(4,(str.split('.')[1]||'').length);}
 function legend(series,crit){
   let h='<div class="lg">'+series.map(s=>`<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('');
@@ -351,6 +361,7 @@ function timeChart(o){
   const ys=all.map(p=>p[1]);let lo=Math.min(0,...ys),hi=Math.max(0,...ys);
   const c=o.crit;
   if(c){if(hi>0||lo>=0)hi=Math.max(hi,c[0]*1.08);if(lo<0&&o.signed)lo=Math.min(lo,-c[0]*1.08);}
+  if(o.sym){/* ± 모두 보이게(EL-BEAM): 0을 가운데로 */const m=Math.max(Math.abs(lo),Math.abs(hi),c?c[0]*1.08:0)||1;lo=-m;hi=m;}
   let tk=ticks(lo,hi,5);if(o.fix){const [a,b,st]=o.fix;const out=[];for(let v=Math.ceil(a/st-1e-9)*st;v<=b+st*1e-6;v+=st)out.push(+v.toFixed(10));tk={min:a,max:b,ticks:out,step:st};}const dd=stepDec(tk.step);
   const x=t=>L+(t-t0)/(t1-t0)*(W-L-R),y=v=>T+(tk.max-v)/(tk.max-tk.min)*(H-T-B);
   const labEvery=(H-T-B)/Math.max(1,tk.ticks.length-1)<13?2:1;
@@ -404,7 +415,7 @@ function typeCharts(type,insts,until,opt){
     const cs=grp.map(i=>JSON.stringify(critOf(i,type)));const same=cs.every(c=>c===cs[0]);
     let crit=same?critOf(grp[0],type):null;
     const title=(type.mode==='profile'?'최대변위':BASIS[type.basis])+' ('+munit(type)+')';
-    out.push({title:insts.length>per?`(${g/per+1}/${Math.ceil(insts.length/per)})`:'',html:legend(series,crit)+timeChart({series,crit,signed:type.basis!=='value'&&type.basis!=='ratio',yTitle:title,unit:munit(type),dec:mdec(type),W:opt.W,H:opt.H})});
+    out.push({title:insts.length>per?`(${g/per+1}/${Math.ceil(insts.length/per)})`:'',html:legend(series,crit)+timeChart({series,crit,signed:type.basis!=='value'&&type.basis!=='ratio',sym:type.code==='EL',yTitle:title,unit:munit(type),dec:mdec(type),W:opt.W,H:opt.H})});
   }
   return out;
 }
@@ -634,7 +645,7 @@ async function kmapSave(){if(!KM)return;const btn=$('#kmSave');btn.disabled=true
 /* ================= 화면 ================= */
 const TABS=[['site','전체 현장'],['dash','대시보드'],['inst','계측기'],['input','측정값 입력'],['report','보고서'],['admin','⚙ 관리자']];
 function go(t){S.tab=t;save();render();window.scrollTo(0,0);}
-function render(){elPatchAll();
+function render(){elPatchAll();if(elPairFix())save();
   const sel=$('#siteSel');
   if(S.cur&&!curSite())S.cur=null;
   if(!S.cur&&S.sites.length)S.cur=S.sites[0].id;
@@ -780,9 +791,9 @@ function manHtml(site,insts){const sel=MAN&&insts.find(i=>i.id===MAN)?MAN:null;
   let h=`<div class="card"><h2>✍ 계측기별 수기 입력</h2><p class="muted">계측기를 고르면 회사 엑셀 시트와 같은 칸으로 측정 기록을 직접 적을 수 있습니다. 적은 값은 보고서·부록 데이터시트·엑셀 파일에 그대로 들어갑니다. <b>자료가 없는 계측기</b>는 빨간 글씨로 표시됩니다.</p><div class="tchips">`;
   let lastT=null;insts.slice().sort((a,b)=>S.types.indexOf(typeById(a.typeId))-S.types.indexOf(typeById(b.typeId))||String(a.no).localeCompare(String(b.no),undefined,{numeric:true})).forEach(i=>{const t=typeById(i.typeId);
     if(lastT!==t.id){lastT=t.id;h+=`</div><div style="font-weight:700;margin:8px 0 4px">${esc(t.name)}</div><div class="tchips">`;}
-    const n=readsOf(i.id).length,ed=i.state==='종료';h+=`<button class="${sel===i.id?'on':''}" onclick="MAN='${i.id}';MANP=null;vInput()" style="${ed?'color:#667085;border-style:dashed':n?'':'color:#d92d20;border-color:#f3b1ab'}">${esc(i.no)} <b>${ed?'종료':n||'자료 없음'}</b></button>`;});
+    let n=readsOf(i.id).length;const ed=i.state==='종료',EL=t.code==='EL';let on=sel===i.id;if(EL){const pa=elPairArr(i);if(pa[0]!==i)return;n=Math.max(...pa.map(x=>readsOf(x.id).length));on=pa.some(x=>x.id===sel);}h+=`<button class="${on?'on':''}" onclick="MAN='${i.id}';MANP=null;vInput()" style="${ed?'color:#667085;border-style:dashed':n?'':'color:#d92d20;border-color:#f3b1ab'}">${esc(EL?elBase(i.no)+' (X·Y)':i.no)} <b>${ed?'종료':n||'자료 없음'}</b></button>`;});
   h+='</div></div>';
-  if(sel){const si=insts.find(i=>i.id===sel);h+=typeById(si.typeId).mode==='profile'?incSheet(si):manSheet(si);}return h;}
+  if(sel){const si=insts.find(i=>i.id===sel);h+=typeById(si.typeId).mode==='profile'?incSheet(si):typeById(si.typeId).code==='EL'?elManSheet(si):manSheet(si);}return h;}
 /* ---------- 지중경사계 수기 입력: 회사 엑셀처럼 심도(행) × 측정일(열) ---------- */
 let MANP=null;
 const zk=z=>String(+(+z).toFixed(3));
@@ -878,6 +889,36 @@ function manSheet(i){const t=typeById(i.typeId),sp=rawSpec(t),rs=readsOf(i.id);
    <p class="muted">${t.code==='EL'?(elDeg(i.siteId)?'계측값(°)을 적으면 각도 변위 = 계측값 − 초기 각도(°)로 계산됩니다. ':`계측값(°)을 적으면 변위량 = 빔 길이 ${elL(i)}mm × sin(계측값 − 초기 각도)로 계산됩니다 (회사 엑셀 수식). `)+'변위량을 직접 적어도 됩니다.':t.code==='T'?'A·B를 적으면 측정치 (A−B)/2가 자동 계산됩니다.':t.code==='SG'?'Reading(Hz)을 적으면 회사 엑셀 수식(Hz²×10⁻³×4.062, 변형×0.21)으로 응력이 계산됩니다. 응력을 직접 적어도 됩니다.':t.code==='V'?'X·Y·Z를 적으면 PVS = √(X²+Y²+Z²)로 계산됩니다. PVS를 직접 적어도 됩니다.':t.code==='L'?`하중(${esc(t.unit)})을 적어 주세요. 계측값(Hz²)은 엑셀에 같이 넣을 원자료입니다(선택).`:'측정값을 적어 주세요.'} 자동 계산된 값도 측정값 칸에 직접 적으면 그 값으로 바뀝니다(지우면 다시 자동). <b>보정계수</b>를 적으면 그날 잰 값 × 보정계수가 보고서·엑셀에 들어가고, 원래 잰 값과 계수는 이 표에 그대로 남습니다. 엑셀에서 가져온 값도 여기서 고칠 수 있고, 고친 줄만 저장됩니다. 날짜${curSite()&&curSite().multi?'·회차':''}이 같은 줄은 덮어씁니다${curSite()&&curSite().multi?' (하루 2회 측정은 날짜 옆 회차를 2회로 고르세요)':''}. ✕를 누른 줄은 저장할 때 지워집니다.</p>
    <div class="tw"><table class="t man"><thead><tr><th>측정일</th>${sp.map(c=>`<th>${esc(c.h)}${c.opt&&c.k==='#v'?'<div class="muted" style="font-weight:400;font-size:11px">비우면 자동 계산 · 적으면 그 값 사용</div>':''}</th>`).join('')}<th>보정계수<div class="muted" style="font-weight:400;font-size:11px">비우면 1 (보정 없음)</div></th><th>보정 후 값<div class="muted" style="font-weight:400;font-size:11px">보고서·엑셀에 쓰는 값</div></th><th></th></tr></thead><tbody id="manB">${rs.map(row).join('')}${Array.from({length:Math.max(3,8-rs.length)},()=>row(null)).join('')}</tbody></table></div>
    <div class="row" style="margin-top:8px"><button class="btn" onclick="manAdd()">+ 줄 5개 추가</button><span style="flex:1"></span><button class="btn pri" onclick="manSave('${i.id}')">💾 저장</button></div></div>`;}
+/* EL-BEAM 수기 입력: 빔 하나에 X축(앞·뒤) · Y축(좌·우) 계측값(°)을 한 줄에 같이 */
+function elManSheet(i){const t=typeById(i.typeId),p=elPair(i),A=[['X',p.X,'X축 (앞·뒤)'],['Y',p.Y,'Y축 (좌·우)']].filter(a=>a[1]);const U=t.unit;
+  const byD={};A.forEach(([a,ii])=>readsOf(ii.id).forEach(r=>{(byD[r.date]=byD[r.date]||{})[a]=r;}));const ds=Object.keys(byD).sort();
+  const cell=(ii,r,k)=>{if(!r)return '';if(k==='#DEG')return rawGet(r,'#DEG');if(r.x&&r.x['#v']!=null)return r.x['#v'];return rawGet(r,'#DEG')==null?r.value:'';};
+  const ph=(ii,r)=>{if(!r||rawGet(r,'#DEG')==null)return '(자동)';const v=rawCalc(t,ii,{'#DEG':rawGet(r,'#DEG')},elDeg0(ii));return v==null?'(자동)':fmt(v,vdec(t))+' (자동)';};
+  const row=d=>{const g=d?byD[d]:{};return `<tr data-rx="${g.X?g.X.id:''}" data-ry="${g.Y?g.Y.id:''}"><td><div style="display:flex;gap:4px">${mdIn(d||'',`oninput="this.closest('tr').dataset.dirty=1"`)}</div></td>${A.map(([a,ii])=>{const r=g[a];return `<td><input class="mx" data-a="${a}" data-k="#DEG" type="number" step="any" inputmode="decimal" value="${(v=>v==null?'':v)(cell(ii,r,'#DEG'))}" oninput="elManCalc(this)"></td><td><input class="mx ov" data-a="${a}" data-k="#v" type="number" step="any" inputmode="decimal" value="${(v=>v==null?'':v)(cell(ii,r,'#v'))}" placeholder="${ph(ii,r)}" oninput="elManCalc(this)"></td>`;}).join('')}<td><button class="btn sm dan" onclick="this.closest('tr').classList.toggle('del')">✕</button></td></tr>`;};
+  const d0in=(a,ii)=>`<label class="mini"><span><b>${a}축 초기 각도</b> (°)</span><input id="elD0${a}" type="number" step="any" inputmode="decimal" value="${ii.deg0===''||ii.deg0==null?'':esc(ii.deg0)}" placeholder="${(()=>{const v=elDeg0(Object.assign({},ii,{deg0:''}));return v==null?'비우면 첫 측정값':'비우면 '+v;})()}" onchange="elIni('${i.id}')"></label>`;
+  const n=Math.max(...A.map(a=>readsOf(a[1].id).length));
+  return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${esc(t.name)} ${esc(elBase(i.no))} <span class="muted" style="font-size:13px">X축 ${p.X?readsOf(p.X.id).length:0}회 · Y축 ${p.Y?readsOf(p.Y.id).length:0}회 기록</span></h2><button class="btn pri" onclick="elManSave('${i.id}')">💾 저장</button></div>
+   <div class="row" style="align-items:flex-end;gap:10px;margin:8px 0;padding:8px 10px;background:#f6f8fb;border-radius:8px"><label class="mini"><span><b>빔 길이 L</b> (mm)</span><input id="elBL" type="number" step="any" inputmode="decimal" value="${elL(i)}" onchange="elIni('${i.id}')"></label>${A.map(([a,ii])=>d0in(a,ii)).join('')}<span class="muted" style="font-size:12px;flex-basis:100%">결과 단위: <b>${elDeg(i.siteId)?'각도(°)':'mm'}</b> (계측기 수정 화면에서 바꿈, 이 현장 공통). 초기 각도·빔 길이를 바꾸면 모든 날의 변위량이 다시 계산됩니다.</span></div>
+   <p class="muted"><b>X축 = 앞·뒤</b> (+ 전면 방향, − 배면 방향), <b>Y축 = 좌·우</b> (− 좌측, + 우측). ${elDeg(i.siteId)?'계측값(°)을 적으면 각도 변위 = 계측값 − 초기 각도(°)로 계산됩니다.':`계측값(°)을 적으면 변위량 = 빔 길이 ${elL(i)}mm × sin(계측값 − 초기 각도)로 계산됩니다 (회사 엑셀 수식).`} 변위량을 직접 적으면 그 값이 우선입니다(지우면 다시 자동). 날짜가 같은 줄은 덮어쓰고, 고친 줄만 저장됩니다. ✕를 누른 줄은 X·Y 모두 지워집니다.</p>
+   <div class="tw"><table class="t man"><thead><tr><th rowspan="2">측정일</th>${A.map(a=>`<th colspan="2">${a[2]}</th>`).join('')}<th rowspan="2"></th></tr><tr>${A.map(()=>`<th>계측값(°)</th><th>변위량(${esc(U)})<div class="muted" style="font-weight:400;font-size:11px">비우면 자동</div></th>`).join('')}</tr></thead><tbody id="manB">${ds.map(row).join('')}${Array.from({length:Math.max(3,8-ds.length)},()=>row(null)).join('')}</tbody></table></div>
+   <div class="row" style="margin-top:8px"><button class="btn" onclick="manAdd()">+ 줄 5개 추가</button><span style="flex:1"></span><button class="btn pri" onclick="elManSave('${i.id}')">💾 저장</button></div></div>`;}
+function elRowX(tr,a){const x={};tr.querySelectorAll(`.mx[data-a="${a}"]`).forEach(el=>{const v=num(el.value);if(v!=null)x[el.dataset.k]=v;});return x;}
+function elF0(ii,a){if(ii.deg0!==''&&ii.deg0!=null&&isFinite(+ii.deg0))return +ii.deg0;let best=null;document.querySelectorAll('#manB tr').forEach(tr=>{if(tr.classList.contains('del'))return;const d=mdGet(tr.querySelector('.md')),x=elRowX(tr,a);if(d&&x['#DEG']!=null&&(!best||d<best.d))best={d,h:x['#DEG']};});return best?best.h:elDeg0(ii);}
+function elManCalc(el){const tr=el.closest('tr');tr.dataset.dirty=1;const i=S.instruments.find(x=>x.id===MAN);if(!i)return;const t=typeById(i.typeId),a=el.dataset.a,ii=elPair(i)[a];if(!ii)return;
+  const x=elRowX(tr,a),ov=tr.querySelector(`.ov[data-a="${a}"]`);const v=x['#DEG']!=null?rawCalc(t,ii,{'#DEG':x['#DEG']},elF0(ii,a)):null;if(ov)ov.placeholder=v==null?'(자동)':fmt(v,vdec(t))+' (자동)';}
+function elManSave(id){const i=S.instruments.find(x=>x.id===id);if(!i)return;const t=typeById(i.typeId),p=elPair(i);let n=0,d=0;const bad=[];const f0={};['X','Y'].forEach(a=>{if(p[a])f0[a]=elF0(p[a],a);});
+  const drop=rid=>{if(rid&&S.readings.some(r=>r.id===rid)){S.readings=S.readings.filter(r=>r.id!==rid);d++;}};
+  document.querySelectorAll('#manB tr').forEach(tr=>{const date=mdGet(tr.querySelector('.md'));
+    if(tr.classList.contains('del')){drop(tr.dataset.rx);drop(tr.dataset.ry);return;}
+    if((tr.dataset.rx||tr.dataset.ry)&&!tr.dataset.dirty)return;
+    const xs={X:elRowX(tr,'X'),Y:elRowX(tr,'Y')};if(!date){if(Object.keys(xs.X).length||Object.keys(xs.Y).length)bad.push('날짜 없는 줄');return;}
+    let any=0;['X','Y'].forEach(a=>{const ii=p[a];if(!ii)return;const rid=tr.dataset['r'+a.toLowerCase()],x=xs[a];
+      if(rid){const old=S.readings.find(r=>r.id===rid);if(old&&(old.date!==date||!Object.keys(x).length)){S.readings=S.readings.filter(r=>r!==old);if(!Object.keys(x).length)d++;}}
+      if(!Object.keys(x).length)return;const v=x['#v']!=null?x['#v']:rawCalc(t,ii,{'#DEG':x['#DEG']},f0[a]);if(v==null){bad.push(date+' '+a+'축');return;}
+      const xx={};if(x['#DEG']!=null)xx['#DEG']=x['#DEG'];if(x['#v']!=null&&x['#DEG']!=null)xx['#v']=x['#v'];
+      upsert(ii.id,date,v,null,Object.keys(xx).length?xx:null);const r=S.readings.find(q=>q.instId===ii.id&&q.date===date);if(r&&!Object.keys(xx).length)delete r.x;else if(r)r.x=xx;any=1;});n+=any;});
+  ['X','Y'].forEach(a=>{const ii=p[a];if(!ii)return;elRecalc(ii);if(!ii.installDate&&readsOf(ii.id).length)ii.installDate=readsOf(ii.id)[0].date;});
+  save();toast(`${elBase(i.no)}: ${n}줄 저장${d?`, ${d}건 삭제`:''}`);if(bad.length)alert('측정값을 계산할 수 없어 빼고 저장한 줄: '+bad.join(', '));vInput();}
 /* 측정일 칸 (+ 하루 여러 번 측정 현장은 시간 칸) */
 const mdIn=(v,attrs)=>{v=v||'';const tm=(curSite()&&curSite().multi)||dtime(v);return `<input type="date" class="md" value="${dday(v)}" ${attrs}>`+(tm?`<select class="mtm" ${attrs.replace('oninput=','onchange=')}>${(t=>[1,2,3,4,5].map(n=>`<option value="${slotT(n)}"${t===slotT(n)?' selected':''}>${n}회</option>`).join('')+(t&&!isSlot(t)?`<option value="${t}" selected>${t}</option>`:''))(dtime(v))}</select>`:'');};
 const mdGet=el=>{if(!el||!el.value)return '';const tm=el.parentNode.querySelector('.mtm');return dkey(el.value,tm&&tm.value||'');};
@@ -890,10 +931,11 @@ function manFirstHz(id,tb){/* 변형률계 초기 Hz: 계측기 초기치(Hz), �
 function manCalc(el){const tr=el.closest('tr');tr.dataset.dirty=1;const i=S.instruments.find(x=>x.id===MAN);if(!i)return;const t=typeById(i.typeId);const f0=manF0(t,i.id);const ov=tr.querySelector('.ov');
   const xa=manRowX(tr),k=xa['#K'];delete xa['#K'];const fin=tr.querySelector('.fin');if(fin){const b=Object.keys(xa).length?rawCalc(t,i,xa,f0):null;fin.textContent=b!=null&&k!=null&&k!==1?fmt(kMul(b,k),vdec(t)):'';}
   if(!ov)return;const x=Object.assign({},xa);delete x['#v'];const v=Object.keys(x).length?rawCalc(t,i,x,f0):null;ov.placeholder=v==null?'(자동)':fmt(v,vdec(t))+' (자동)';}
-function manAdd(){const i=S.instruments.find(x=>x.id===MAN);if(!i)return;const tmp=document.createElement('tbody');tmp.innerHTML=manSheet(i).match(/<tbody id="manB">([\s\S]*)<\/tbody>/)[1];
+function manAdd(){const i=S.instruments.find(x=>x.id===MAN);if(!i)return;const tmp=document.createElement('tbody');tmp.innerHTML=(typeById(i.typeId).code==='EL'?elManSheet(i):manSheet(i)).match(/<tbody id="manB">([\s\S]*)<\/tbody>/)[1];
   const blanks=[...tmp.querySelectorAll('tr')].filter(tr=>!tr.dataset.rid).slice(0,1);for(let k=0;k<5;k++)$('#manB').appendChild(blanks[0].cloneNode(true));}
-function elIni(id){const i=S.instruments.find(x=>x.id===id);if(!i)return;const v=String($('#elD0').value).trim(),L=num($('#elBL').value);if(v!==''&&num(v)==null){alert('숫자를 입력하세요');return;}if(!(L>0)){alert('빔 길이를 0보다 큰 숫자(mm)로 입력하세요');return;}
-  i.deg0=v===''?'':num(v);i.beamL=L;elRecalc(i);save();toast(`${i.no}: 초기 각도 ${v===''?'첫 측정값':v+'°'} · 빔 길이 ${L}mm로 다시 계산`);vInput();}
+function elIni(id){const i=S.instruments.find(x=>x.id===id);if(!i)return;const p=elPair(i),L=num($('#elBL').value);if(!(L>0)){alert('빔 길이를 0보다 큰 숫자(mm)로 입력하세요');return;}
+  const vs={};for(const a of ['X','Y']){const el=$('#elD0'+a);if(!el||!p[a])continue;const v=String(el.value).trim();if(v!==''&&num(v)==null){alert(a+'축 초기 각도는 숫자로 입력하세요');return;}vs[a]=v;}
+  Object.keys(vs).forEach(a=>{const ii=p[a];ii.deg0=vs[a]===''?'':num(vs[a]);ii.beamL=L;elRecalc(ii);});save();toast(`${elBase(i.no)}: 초기 각도 X ${vs.X===''||vs.X==null?'첫 측정값':vs.X+'°'} · Y ${vs.Y===''||vs.Y==null?'첫 측정값':vs.Y+'°'} · 빔 길이 ${L}mm로 다시 계산`);vInput();}
 function manIni(id){const i=S.instruments.find(x=>x.id===id);if(!i)return;const t=typeById(i.typeId),SG=t.code==='SG';
   const v=String($('#manIni').value).trim(),d=$('#manIniD')?$('#manIniD').value:'';if(v!==''&&num(v)==null){alert('숫자를 입력하세요');return;}
   const od=iniDate(i);let h=v===''?null:num(v);
@@ -1269,12 +1311,12 @@ function vInstPage(id){
     ${s.rc?tile('변화속도',s.rv==null?'-':sgn(s.rv,vdec(t))+' '+esc(t.unit),`${t.rateDays==1?'1일':t.rateDays+'일'} 기준 · 1차 ${s.rc[0]}`):''}
     ${tile('관리기준',c?c.map(x=>fmt(x,mdec(t))).join(' / '):s.rc?s.rc.join(' / '):'-',c?munit(t)+(full3(i.crit)?' · 개별 기준':' · 항목 기본'):s.rc?`${t.unit}/${t.rateDays==1?'일':t.rateDays+'일'} (변화속도)`:'기준 없음')}
     ${tile('측정 횟수',rs.length+'회',rs[0]?rs[0].date+' ~':'')}</div>
-   <div class="g2"><div class="card"><h2>그래프</h2>${rs.length?(t.mode==='profile'?(()=>{const ser=profileOf(i);return legend(ser,c)+profileChart({series:ser,crit:c});})():'')+(()=>{const _s=_SGSID;_SGSID=i.siteId;try{return typeCharts(t,[i]).map(x=>x.html).join('');}finally{_SGSID=_s;}})():'<div class="empty">측정값이 없습니다.</div>'}</div>
+   <div class="g2"><div class="card"><h2>그래프</h2>${rs.length?(t.mode==='profile'?(()=>{const ser=profileOf(i);return legend(ser,c)+profileChart({series:ser,crit:c});})():'')+(()=>{const _s=_SGSID;_SGSID=i.siteId;try{return typeCharts(t,t.code==='EL'?elPairArr(i):[i]).map(x=>x.html).join('');}finally{_SGSID=_s;}})():'<div class="empty">측정값이 없습니다.</div>'}</div>
     <div class="card"><h2>설치 사진 · 정보</h2><div class="iphoto">${i.photo?`<img src="${i.photo}" alt="설치 사진">`:'<span class="muted">설치 사진 없음</span>'}</div>
      <div class="row" style="margin:8px 0"><button class="btn sm" onclick="pickImage(d=>{S.instruments.find(x=>x.id==='${id}').photo=d;save();render();})">사진 ${i.photo?'바꾸기':'올리기'}</button>${i.photo?`<button class="btn sm dan" onclick="delete S.instruments.find(x=>x.id==='${id}').photo;save();render()">삭제</button>`:''}</div>
      <table class="t kv">${[['설치일',i.installDate],['상태',i.state||'정상'],t.mode==='profile'?['설치 심도',i.depth&&i.depth+' m']:null,t.hCoef?['굴착고 H',i.excav&&fmt(+i.excav,0)+' mm']:null,t.basis==='ratio'?['허용치',i.design&&i.design+' '+U]:null,['비고',i.memo]].filter(Boolean).map(([a,b])=>`<tr><th>${a}</th><td>${esc(b||'-')}</td></tr>`).join('')}</table></div></div>
    <div class="card"><h2>측정값</h2>${t.mode==='profile'?`<p class="muted">지중경사계는 심도별 값을 [측정값 입력 › ✍ 계측기별 수기 입력](엑셀처럼 심도×측정일 표), [날짜별 입력] 또는 [파일 가져오기]로 넣으세요. 아래에서 날짜별 기록을 지울 수 있습니다.</p>`:
-     `<div class="row" style="align-items:flex-end"><label>측정일<input type="date" id="nrD" value="${today()}"></label>${curSite()&&curSite().multi?`<label>회차<select id="nrT">${[1,2,3,4,5].map(n=>`<option value="${slotT(n)}">${n}회</option>`).join('')}</select></label>`:''}<label>측정값 (${esc(t.unit)})<input type="number" step="any" id="nrV" style="width:130px" onkeydown="if(event.key==='Enter')addRead1('${id}')"></label><button class="btn pri" onclick="addRead1('${id}')">추가</button></div>`}
+     t.code==='EL'?`<div class="row" style="align-items:center"><span class="muted">EL-BEAM은 X축(앞·뒤)·Y축(좌·우) 계측값(°)을 한 표에서 같이 적습니다.</span><button class="btn pri" onclick="S.sub=S.sub||{};S.sub.input='inst';MAN='${id}';MANP=null;go('input')">✍ X·Y 측정값 입력</button></div>`:`<div class="row" style="align-items:flex-end"><label>측정일<input type="date" id="nrD" value="${today()}"></label>${curSite()&&curSite().multi?`<label>회차<select id="nrT">${[1,2,3,4,5].map(n=>`<option value="${slotT(n)}">${n}회</option>`).join('')}</select></label>`:''}<label>측정값 (${esc(t.unit)})<input type="number" step="any" id="nrV" style="width:130px" onkeydown="if(event.key==='Enter')addRead1('${id}')"></label><button class="btn pri" onclick="addRead1('${id}')">추가</button></div>`}
     <div class="tw" style="max-height:420px;overflow:auto;margin-top:10px"><table class="t"><tr><th>측정일</th><th class="n">측정값</th>${U!==t.unit?`<th class="n">축력 (${esc(U)})</th>`:''}<th class="n">${t.basis==='change'?'변위량':t.basis==='ratio'?'허용치 대비':'관리값'}</th><th class="n">직전 대비</th><th>판정</th><th></th></tr>`+
      rs.slice().reverse().map((r,j,arr)=>{const m=metricOf(i,t,r),p=arr[j+1],d=p?r.value-p.value:null;return `<tr><td>${esc(dshow(r.date))}</td><td class="n">${t.mode==='profile'?fmt(r.value,vdec(t))+(r.depth!=null?` <span class="muted">GL-${r.depth}m</span>`:''):`<input class="rv" type="number" step="any" value="${r.value}" onchange="editRead('${r.id}',this.value)">`}</td>${U!==t.unit?`<td class="n">${sgn(shownOf(i,t,r),2)}</td>`:''}<td class="n">${sgn(m,mdec(t))} ${munit(t)}</td><td class="n">${d==null?'-':sgn(d,vdec(t))}</td><td>${pill(levelOf(m,c))}</td><td><button class="btn sm dan" onclick="delRead('${r.id}')">삭제</button></td></tr>`;}).join('')+`</table>${rs.length?'':'<div class="empty">기록 없음</div>'}</div></div>
    <div class="card"><h2>계측기 이력</h2><p class="muted">설치·점검·망실·재설치·초기치 재설정 같은 일을 날짜와 함께 남겨 두세요.</p>
@@ -1318,18 +1360,19 @@ function savePlan(){const site=curSite();document.querySelectorAll('[data-plan]'
 function typeOpts(sel){return S.types.map(t=>`<option value="${t.id}"${t.id===sel?' selected':''}>${esc(t.name)} (${esc(t.code)})</option>`).join('');}
 function editInst(id,typeId){
   const i=id?S.instruments.find(x=>x.id===id):{typeId:typeId||(S.sub&&S.sub.inst&&typeById(S.sub.inst.type)?S.sub.inst.type:S.types[0].id),no:'',location:'',installDate:today(),initial:'',design:'',depth:'',interval:0.5,excav:'',crit:null,memo:'',state:'정상'};
+  const ep=id&&(typeById(i.typeId)||{}).code==='EL'?elPair(i):null;
   openDlg(id?'계측기 수정':'계측기 추가',`<div class="grid2">
    <label>계측항목<select id="fType" onchange="instFormSync()">${typeOpts(i.typeId)}</select></label>
-   <label>계측기 번호<input id="fNo" value="${esc(i.no)}" placeholder="예: INC-1"></label>
+   <label>계측기 번호<input id="fNo" value="${esc(ep?elBase(i.no):i.no)}" placeholder="예: INC-1"></label>
    <label class="full">설치 위치<input id="fLoc" value="${esc(i.location)}" placeholder="예: 북측 흙막이 배면"></label>
    <label>설치일<input type="date" id="fInst" value="${esc(i.installDate)}"></label>
    <label>상태<select id="fState" onchange="$('#wEnd').style.display=this.value==='종료'?'':'none'">${STATES.map(s=>`<option${(i.state||'정상')===s?' selected':''}>${s}</option>`).join('')}</select></label>
    <label id="wEnd" style="${i.state==='종료'?'':'display:none'}">계측 종료일<input type="date" id="fEnd" value="${esc(i.endDate||'')}"></label>
    <label id="wInit"><span id="lInit">초기치</span><input type="number" step="any" id="fInit" value="${esc(i.initial)}"></label>
    <div id="wSg" class="full" style="display:none;border:1px dashed #c9d1db;border-radius:8px;padding:8px 10px"><div class="row" style="gap:10px"><label style="flex:1">탄성계수 (MPa)<input type="number" step="any" id="fSgE"></label><label style="flex:1">단면적 (cm²)<input type="number" step="any" id="fSgA"></label></div><div class="row" style="gap:10px;margin-top:6px"><label style="flex:1">관리기준 (판정·결과표·소견)<select id="fSgB" onchange="$('#wDesign').firstChild.textContent='허용치 ('+(this.value==='force'?'허용 축력 kN':'허용 응력 MPa')+')'"><option value="stress">응력 (MPa)</option><option value="force">축력 (kN)</option></select></label><label style="flex:1">그래프<select id="fSgC"><option value="stress">응력 (MPa)</option><option value="force">축력 (kN)</option></select></label></div><div class="muted" style="font-size:12px;margin-top:4px"><b>현장별 설정</b>입니다 — 이 현장의 변형률계에만 적용되고 다른 현장은 따로 정합니다. 탄성계수를 바꾸면 Reading(Hz)으로 계산된 응력이 다시 계산되고, 관리기준을 응력↔축력으로 바꾸면 이 현장 변형률계의 허용치를 단면적으로 바꿔 줍니다(축력 kN = 응력 MPa × 단면적 / 10).</div></div>
-   <div id="wEl" class="full" style="display:none;border:1px dashed #c9d1db;border-radius:8px;padding:8px 10px"><div class="row" style="gap:10px"><label style="flex:1">빔 길이 L (mm)<input type="number" step="any" id="fElL" value="${esc(i.beamL||1000)}"></label><label style="flex:1">초기 각도 (°)<input type="number" step="any" id="fElD0" value="${esc(i.deg0==null?'':i.deg0)}" placeholder="비우면 첫 측정값"></label></div>
+   <div id="wEl" class="full" style="display:none;border:1px dashed #c9d1db;border-radius:8px;padding:8px 10px"><div class="row" style="gap:10px"><label style="flex:1">빔 길이 L (mm)<input type="number" step="any" id="fElL" value="${esc(i.beamL||1000)}"></label><label style="flex:1">X축 초기 각도 (°)<input type="number" step="any" id="fElD0" value="${esc((t=>t.deg0==null?'':t.deg0)(ep&&ep.X||i))}" placeholder="비우면 첫 측정값"></label><label style="flex:1">Y축 초기 각도 (°)<input type="number" step="any" id="fElD0Y" value="${esc((t=>t&&t.deg0!=null?t.deg0:'')(ep&&ep.Y))}" placeholder="비우면 첫 측정값"></label></div>
     <div class="row" style="gap:10px;margin-top:6px"><label style="flex:1">결과 단위 (이 현장 공통)<select id="fElU"><option value="mm">변위량 (mm)</option><option value="deg">각도 (°)</option></select></label><label style="flex:1">관리기준 방식 (이 현장 공통)<select id="fElCm" onchange="elCmSync()"><option value="H">옹벽 높이 기준 (H/500·H/250)</option><option value="T">건물경사계와 같게</option></select></label></div><div class="row" style="gap:10px;margin-top:6px"><label style="flex:1">소견 대상 (이 현장 공통)<select id="fElTg">${EL_TG.map(v=>`<option${elTg(S.cur)===v?' selected':''}>${v}</option>`).join('')}</select></label><label style="flex:1">소견 공사 종류<select id="fElWk">${EL_WK.map(v=>`<option value="${v}"${elWk(S.cur)===v?' selected':''}>${v||'없음'}</option>`).join('')}</select></label></div><div class="row" style="gap:10px;margin-top:6px"><label id="wElH" style="flex:1">옹벽 높이 H (mm)<span class="row" style="flex-wrap:nowrap;gap:4px"><input type="number" step="any" id="fElH" value="${esc(i.elH||'')}" style="flex:1;min-width:0"><button class="btn sm" type="button" onclick="elCritH()">H/500·H/250</button></span></label></div>
-    <div class="muted" style="font-size:12px;margin-top:4px">변위량(mm) = 빔 길이 L × sin(계측값 − 초기 각도). X축·Y축은 계측기를 따로 만드세요 (예: EL-1X, EL-1Y). [H/500·H/250]을 누르면 개별 관리기준 1차·2차를 높이로 채웁니다(mm 단위일 때).</div></div>
+    <div class="muted" style="font-size:12px;margin-top:4px">변위량(mm) = 빔 길이 L × sin(계측값 − 초기 각도). 번호는 빔 하나로 적으세요 (예: EL-1) — X축(앞·뒤) EL-1X와 Y축(좌·우) EL-1Y가 같이 만들어지고, 측정값도 한 표에서 X·Y를 같이 적습니다. [H/500·H/250]을 누르면 개별 관리기준 1차·2차를 높이로 채웁니다(mm 단위일 때).</div></div>
    <label id="wDesign">허용치 (설계하중·허용응력)<input type="number" step="any" id="fDesign" value="${esc(i.design)}"></label>
    <label id="wExcav">굴착고 H (mm)<input type="number" step="any" id="fExcav" value="${esc(i.excav)}"></label>
    <label id="wHc">3차 관리기준 계수 (이 현장 공통, 3차 = 계수×H)<select id="fHc"></select></label>
@@ -1362,7 +1405,7 @@ function saveInst(id){
   {const t=typeById(o.typeId);if(t&&t.code==='SG'){const e=num($('#fSgE').value),a=$('#fSgA').value.trim();if(!(e>0)){alert('탄성계수를 0보다 큰 숫자로 입력하세요');return;}
     const nb=$('#fSgB').value,nc=$('#fSgC').value;if((nb==='force'||nc==='force')&&!(num(a)>0)){alert('축력(kN)을 쓰려면 단면적이 필요합니다');return;}
     const site=curSite(),b=sgSnap(t,site.id);site.sg={E:e,A:a===''?'':num(a),basis:nb,chart:nc};if(sgReconf(t,site.id,b,id,o))toast('이 현장 허용치를 '+(nb==='force'?'축력(kN)':'응력(MPa)')+'으로 바꿨습니다');}}
-  {const t=typeById(o.typeId);if(t&&t.code==='EL'){const L=num($('#fElL').value),d0=$('#fElD0').value.trim();if(!(L>0)){alert('빔 길이를 0보다 큰 숫자(mm)로 입력하세요');return;}if(d0!==''&&num(d0)==null){alert('초기 각도는 숫자로 입력하세요');return;}
+  {const t=typeById(o.typeId);if(t&&t.code==='EL'){const L=num($('#fElL').value),d0=$('#fElD0').value.trim();if(!(L>0)){alert('빔 길이를 0보다 큰 숫자(mm)로 입력하세요');return;}if(d0!==''&&num(d0)==null){alert('초기 각도는 숫자로 입력하세요');return;}{const y=$('#fElD0Y').value.trim();if(y!==''&&num(y)==null){alert('Y축 초기 각도는 숫자로 입력하세요');return;}}
     if(full3(c)===false&&c.some(v=>v!=null)){if(!confirm('개별 관리기준은 1·2·3차를 모두 채워야 저장됩니다. 지금은 비운 채로 저장할까요?'))return;}
     o.beamL=L;o.deg0=d0===''?'':num(d0);o.elH=num($('#fElH').value)||'';o.initial=0;
     {const site=curSite(),tg=$('#fElTg').value,wk=$('#fElWk').value;if(tg!==elTg(site.id)||wk!==elWk(site.id))site.el=Object.assign({},site.el,{tg,wk});}
@@ -1371,6 +1414,14 @@ function saveInst(id){
       toast('이 현장 EL-BEAM 관리기준: '+(cm==='T'?'건물경사계와 같게':'옹벽 높이 기준'));}}
     const site=curSite(),toDeg=$('#fElU').value==='deg';if(toDeg!==elDeg(site.id)){site.el=Object.assign({},site.el,{u:toDeg?'deg':'mm'});elReconf(site.id,toDeg);if(full3(o.crit)){const cv=v=>+(toDeg?Math.asin(Math.max(-1,Math.min(1,v/L)))*180/Math.PI:L*Math.sin(v*Math.PI/180)).toFixed(toDeg?4:2);o.crit=o.crit.map(cv);}toast('이 현장 EL-BEAM 결과 단위: '+(toDeg?'각도(°)':'mm'));}}}
   {const t=typeById(o.typeId);if(t&&t.hCoef&&$('#fHc').value){const site=curSite(),v=+$('#fHc').value;if(v!==hcOf(t,site.id)){site.hc=Object.assign({},site.hc,{[t.id]:v});toast(`이 현장 ${t.name} 3차 관리기준 = ${v}H`);}}}
+  if((typeById(o.typeId)||{}).code==='EL'){/* 빔 하나 = X축 + Y축 계측기 두 개 */
+    const base=elBase(no),old=id?S.instruments.find(x=>x.id===id):null,pr=old&&typeById(old.typeId).code==='EL'?elPair(old):{X:old&&elAx(old.no)!=='Y'?old:null,Y:old&&elAx(old.no)==='Y'?old:null};
+    const nos=[base+'X',base+'Y'].map(x=>x.toUpperCase());if(S.instruments.some(x=>x.siteId===S.cur&&x!==pr.X&&x!==pr.Y&&nos.includes(String(x.no).toUpperCase()))){alert(`${base}X 또는 ${base}Y 번호의 계측기가 이미 있습니다`);return;}
+    const dy=$('#fElD0Y').value.trim();let first=null;
+    ['X','Y'].forEach(a=>{const oo=Object.assign({},o,{no:base+a,deg0:a==='X'?o.deg0:(dy===''?'':num(dy))});let ii=pr[a];
+      if(ii){Object.assign(ii,oo);if(o.state!=='종료')delete ii.endDate;}else{ii=Object.assign({id:uid(),siteId:S.cur,log:[]},oo);S.instruments.push(ii);}elRecalc(ii);if(a==='X')first=ii;});
+    if(!id){S.sub=S.sub||{};S.sub.inst={type:first.typeId,id:first.id};S.tab='inst';}
+    save();closeDlg();render();toast(`저장됨 (${base}X · ${base}Y)`);return;}
   if(id){const oi=S.instruments.find(x=>x.id===id);Object.assign(oi,o);if(typeById(oi.typeId).code==='SG')sgRecalc(oi);if(typeById(oi.typeId).code==='EL')elRecalc(oi);if(o.state!=='종료')delete oi.endDate;}else{const ni=Object.assign({id:uid(),siteId:S.cur,log:[]},o);S.instruments.push(ni);S.sub=S.sub||{};S.sub.inst={type:ni.typeId,id:ni.id};S.tab='inst';}
   save();closeDlg();render();toast('저장됨');
 }
@@ -1379,8 +1430,9 @@ function instEnd(id,undo){const i=S.instruments.find(x=>x.id===id);if(!i)return;
   const last=(readsOf(id).slice(-1)[0]||{}).date;const d=prompt(`${i.no} 계측을 종료합니다.\n종료일을 적어 주세요 (YYYY-MM-DD).${last?`\n마지막 측정일: ${last}`:''}`,today());if(d==null)return;
   const dd=normDate(d);if(!dd){alert('날짜 형식이 맞지 않습니다. 예: 2026-12-15');return;}
   i.state='종료';i.endDate=dd;(i.log=i.log||[]).push({id:uid(),date:dd,text:'계측 종료'});save();render();toast(`${i.no} 계측 종료`);}
-function delInst(id){const n=readsOf(id).length;if(!confirm(`이 계측기와 측정기록 ${n}건을 삭제할까요?`))return;
-  S.instruments=S.instruments.filter(x=>x.id!==id);S.readings=S.readings.filter(r=>r.instId!==id);if(S.sub&&S.sub.inst&&S.sub.inst.id===id)S.sub.inst.id=null;save();closeDlg();render();}
+function delInst(id){const i0=S.instruments.find(x=>x.id===id),el=i0&&(typeById(i0.typeId)||{}).code==='EL',ids=el?elPairArr(i0).map(x=>x.id):[id];const n=ids.reduce((a,k)=>a+readsOf(k).length,0);
+  if(!confirm(el?`EL-BEAM ${elBase(i0.no)} (X축·Y축)과 측정기록 ${n}건을 삭제할까요?`:`이 계측기와 측정기록 ${n}건을 삭제할까요?`))return;
+  S.instruments=S.instruments.filter(x=>!ids.includes(x.id));S.readings=S.readings.filter(r=>!ids.includes(r.instId));if(S.sub&&S.sub.inst&&ids.includes(S.sub.inst.id))S.sub.inst.id=null;if(S.sub&&S.sub.inst&&S.sub.inst.id===id)S.sub.inst.id=null;save();closeDlg();render();}
 function bulkInst(typeId){const t0=typeById(typeId)||S.types[0];
   openDlg('계측기 여러 개 한번에 추가',`<div class="grid2"><label>계측항목<select id="bType" onchange="bulkPrev()">${typeOpts(t0.id)}</select></label><label>번호 앞부분<input id="bP" value="${esc(t0.code)}-" oninput="bulkPrev()"></label>
    <label>시작 번호<input type="number" id="bS" value="${instsOf(S.cur).filter(x=>x.typeId===t0.id).length+1}" oninput="bulkPrev()"></label><label>개수<input type="number" id="bN" value="3" min="1" max="100" oninput="bulkPrev()"></label>
@@ -2588,7 +2640,7 @@ function dsChart(s,t,until,H){const L=s.insts||(s.inst?[s.inst]:[]);if(!L.length
   if(!series.some(x=>x.pts.length)){series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:readsOf(i.id,until).map(r=>[r.date,r.value])}));
     return `<div class="dsp-c">${L.length>1?legend(series,null):''}${timeChart({series,signed:true,yTitle:`측정값 (${t.unit})`,unit:t.unit,dec:vdec(t),W:700,H})}</div>`;}
   const cs=L.map(i=>JSON.stringify(critOf(i,t)));const crit=cs.every(c=>c===cs[0])?critOf(L[0],t):null;
-  return `<div class="dsp-c">${L.length>1?legend(series,null):''}${timeChart({series,crit,signed:t.basis!=='value'&&t.basis!=='ratio',yTitle:(t.mode==='profile'?'최대변위':BASIS[t.basis])+' ('+munit(t)+')',unit:munit(t),dec:mdec(t),W:700,H})}</div>`;}
+  return `<div class="dsp-c">${L.length>1?legend(series,null):''}${timeChart({series,crit,signed:t.basis!=='value'&&t.basis!=='ratio',sym:t.code==='EL',yTitle:(t.mode==='profile'?'최대변위':BASIS[t.basis])+' ('+munit(t)+')',unit:munit(t),dec:mdec(t),W:700,H})}</div>`;}
 function dsPages(s,t,until,first){
   const dc=c=>s.dec&&s.dec[c]!==undefined?s.dec[c]:(s.dec&&s.dec.length?s.dec[s.dec.length-1]:vdec(t));
   const cell=(v,c)=>v==null||v===''?'<td></td>':typeof v==='number'?`<td>${c===0&&t.mode==='profile'?fmt(v,1):fmt(v,dc(c)??vdec(t))}</td>`:`<td>${esc(ymdS(v))}</td>`;
