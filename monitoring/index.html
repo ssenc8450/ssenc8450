@@ -666,6 +666,17 @@ function render(){elPatchAll();if(elPairFix())save();
 $('#siteSel').onchange=e=>{S.cur=e.target.value;save();render();};
 
 /* ---------- 대시보드 ---------- */
+/* 측정 누락: 측정 주기(현장 정보의 보고 주기, 기본 7일)가 지났는데 새 값이 없는 계측기. EL-BEAM은 X·Y 한 세트(둘 중 늦은 쪽 기준) */
+function missOf(site){const per=+site.freq||7,now=today(),out=[],seen=new Set();if(site.closed)return out;
+  instsOf(site.id).forEach(i=>{if(i.state&&i.state!=='정상')return;const t=typeById(i.typeId);if(!t)return;let L=[i],name=i.no;
+    if(t.code==='EL'){const k=beamKeyOf(i);if(seen.has(k))return;seen.add(k);L=elPairArr(i).filter(x=>!x.state||x.state==='정상');name=elBase(i.no);}
+    const lasts=L.map(x=>(readsOf(x.id).slice(-1)[0]||{}).date||'');const last=lasts.some(d=>!d)?'':lasts.sort()[0];
+    const from=last||i.installDate||'';if(!from)return out.push({inst:i,type:t,name,last:'',days:null});
+    const days=Math.round((dt(now)-dt(dday(from)))/864e5);if(days>per)out.push({inst:i,type:t,name,last,days});});
+  return out.sort((a,b)=>(b.days==null?1e9:b.days)-(a.days==null?1e9:a.days));}
+function missCard(site){const m=missOf(site);if(!m.length)return '';const per=+site.freq||7;
+  return `<div class="card" style="border-color:#f3c86b"><h2>⏰ 측정 누락 계측기 (${m.length})</h2><p class="muted" style="margin-top:-4px">측정 주기 ${per}일이 지났는데 새 측정값이 없는 계측기입니다 (주기는 현장 정보의 보고 주기). EL-BEAM은 X·Y축 한 세트로 봅니다. 줄을 누르면 바로 입력합니다.</p>
+   <div class="tw"><table class="t"><tr><th>계측기</th><th class="hm">항목</th><th>마지막 측정</th><th class="n">경과</th><th></th></tr>${m.map(x=>`<tr class="clk" onclick="S.sub=S.sub||{};S.sub.input='inst';MAN='${x.inst.id}';MANP=null;go('input')"><td class="no"><b>${esc(x.name)}</b><div class="sub sm-only">${esc(x.type.name)}</div></td><td class="hm">${esc(x.type.name)}</td><td>${x.last?esc(dshow(x.last)):'<span style="color:#d92d20">자료 없음</span>'}</td><td class="n"><b style="color:${x.days==null||x.days>per*2?'#d92d20':'#b54708'}">${x.days==null?'-':x.days+'일'}</b></td><td style="width:70px"><span class="btn sm">✍ 입력</span></td></tr>`).join('')}</table></div></div>`;}
 function vDash(){
   const site=curSite(),insts=instsOf(site.id),sts=insts.map(i=>statusOf(i));
   const cnt=[0,0,0,0];sts.forEach(s=>{if(s.level!==9)cnt[s.level]++;});
@@ -675,6 +686,7 @@ function vDash(){
     `<div class="tile"><div class="k">최근 측정일</div><div class="v" style="font-size:18px">${last||'-'}</div></div></div>`;
   const warn=sts.filter(s=>s.level>=1&&s.level<9).sort((a,b)=>b.level-a.level);
   if(warn.length)h+=`<div class="card" style="border-color:#f1b394"><h2>⚠ 관리기준 초과 계측기 (${warn.length})</h2>${statusTable(warn)}</div>`;
+  h+=missCard(site);
   h+=`<div class="card"><h2>계측기 현황 — ${esc(site.name)}</h2>${insts.length?statusTable(sts):'<div class="empty">계측기를 먼저 등록하세요. <button class="btn sm pri" onclick="go(\'inst\')">계측기 등록</button></div>'}</div>`;
   S.types.forEach(t=>{const li=insts.filter(i=>i.typeId===t.id&&(!i.state||i.state==='정상'));if(!li.length)return;
     h+=`<div class="card"><h2>${esc(t.name)} 경시변화</h2>${typeCharts(t,li).map(c=>(c.title?`<h3>${c.title}</h3>`:'')+c.html).join('')}</div>`;});
@@ -1463,7 +1475,7 @@ function siteInfo(s){const r=rcfgW(s),insts=instsOf(s.id),sts=insts.map(i=>statu
   const due=Math.round((new Date(r.date)-new Date(today()))/864e5);
   const meas=new Set(S.readings.filter(x=>x.date>=r.start&&dday(x.date)<=r.end&&insts.some(i=>i.id===x.instId)).map(x=>x.instId)).size;
   const act=insts.filter(i=>!i.state||i.state==='정상').length;
-  return {r,insts,lv,last,due,meas,act,over:sts.filter(x=>x.level>=1&&x.level<9).length};}
+  return {r,insts,lv,last,due,meas,act,over:new Set(sts.filter(x=>x.level>=1&&x.level<9).map(x=>beamKeyOf(x.inst))).size};}
 function dueTxt(d){return d<0?`<b style="color:#dc3c3d">${-d}일 지남</b>`:d===0?'<b style="color:#c47d00">오늘</b>':`D-${d}`;}
 function vSite(){
   S.sub=S.sub||{};const showClosed=S.sub.siteClosed;
@@ -1478,7 +1490,7 @@ function vSite(){
     return `<div class="scard${s.id===S.cur?' cur':''}${s.closed?' closed':''}"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><div><div class="sname">${esc(s.name)}</div>${s.title&&s.title!==s.name?`<div class="stitle">${esc(s.title)}</div>`:`<a class="stitle miss" onclick="event.stopPropagation();editSite('${s.id}')">✎ 보고서 공사명(정식 명칭) 입력</a>`}<div class="muted">${s.link?`<span style="color:#257de0">🔗 현장관리 앱 연결</span>${s.location?' · ':''}`:''}${esc(s.location||'')}${s.builder?' · '+esc(s.builder):''}</div></div>${s.closed?'<span class="st st9">종료</span>':f.lv>=0?pill(f.lv):pill(9)}</div>
      <div class="sgrid"><div><span>보고</span><b>제${r.round}회</b></div><div><span>계측 기간</span>${r.start.slice(5)} ~ ${r.end.slice(5)}</div><div><span>보고일</span>${r.date.slice(5)} ${s.closed?'':'('+dueTxt(f.due)+')'}</div>
       <div><span>계측기</span>${f.insts.length}개</div><div><span>이번 회차 측정</span>${f.meas}/${f.act}</div><div><span>최근 측정</span>${f.last?f.last.slice(5):'-'}</div></div>
-     ${f.over?`<div class="sover">⚠ 관리기준 초과 ${f.over}개소</div>`:''}
+     ${f.over?`<div class="sover">⚠ 관리기준 초과 ${f.over}개소</div>`:''}${(m=>m.length?`<div class="sover" style="background:#fff7e0;color:#93370d;border-color:#f3c86b;cursor:pointer" onclick="event.stopPropagation();openSite('${s.id}','dash')">⏰ 측정 누락 ${m.length}개소 · ${esc(m.slice(0,4).map(x=>x.name).join(', '))}${m.length>4?' 외':''}</div>`:'')(missOf(s))}
      ${(r.hist||[]).length?`<div class="muted" style="font-size:12px">최근 발행: 제${r.hist[r.hist.length-1].round}회 (${r.hist[r.hist.length-1].date})</div>`:''}
      <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" onclick="openSite('${s.id}','dash')">대시보드</button><button class="btn sm" onclick="openSite('${s.id}','input')">측정값 입력</button><button class="btn sm pri" onclick="openSite('${s.id}','report')">보고서</button><span style="flex:1"></span>${s.link?`<button class="btn sm" title="현장관리 앱에서 새 값 가져오기" onclick="appSync(siteById('${s.id}'));render()">↻</button>`:''}<button class="btn sm" onclick="editSite('${s.id}')">수정</button><button class="btn sm" onclick="copySite('${s.id}')">복사</button><button class="btn sm" onclick="closeSite('${s.id}')">${s.closed?'재개':'종료'}</button></div></div>`;}).join('')}</div>`;
   if(cl.length)h+=`<div class="row" style="justify-content:center;margin-top:10px"><button class="btn" onclick="S.sub.siteClosed=!S.sub.siteClosed;save();vSite()">${showClosed?'종료 현장 숨기기':`종료 현장 ${cl.length}개 보기`}</button></div>`;
@@ -1823,20 +1835,24 @@ const opLines=(site,t)=>{const r=rcfg(site),o=r.ops&&r.ops[t.id];return (o!=null
 /* 예전에 저장된 소견에서 '금회(제N회) 계측은 … 실시하였다.' 줄을 빼고 번호를 다시 매김 */
 function opClean(t,site){t=String(t||'');if(site){const nw={};autoOpinion(site).split('\n').forEach(l=>{const m=l.match(/^\s*-\s*(.+?)\s*:/);if(m)nw[m[1]]=l;});t=t.split('\n').map(l=>{const m=l.match(/^\s*-\s*(.+?)\s*:\s*최대/);return m&&nw[m[1]]?nw[m[1]]:l;}).join('\n');}t=t.replace(/\s*—\s*1차 관리기준\([^)\n]*\)의\s*[\d.,]+%\s*(?:수준|로 초과)/g,'');if(!/금회\(제\s*\d+\s*회\)\s*계측은[^\n]*실시하였다\./.test(t))return t;let k=1;
   return t.split('\n').filter(l=>!/^\s*\d+\.\s*금회\(제\s*\d+\s*회\)\s*계측은[^\n]*실시하였다\.\s*$/.test(l)).map(l=>l.replace(/^(\s*)\d+\.\s/,(m,sp)=>`${sp}${k++}. `)).join('\n');}
+/* 소견에 쓰는 계측기 이름·개수: EL-BEAM은 X축·Y축 한 세트가 1개소 (둘 다 있으면 EL-1, 한 축만이면 EL-1X) */
+function spotNames(list){const out=[],seen={};list.forEach(i=>{const t=typeById(i.typeId);if(t&&t.code==='EL'){const k=i.siteId+'|'+elBeamKey(i.no);if(seen[k]){seen[k].both=1;return;}const o={i};seen[k]=o;out.push(o);}else out.push({i});});
+  return out.map(o=>o.both?elBase(o.i.no):o.i.no);}
+const beamKeyOf=i=>{const t=typeById(i.typeId);return t&&t.code==='EL'?'EL|'+i.siteId+'|'+elBeamKey(i.no):'I|'+i.id;};
 function autoOpinion(site){if(isFin(site))return finOpinion(site);
   const r=rcfg(site),insts=instsOf(site.id),sts=insts.map(i=>statusOf(i,r.end)),w=PW(site);
   const act=sts.filter(s=>!s.state),inPer=act.filter(s=>s.cur&&s.cur.date>=r.start);
   const L=[];let k=1;
   const over=sts.filter(s=>s.level>=1&&s.level<9).sort((a,b)=>b.level-a.level);
   if(!over.length)L.push(`${k++}. 계측 결과 전 계측기가 1차 관리기준치 이내로 측정되어 현재 흙막이 가시설 및 주변 지반·인접 구조물은 안정한 상태로 판단된다.`);
-  else{const g=[3,2,1].map(l=>over.filter(s=>s.level===l)).map((a,j)=>a.length?`${3-j}차 관리기준 초과(${ST[3-j].k}) ${a.length}개소(${a.map(s=>s.inst.no).join(', ')})`:'').filter(Boolean);
+  else{const used=new Set();const g=[3,2,1].map(l=>{const a=over.filter(s=>s.level===l&&!used.has(beamKeyOf(s.inst)));const nm=spotNames(a.map(s=>s.inst));a.forEach(s=>used.add(beamKeyOf(s.inst)));return nm;}).map((nm,j)=>nm.length?`${3-j}차 관리기준 초과(${ST[3-j].k}) ${nm.length}개소(${nm.join(', ')})`:'').filter(Boolean);
     L.push(`${k++}. 계측 결과 ${g.join(', ')}가 확인되었다. 해당 구간에 대하여 계측기기 점검 및 재측정, 주변 지반·시설물 육안점검을 실시하고 측정빈도를 강화할 필요가 있다.`);}
   /* 계측항목마다 최소 ~ 최대만 (계측기 번호·변화량·기준 대비 % 없이) */
   S.types.forEach(t=>{const a=sts.filter(s=>s.type.id===t.id&&s.cur&&!s.state);if(!a.length)return;
     const v=a.map(s=>shownOf(s.inst,t,s.cur)).filter(x=>x!=null&&isFinite(x));if(!v.length)return;const lo=Math.min(...v),hi=Math.max(...v);
     L.push(`   - ${t.name} : ${lo===hi?fmt(lo,vdec(t))+vunit(t):`${fmt(lo,vdec(t))}${vunit(t)} ~ ${fmt(hi,vdec(t))}${vunit(t)}`}`);});
-  const fin=sts.filter(s=>s.state==='종료');if(fin.length)L.push(`${k++}. 계측 종료 계측기 : ${fin.map(s=>s.inst.no+(s.inst.endDate?'('+s.inst.endDate+')':'')).join(', ')}`);
-  const lost=sts.filter(s=>s.state&&s.state!=='종료');if(lost.length)L.push(`${k++}. 망실·협의중 등 측정 불가 계측기 : ${lost.map(s=>s.inst.no+'('+s.state+')').join(', ')}`);
+  const fin=sts.filter(s=>s.state==='종료');if(fin.length){L.push(`${k++}. 계측 종료 계측기 : ${spotNames(fin.map(s=>s.inst)).map(n=>{const i=fin.find(s=>s.inst.no===n||elBase(s.inst.no)===n&&typeById(s.inst.typeId).code==='EL').inst;const d=i.endDate;return n+(d?'('+d+')':'');}).join(', ')}`);}
+  const lost=sts.filter(s=>s.state&&s.state!=='종료');if(lost.length)L.push(`${k++}. 망실·협의중 등 측정 불가 계측기 : ${spotNames(lost.map(s=>s.inst)).map(n=>{const s=lost.find(x=>x.inst.no===n||elBase(x.inst.no)===n&&typeById(x.inst.typeId).code==='EL');return n+'('+s.state+')';}).join(', ')}`);
   if(T('opEnd').trim())L.push(`${k++}. ${T('opEnd').trim()}`);
   return L.join('\n');
 }
@@ -1957,8 +1973,8 @@ function finBullets(t,ss,site){const r=rcfg(site),u=vunit(t),nm=finName(t);
 function finOpinion(site){const r=rcfg(site),insts=instsOf(site.id),L=[];let k=1,fmax=0,hmax=0,allEnd=true;const per=[];
   S.types.forEach(t=>{const ss=insts.filter(i=>i.typeId===t.id).map(i=>statusOf(i,r.end));const F=ss.map(s=>finInfo(s,t,r.end)).filter(Boolean);if(!F.length)return;
     F.forEach(f=>{fmax=Math.max(fmax,f.fl);hmax=Math.max(hmax,f.hl);});const v=(t.basis==='value'?F.map(f=>f.mx&&f.mx.v):F.map(f=>f.fv)).filter(x=>x!=null&&isFinite(x));if(!v.length)return;
-    if(!finEnd(ss))allEnd=false;const lo=fmt(Math.min(...v),vdec(t)),hi=fmt(Math.max(...v),vdec(t)),u=vunit(t);const tl=Math.max(...F.map(f=>f.fl||0)),over=ss.filter((s,j)=>{const f=finInfo(s,t,r.end);return f&&f.fl>=1;}).map(s=>s.inst.no);
-    per.push(`   - ${t.name} : ${t.basis==='value'?'최대 ':''}${lo===hi?lo+u:`${lo}${u} ~ ${hi}${u}`} (${tl>0?`${ST[tl].k} — ${over.join(', ')}`:'1차 관리기준치 이내'}${finEnd(ss)?', 계측 종료':''})`);});
+    if(!finEnd(ss))allEnd=false;const lo=fmt(Math.min(...v),vdec(t)),hi=fmt(Math.max(...v),vdec(t)),u=vunit(t);const tl=Math.max(...F.map(f=>f.fl||0)),over=ss.filter((s,j)=>{const f=finInfo(s,t,r.end);return f&&f.fl>=1;}).map(s=>s.inst);const overN=spotNames(over);
+    per.push(`   - ${t.name} : ${t.basis==='value'?'최대 ':''}${lo===hi?lo+u:`${lo}${u} ~ ${hi}${u}`} (${tl>0?`${ST[tl].k} — ${overN.join(', ')}`:'1차 관리기준치 이내'}${finEnd(ss)?', 계측 종료':''})`);});
   L.push(`${k++}. 계측기간(${kdot(r.start)} ~ ${kdot(r.end)}) 동안 측정·분석한 결과, `+(fmax>0?`${allEnd?'최종':'최근'} 계측 결과 ${fmax}차 관리기준치를 초과한 계측기가 있어 해당 구간 주변 지반·시설물에 대한 점검 및 지속적인 관찰이 필요한 것으로 판단된다.`:hmax>0?'계측기간 중 일부 계측기에서 관리기준치를 초과한 바 있으나, '+(allEnd?'최종':'최근')+' 계측 결과 전 계측기가 1차 관리기준치 이내로 나타나 흙막이 가시설 및 주변 지반·인접 구조물은 안정한 상태로 판단된다.':'전 계측기가 1차 관리기준치 이내로 관리되어 흙막이 가시설 및 주변 지반·인접 구조물은 안정한 상태로 판단된다.'));
   L.push(...per);
   if(T('opEndF').trim())L.push(`${k++}. ${T('opEndF').trim()}`);return L.join('\n');}
