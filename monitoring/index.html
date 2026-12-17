@@ -178,6 +178,7 @@ const elTLv=()=>{const t=S.types.find(x=>x.code==='T');return t&&full3(t.levels)
 function elPatch(t){if(!t||t.code!=='EL')return;const d=Object.getOwnPropertyDescriptor(t,'unit');if(d&&d.get)return;
   Object.defineProperty(t,'unit',{get(){return elDeg(this.__sid)?'°':'mm';},set(v){},enumerable:true,configurable:true});}
 function elPatchAll(){if(!S||!S.types)return;
+  /* 주간보고서 제목 칸에 최종보고서 제목을 넣은 경우 바로잡음 (최종은 titleF) */if(S.settings&&/최종/.test(S.settings.title||''))S.settings.title='계측주간보고서';
   /* 건물경사계 2차 기준 1/750(0.076°) → 1/850(0.067°): 예전 기본값 그대로인 항목·계측기만 한 번 바꿈 */
   if(S.settings&&!S.settings.t850){const old=a=>full3(a)&&a.map(Number).join()==='0.057,0.076,0.114';S.types.forEach(t=>{if(t.code==='T'&&old(t.levels))t.levels=[0.057,0.067,0.114];});
     const tid=new Set(S.types.filter(t=>t.code==='T').map(t=>t.id));(S.instruments||[]).forEach(i=>{if(tid.has(i.typeId)&&old(i.crit))i.crit=[0.057,0.067,0.114];});S.settings.t850=1;}if(!S.types.some(t=>t.code==='EL'))S.types.push(Object.assign({id:uid()},DEFAULT_TYPES.find(x=>x.code==='EL')));S.types.forEach(elPatch);}
@@ -1653,7 +1654,7 @@ function vAdmin(){stampFix();
   if(sub==='xtpl'){$('#main').innerHTML=nav+xtplView();return;}
   let h=nav;
   if(sub==='co')h+=`<div class="card"><h2>회사 정보 (표지·제출문·쪽 아래)</h2><div class="grid2">
-   <label>회사명<input id="cfgCo" value="${esc(st.company)}"></label><label>보고서 제목 (표지·머리말)<input id="cfgTitle" value="${esc(st.title||'계측주간보고서')}"></label><label>최종보고서 제목<input id="cfgTitleF" value="${esc(st.titleF||'계측최종보고서')}"></label>
+   <label>회사명<input id="cfgCo" value="${esc(st.company)}"></label><label>주간보고서 제목 <span class="muted" style="font-weight:400">(주간보고서 표지·머리말 — 뒤에 (N회)가 붙음)</span><input id="cfgTitle" value="${esc(st.title||'계측주간보고서')}" placeholder="계측주간보고서"></label><label>최종보고서 제목 <span class="muted" style="font-weight:400">(최종보고서 표지·머리말)</span><input id="cfgTitleF" value="${esc(st.titleF||'계측최종보고서')}" placeholder="계측최종보고서"></label>
    <label class="full">회사 주소<input id="cfgAddr" value="${esc(st.addr)}"></label>
    <label>대표자<input id="cfgCeo" value="${esc(st.ceo)}"></label><label>기본 작성자<input id="cfgAu" value="${esc(st.author)}"></label></div>
    <h3>직인 이미지</h3>${(()=>{const ap=appStamp(),cur=stampSrc();return `<p class="muted" style="margin:0 0 6px">보고서 제출문의 회사 이름 끝 글자 위에 찍힙니다. 배경은 투명하고 빨간 인주만 나옵니다.${ap?' 기본은 현장관리 앱에 들어 있는 회사 직인입니다.':''}</p>
@@ -1708,7 +1709,7 @@ function txCollect(){S.texts=S.texts||{};
 function txSave(){txCollect();save();toast('문구 저장됨');vAdmin();}
 function txReset(k){txCollect();delete S.texts[k];save();vAdmin();}
 function txRow(k,ri,dir){txCollect();const x=TX.find(q=>q.k===k);const v=JSON.parse(JSON.stringify(T(k)));if(dir>0)v.push(x.cols.map(()=>''));else{if(!confirm('이 줄을 지울까요?'))return;v.splice(ri,1);}S.texts[k]=v;save();vAdmin();}
-function saveCfg(){const st=S.settings;st.company=$('#cfgCo').value;st.title=$('#cfgTitle').value||'계측주간보고서';if($('#cfgTitleF'))st.titleF=$('#cfgTitleF').value||'계측최종보고서';st.addr=$('#cfgAddr').value;st.ceo=$('#cfgCeo').value;st.author=$('#cfgAu').value;save();toast('저장됨');}
+function saveCfg(){const st=S.settings;st.company=$('#cfgCo').value;st.title=$('#cfgTitle').value.trim()||'계측주간보고서';if(/최종/.test(st.title)){alert('주간보고서 제목에 「최종」이 들어 있어 「계측주간보고서」로 되돌립니다.\n최종보고서 제목은 아래 「최종보고서 제목」 칸에 적으세요.');st.title='계측주간보고서';if($('#cfgTitle'))$('#cfgTitle').value=st.title;}if($('#cfgTitleF'))st.titleF=$('#cfgTitleF').value||'계측최종보고서';st.addr=$('#cfgAddr').value;st.ceo=$('#cfgCeo').value;st.author=$('#cfgAu').value;save();toast('저장됨');}
 function restore(inp){const f=inp.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!d.types||!d.sites)throw 0;if(!confirm('현재 데이터를 백업 파일 내용으로 바꿀까요?'))return;load(d);save();load();render();toast('복원 완료');}catch(e){alert('올바른 백업 파일이 아닙니다');}};rd.readAsText(f);}
 function resetAll(){if(!confirm('모든 현장·계측기·측정기록을 삭제합니다. 계속할까요?'))return;if(!confirm('정말 삭제할까요? 백업하지 않았다면 되돌릴 수 없습니다.'))return;localStorage.removeItem(KEY);load();render();}
 
@@ -2743,7 +2744,7 @@ const keepEnd=h=>h.split(/(<br\s*\/?>)/i).map(seg=>/^<br/i.test(seg)?seg:seg.rep
 function buildReport(site){elPatchAll();const p=_SGSID;_SGSID=site&&site.id;try{return buildReport0(site);}finally{_SGSID=p;}}
 /* 제출문 회사명: '주식회사' 는 윗줄 작게, 회사 이름은 아랫줄 */
 function buildReport0(site){
-  const r=rcfg(site),insts=instsOf(site.id),sts=insts.map(i=>statusOf(i,r.end)),st=S.settings,co=st.company||'',FIN=isFin(site),title=FIN?(st.titleF||'계측최종보고서'):(st.title||'계측주간보고서');
+  const r=rcfg(site),insts=instsOf(site.id),sts=insts.map(i=>statusOf(i,r.end)),st=S.settings,co=st.company||'',FIN=isFin(site),title=FIN?(st.titleF||'계측최종보고서'):(st.title&&!/최종/.test(st.title)?st.title:'계측주간보고서');
   const types=S.types.filter(t=>insts.some(i=>i.typeId===t.id));
   const opinion=(r.opinion&&r.opinion.trim())?opClean(r.opinion,site):autoOpinion(site);
   site.plan=site.plan||{};
