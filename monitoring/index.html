@@ -3043,6 +3043,8 @@ function appParse(label,value){const m=String(label||'').trim().match(/^([A-Za-z
   const parts=String(value==null?'':value).split('/').map(v=>parseFloat(String(v).replace(/,/g,'').trim()));
   if(tc==='EL')return parts.map((v,k)=>({t,no:base+'XY'[k],v,ab:k,el:1})).filter(x=>isFinite(x.v)&&x.ab<2);
   if(parts.length>1)return parts.map((v,k)=>({t,no:base+'AB'[k],v,ab:k})).filter(x=>isFinite(x.v)&&x.ab<2);
+  /* 지하수위계는 깊이라 음수 — 앱에 양수로 적혀 있으면 '-' 붙여서 */
+  if(tc==='W'&&isFinite(parts[0])&&parts[0]>0)parts[0]=-parts[0];
   return isFinite(parts[0])?[{t,no:base,v:parts[0]}]:[];}
 function appSync(site,silent){const a=appSites().find(x=>x.s.name===site.link);if(!a){if(!silent)alert(`현장관리 앱에서 "${site.link}" 현장을 찾지 못했습니다.\n앱에서 현장 이름이 바뀌었으면 [현장 수정]에서 다시 연결하세요.`);return null;}
   let add=0,upd=0,newI=0;const byNo={};instsOf(site.id).forEach(i=>byNo[normKey(i.no)]=i);

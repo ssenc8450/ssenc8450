@@ -6980,6 +6980,7 @@ function setupEventListeners() {
       newVal = a+' / '+b;
     } else {
       newVal = $('editRecValue').value.trim(); if (!newVal) { showToast('값을 입력하세요.'); return; }
+      newVal = wlNeg(editRecTarget.label, newVal);
     }
     const rec = site.records.find(r=>r.date===editRecTarget.date&&r.label===editRecTarget.label);
     if (rec) rec.value = newVal;
@@ -7078,6 +7079,9 @@ function setupEventListeners() {
     addDate(d); closeModal('dateModal');
   };
 
+  /* 지하수위계(WL)는 지표면 아래 깊이라 항상 음수: 양수로 입력하면 앞에 '-'를 붙여 저장 */
+  window.wlNeg = (label,v) => { const m=String(label||'').trim().split(' ')[0]; v=String(v==null?'':v).trim();
+    if (m!=='WL' || !v || v.startsWith('-')) return v; const n=parseFloat(v.replace(/,/g,'')); return (isFinite(n)&&n>0) ? '-'+v.replace(/^\+/,'') : v; };
   $('saveRecordBtn').onclick = () => {
     const site=state.sites[state.selectedSiteIdx];
     const label=getEntryLabel();
@@ -7090,6 +7094,7 @@ function setupEventListeners() {
       value=a+' / '+b;
     } else {
       value=$('valInput').value.trim(); if(!value){showToast('측정값을 입력하세요.');return;}
+      value=wlNeg(label,value);
     }
     const ex=site.records.find(r=>r.date===state.selectedDate&&r.label===label);
     if (ex){ const old=ex.value; ex.value=value; if(typeof logAction==='function') logAction('수정','계측값', site.name+' · '+state.selectedDate+' · '+label+' : '+old+' → '+value); }
