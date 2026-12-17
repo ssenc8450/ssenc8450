@@ -3046,11 +3046,20 @@ function appParse(label,value){const m=String(label||'').trim().match(/^([A-Za-z
   return isFinite(parts[0])?[{t,no:base,v:parts[0]}]:[];}
 function appSync(site,silent){const a=appSites().find(x=>x.s.name===site.link);if(!a){if(!silent)alert(`현장관리 앱에서 "${site.link}" 현장을 찾지 못했습니다.\n앱에서 현장 이름이 바뀌었으면 [현장 수정]에서 다시 연결하세요.`);return null;}
   let add=0,upd=0,newI=0;const byNo={};instsOf(site.id).forEach(i=>byNo[normKey(i.no)]=i);
+  /* 한 방향 연동: 현장관리 앱 값이 지난번 가져올 때와 달라졌을 때만(새 값·앱에서 수정) 보고서에 반영.
+     앱 값이 그대로면 보고서에서 고치거나 지운 값은 건드리지 않음. 보고서 → 앱으로는 절대 쓰지 않음. */
+  if(site.appSeenFor!==site.link){delete site.appSeen;site.appSeenFor=site.link;}/* 다른 앱 현장에 다시 연결하면 처음부터 */
+  const first=!site.appSeen,seen=site.appSeen||{},now={};
   (a.s.records||[]).forEach(r=>{const date=normDate(r.date);if(!date)return;
-    appParse(r.label,r.value).forEach(p=>{let i=byNo[normKey(p.no)]||findInst(site.id,p.t.id,p.no);
+    appParse(r.label,r.value).forEach(p=>{const sk=normKey(p.no)+'|'+date;now[sk]=p.v;if(!first&&seen[sk]===p.v)return;seen[sk]=p.v;
+      let i=byNo[normKey(p.no)]||findInst(site.id,p.t.id,p.no);
       if(!i){i={id:uid(),siteId:site.id,typeId:p.t.id,no:p.no,location:'',installDate:'',state:'정상',initial:'',design:'',excav:'',depth:'',interval:0.5,crit:null,memo:p.el?(p.ab?'Y축 (좌우)':'X축 (앞뒤)'):p.ab!=null?(p.ab?'B축':'A축'):''};S.instruments.push(i);byNo[normKey(p.no)]=i;newI++;}
       const ex=S.readings.find(x=>x.instId===i.id&&x.date===date);
       if(!ex){S.readings.push({id:uid(),instId:i.id,date,value:p.v});add++;}else if(ex.value!==p.v){ex.value=p.v;upd++;}});});
+  /* 앱에서 지운 값: 보고서에서 손대지 않은 것(값이 그대로)만 지움 */
+  let del=0;Object.keys(seen).forEach(sk=>{if(sk in now)return;const [nk,date]=sk.split('|'),i=byNo[nk];
+    if(i){const ex=S.readings.find(x=>x.instId===i.id&&x.date===date);if(ex&&ex.value===seen[sk]){S.readings=S.readings.filter(x=>x!==ex);del++;}}delete seen[sk];});
+  site.appSeen=seen;
   /* 예전 버그 정리: EL 값이 건물경사계(T-nA/B)에 들어간 것 — 그날 TM 기록이 없고 값이 EL 값과 같으면 지움 */
   {const tT=S.types.find(x=>x.code==='T'),TM={},ELV={};(a.s.records||[]).forEach(r=>{const d=normDate(r.date),m=String(r.label||'').trim().match(/^(TM|EL)\s*([0-9A-Za-z]+)$/i);if(!d||!m)return;const k=m[2]+'|'+d;if(/TM/i.test(m[1]))TM[k]=1;else ELV[k]=String(r.value||'').split('/').map(v=>parseFloat(v));});
    if(tT)instsOf(site.id).filter(i=>i.typeId===tT.id).forEach(i=>{const m=String(i.no).match(/^T-?([0-9A-Za-z]+?)([AB])$/i);if(!m)return;const ax=m[2].toUpperCase()==='A'?0:1;
@@ -3059,7 +3068,7 @@ function appSync(site,silent){const a=appSites().find(x=>x.s.name===site.link);i
   /* 초기치가 비어 있으면 첫 측정값으로 */
   instsOf(site.id).forEach(i=>{if(i.initial===''||i.initial==null){const f=S.readings.filter(x=>x.instId===i.id).sort((x,y)=>x.date<y.date?-1:1)[0];if(f&&typeById(i.typeId).mode!=='profile'&&typeById(i.typeId).code!=='SG'){i.initial=f.value;if(!i.installDate)i.installDate=f.date;}}});
   site.linkAt=new Date().toISOString();save();
-  if(!silent||add||upd||newI)toast(`현장관리 앱에서 가져옴: 새 값 ${add}개${upd?`, 바뀐 값 ${upd}개`:''}${newI?`, 새 계측기 ${newI}개`:''}`);
+  if(!silent||add||upd||newI||del)toast(`현장관리 앱에서 가져옴: 새 값 ${add}개${upd?`, 바뀐 값 ${upd}개`:''}${del?`, 지운 값 ${del}개`:''}${newI?`, 새 계측기 ${newI}개`:''}`);
   return {add,upd,newI};}
 function appSyncAll(){S.sites.filter(s=>s.link&&!s.closed).forEach(s=>appSync(s,true));}
 function vAppLink(){const list=appSites();
