@@ -1800,7 +1800,9 @@ function rChkHtml(site){const L=rCheck(site);if(!L.length)return '<div class="ch
 function rGate(){const site=curSite(),L=rCheck(site),c=$('#rChk');if(c)c.innerHTML=rChkHtml(site);if(!L.length)return true;
   return confirm('제출 전 점검\n\n'+L.map(([k,m])=>(k==='err'?'⛔ ':'⚠ ')+m).join('\n')+'\n\n그래도 만들까요?');}
 function rPrint(){rPreview();if(!rGate())return;const f=$('#rFrame');setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print();},500);}
-function rName(site,ext){const r=rcfg(site);return `${isFin(site)?'최종':r.round+'회차'}_${ttl(site).replace(/[\\/:*?"<>|]/g,'_')}_계측${isFin(site)?'최종':''}보고서_${r.date}.${ext}`;}
+/* 파일 이름: (N회차)현장명-(주)신성이앤씨  ·  최종보고서는 (최종)현장명-(주)신성이앤씨 */
+function rName(site,ext){const r=rcfg(site),bad=/[\\/:*?"<>|]/g,co=(S.settings.company||'(주)신성이앤씨').replace(/㈜/g,'(주)').trim(),nm=(site.name||ttl(site)||'현장').trim();
+  return `(${isFin(site)?'최종':r.round+'회차'})${nm}-${co}`.replace(bad,'_')+'.'+ext;}
 function rHtml(){rSave();download(rName(curSite(),'html'),buildReport(curSite()),'text/html');}
 function rNext(){rSave();const site=curSite(),r=rcfg(site),f=+site.freq||7;
   if(!confirm(`제${r.round+1}회 보고서로 넘어갑니다. (기간 ${addDays(r.end,1)} ~ ${addDays(r.end,f)})\n종합 소견·추가 소견은 비워지고, 사진은 그대로 유지됩니다.`))return;
