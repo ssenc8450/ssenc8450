@@ -2713,7 +2713,6 @@ function buildReport0(site){
   const chs=[['ch1'],['ch2'],['ch3']].concat(LY('ch4')||LY('roles')?[['ch4']]:[]).concat([['ch5']]);const CN={};chs.forEach((c,i)=>CN[c[0]]=i+1);
   /* 표지 */
   let b=`<section class="cover"><div class="cv-box"><div class="bar"></div><div class="cv-site">${esc(ttl(site))}</div><div class="cv-title">${esc(title)}${FIN?'':`(${r.round}회)`}</div><div class="bar"></div></div>
-   <div class="cv-per">계측기간 : ${kdot(r.start)} ~ ${kdot(r.end)}</div>
    <div class="cv-date">${kdot(r.date)}</div><div class="cv-bot"><div class="cv-co">${esc(co)}</div></div></section>`;
   /* 제출문 */
   b+=`<section class="pg submit"><div class="sub-t">提 &nbsp; 出 &nbsp; 文</div>
