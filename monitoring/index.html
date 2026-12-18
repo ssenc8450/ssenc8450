@@ -3013,7 +3013,9 @@ function pphotos(t){const p=S.settings.ptpl&&S.settings.ptpl.ph&&S.settings.ptpl
 function pdocOf(site){site.pdoc=site.pdoc||{};const p=site.pdoc,d=new Date();
   if(p.date==null)p.date=`${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.`;
   if(p.to==null)p.to=site.builder||site.client||'';if(p.purpose==null)p.purpose='흙막이 가시설 계측';if(p.period==null)p.period=site.period||'';
-  if(p.phase==null)p.phase='굴착 공사 중';if(p.freq==null)p.freq=(+site.freq||7)===7?'주 1회':`${+site.freq||7}일 1회`;return p;}
+  if(!Array.isArray(p.freqs)){const f0=p.freq!=null?p.freq:((+site.freq||7)===7?'주 1회':`${+site.freq||7}일 1회`);p.freqs=[[p.phase!=null?p.phase:'굴착 공사 중',f0],['',''],['','']];}
+  while(p.freqs.length<3)p.freqs.push(['','']);return p;}
+const pFreqs=P=>(P.freqs||[]).filter(x=>x&&(String(x[0]||'').trim()||String(x[1]||'').trim()));
 let PLANMODE=0;
 function withPlan(fn){PLANMODE++;let r;try{r=fn();}catch(e){PLANMODE--;throw e;}if(r&&r.then)return r.finally(()=>PLANMODE--);PLANMODE--;return r;}
 const PCSS=`.pt3{width:100%;border-collapse:collapse;table-layout:fixed;margin:3mm 0;page-break-inside:avoid;break-inside:avoid}.pt3 td{width:33.3%;padding:1.5mm;vertical-align:top;text-align:center}.pt3 .pimg{height:42mm;display:flex;align-items:center;justify-content:center;border:.5pt solid #bbb;background:#fff}.pt3 .pimg img{max-width:100%;max-height:41mm;object-fit:contain}.pt3 .pc{font-size:8.5pt;margin-top:1.2mm}
@@ -3029,8 +3031,8 @@ function coSwap(html,from,to){const core=String(from||'').replace(/㈜|\(주\)|�
 function buildPlan(site){elPatchAll();const p0=_SGSID;_SGSID=site&&site.id;try{return buildPlan0(site);}finally{_SGSID=p0;}}
 function buildPlan0(site){
   const P=pdocOf(site),C=planCo(site),st=S.settings,co=C.name,insts=instsOf(site.id);site.plan=site.plan||{};
-  const types=S.types.filter(t=>insts.some(i=>i.typeId===t.id)||(site.plan[t.id]!=null&&+site.plan[t.id]>0));
   const qty=t=>site.plan[t.id]!=null&&site.plan[t.id]!==''?+site.plan[t.id]:nSpots(t,insts.filter(i=>i.typeId===t.id));
+  const types=S.types.filter(t=>qty(t)>0);/* 계획 수량(없으면 등록된 계측기 수)이 있는 계측기만 */
   const L=lines,title='계측관리계획서';
   /* 표지 · 제출문 · 목차 */
   let h=`<section class="cover"><div class="cv-box"><div class="bar"></div><div class="cv-site">${esc(ttl(site))}</div><div class="cv-title">${title}</div><div class="bar"></div></div>
@@ -3063,8 +3065,8 @@ function buildPlan0(site){
    ${SEC('2.2','계측 계획 수량')}<p class="para">당 현장은 지반 및 가시설 구조물의 안정, 인접 건물의 불안전한 요인을 조기에 파악하여 미연에 사고를 막아 안전한 시공을 할 수 있도록 정보를 제공하기 위하여 계측 수량을 선정하였다. 합리적 시공을 위한 정보를 신속, 정확하게 수집하여 공사의 안전성과 경제성을 도모하며, 계측 자료 분석을 통하여 차후 공사에 따른 지반 거동의 예측 및 안전성 여부를 판단하기 위하여 사용될 항목별 계측 계획 수량은 아래 표와 같다.</p>
    <div class="cap">(표 2-3) 항목별 계측계획수량</div><table class="g"><thead><tr><th style="width:17%">측 정 항 목</th><th style="width:13%">설 치 수 량</th><th>용 도</th><th style="width:18%">설치방법</th></tr></thead>${types.map(t=>{const b=plib(t);return `<tr><td class="c">${esc(t.name)}</td><td class="c">${qty(t)} 개소</td><td>${esc(b.use)}</td><td class="c">${esc(b.how)}</td></tr>`;}).join('')}</table></section>
    <section class="pg">${SEC('2.3','측정 빈도')}<p class="para">굴토지반의 거동은 일일 굴토량과 작업 기계, 기상(우천)등에 영향을 받으므로 Data의 변화속도와 안정성 여부의 관련성을 충분히 고려하여 적절한 측정 빈도를 설정해야 한다. 즉, Data의 변화속도가 빠른 계측항목의 측정 빈도는 높이고, 반대로 장기간에 걸쳐 변화량이 미세한 계측 항목은 빈도를 낮추는게 좋으며, 안전과의 관련성이 깊은 계측항목은 빈도를 높일 필요가 있다.</p>
-   <div class="cap">(표 2-4) 계측기기별 측정빈도</div><table class="g half"><thead><tr><th>계 측 항 목</th><th>측 정 시 기</th><th>측 정 빈 도</th></tr></thead>${types.map((t,k)=>`<tr><td class="c">${esc(t.name)}</td>${k?'':`<td class="c" rowspan="${types.length}">${esc(P.phase)}</td><td class="c" rowspan="${types.length}">${esc(P.freq)}</td>`}</tr>`).join('')}</table>
-   <p class="note">※ Notes<br>1. 당 현장의 계측 빈도는 ${esc(P.phase)} ${esc(P.freq)} 실시하는 것을 원칙으로 한다.<br>2. 계측치가 급격히 변화하거나 이상 징후 발생시 건설사업관리단과 협의 후 계측 빈도를 조정하여 계측을 실시하여야 한다.</p>
+   <div class="cap">(표 2-4) 계측기기별 측정빈도</div>${(()=>{const fq=pFreqs(P);const F=fq.length?fq:[['','']];return `<table class="g half"><thead><tr><th>계 측 항 목</th><th>측 정 시 기</th><th>측 정 빈 도</th></tr></thead>${F.map((x,k)=>`<tr>${k?'':`<td class="c" rowspan="${F.length}">${types.map(t=>esc(t.name)).join('<br>')}</td>`}<td class="c">${esc(x[0]||'-')}</td><td class="c">${esc(x[1]||'-')}</td></tr>`).join('')}</table>`;})()}
+   <p class="note">※ Notes<br>1. 당 현장의 계측 빈도는 ${esc(pFreqs(P).map(x=>[x[0],x[1]].filter(Boolean).join(' ')).join(', ')||'-')} 실시하는 것을 원칙으로 한다.<br>2. 계측치가 급격히 변화하거나 이상 징후 발생시 건설사업관리단과 협의 후 계측 빈도를 조정하여 계측을 실시하여야 한다.</p>
    ${SEC('2.4','계측기 설치시기')}<div class="cap">(표 2-5) 계측기기별 설치시기</div><table class="g"><thead><tr><th style="width:20%">계 측 항 목</th><th>설 치 시 기</th><th style="width:15%">수 량</th><th>설 치 위 치</th></tr></thead>${types.map(t=>{const b=plib(t);return `<tr><td class="c">${esc(t.name)}</td><td class="c">${esc(b.when)}</td><td class="c">${qty(t)} 개소</td><td class="c">${esc(b.where)}</td></tr>`;}).join('')}</table></section>
    <section class="pg">${SEC('2.5','지반굴착 시 발생하는 문제점')}<p class="para">지반굴착으로 발생하는 지반공학적인 문제점 중에 계측을 실시함으로 해소될 수 있는 문제점들을 항목별로 분류하면 다음과 같다.</p>
    ${BOX(`<p class="bul"><b>(1) 굴착지반의 변형으로 인한 주변 건물이나 시설물에 미치는 피해</b></p><p class="para">흙막이벽의 구조적 기능, 굴착지반 변위의 크기 및 분포에 의하며 좌우되며 지반 침하와 수평 지반 변위의 측정으로 사전에 제어할 수 있다.</p>
@@ -3152,21 +3154,26 @@ function ptplPick(){const inp=document.createElement('input');inp.type='file';in
   catch(e){console.error(e);alert('계획서 틀을 읽지 못했습니다: '+(e&&e.message||e));}finally{progHide();}};inp.click();}
 /* ---------- 계획서 화면 ---------- */
 function vPlan(){const site=curSite();if(!site){$('#main').innerHTML='<div class="card empty">현장을 먼저 고르세요.</div>';return;}const P=pdocOf(site),insts=instsOf(site.id);site.plan=site.plan||{};
-  const types=S.types.filter(t=>insts.some(i=>i.typeId===t.id)||(site.plan[t.id]!=null&&+site.plan[t.id]>0)),pt=S.settings.ptpl;
+  const types=S.types.filter(t=>insts.some(i=>i.typeId===t.id)||(site.plan[t.id]!=null&&+site.plan[t.id]>0)),allT=S.types,pt=S.settings.ptpl;
   const F=(id,lb,v,ph)=>`<label>${lb}<input id="${id}" value="${esc(v||'')}" placeholder="${esc(ph||'')}" onchange="pSave()"></label>`;
   const chk=[[site.title,'공사명'],[site.location,'현장 주소'],[site.mapImg,'위치도'],[site.planImg||(site.planPdf&&site.planPdf.pages&&site.planPdf.pages.length),'계측기 평면도'],[types.length,'계측기'],[pt&&pt.ph&&Object.keys(pt.ph).length,'계측기 장비 사진(계획서 틀)']];
   $('#main').innerHTML=`<div class="card"><h2>📋 계측관리계획서 — ${esc(site.name)}</h2>
    <p class="muted" style="margin:0 0 10px">현장 정보(공사명·주소·위치도·평면도)와 [계측기] 탭에 등록한 계측기 종류·수량, 관리기준으로 회사 계획서 틀의 5장 구성대로 만듭니다. 공사명·주소·위치도·평면도는 [보고서] 탭에서 넣은 것을 그대로 씁니다.</p>
    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">${chk.map(([ok,n])=>`<span class="st" style="background:${ok?'#ecfdf3':'#fef3f2'};color:${ok?'#067647':'#b42318'}">${ok?'✔':'✖'} ${n}</span>`).join('')}</div>
    <div class="row" style="align-items:flex-end;gap:8px;margin-bottom:10px"><label style="flex:1;min-width:220px">계획서 회사 <span class="muted" style="font-weight:400">— 계획서 안의 회사 이름·주소·대표·직인이 모두 이 회사로</span><select id="pCo" onchange="pSave();pPreview()">${[{id:'',name:(S.settings.company||'(회사 이름 없음)')+' (기본)'}].concat(S.settings.cos||[]).map(c=>`<option value="${c.id}"${(P.co||'')===c.id?' selected':''}>${esc(c.name||'(이름 없음)')}</option>`).join('')}</select></label><button class="btn" onclick="coDlg()">🏢 회사 추가·관리</button></div>
-   <div class="grid2">${F('pTo','제출처 (○○○ 貴中)',P.to,'예: 대화이앤씨(주)')}${F('pDate','작성일 (표지·제출문)',P.date,'2026.03.')}${F('pPurpose','공사목적',P.purpose)}${F('pPeriod','과업 기간 (비우면 빠짐)',P.period,'예: 착공 후 12개월')}${F('pPhase','측정 시기',P.phase,'예: 굴착 공사 중 / 해체 공사 중')}${F('pFreq','측정 빈도',P.freq,'주 1회')}</div>
-   <h3 style="margin:14px 0 6px;font-size:15px">계측 계획 수량 <span class="muted" style="font-size:12px;font-weight:400">— 비우면 등록된 계측기 수 (EL-BEAM은 X·Y 한 세트가 1개소) · [보고서]의 계획수량과 같은 값</span></h3>
-   <div style="display:flex;flex-wrap:wrap;gap:8px">${types.map(t=>`<label style="width:150px">${esc(t.name)}<input type="number" min="0" id="pq_${t.id}" value="${site.plan[t.id]!=null?esc(site.plan[t.id]):''}" placeholder="${nSpots(t,insts.filter(i=>i.typeId===t.id))}" onchange="pSave()"></label>`).join('')||'<span class="muted">[계측기] 탭에서 계측기를 먼저 등록하세요.</span>'}</div>
+   <div class="grid2">${F('pTo','제출처 (○○○ 貴中)',P.to,'예: 대화이앤씨(주)')}${F('pDate','작성일 (표지·제출문)',P.date,'2026.03.')}${F('pPurpose','공사목적',P.purpose)}${F('pPeriod','과업 기간 (비우면 빠짐)',P.period,'예: 착공 후 12개월')}</div>
+   <h3 style="margin:14px 0 6px;font-size:15px">측정 시기 · 빈도 <span class="muted" style="font-size:12px;font-weight:400">— 3개까지 (빈 줄은 빠짐) · 목록에서 고르거나 직접 입력</span></h3>
+   <datalist id="dlPh"><option>굴착 공사 중</option><option>굴착 완료 후</option><option>해체 공사 중</option><option>해체 완료 후</option><option>구조물 공사 중</option><option>되메움 후</option><option>공사 전 기간</option></datalist>
+   <datalist id="dlFq"><option>주 1회</option><option>주 2회</option><option>주 3회</option><option>매일 1회</option><option>월 1회</option><option>자동화 (실시간)</option><option>자동화 (1시간 간격)</option></datalist>
+   ${P.freqs.slice(0,3).map((x,k)=>`<div class="row" style="gap:8px;margin-bottom:6px;align-items:center"><span class="muted" style="width:18px">${k+1}</span><input id="pPh${k}" list="dlPh" value="${esc(x[0]||'')}" placeholder="측정 시기 (예: 굴착 공사 중)" style="flex:1;min-width:140px" onchange="pSave()"><input id="pFq${k}" list="dlFq" value="${esc(x[1]||'')}" placeholder="빈도 (예: 주 2회 / 자동화)" style="flex:1;min-width:120px" onchange="pSave()"></div>`).join('')}
+   <h3 style="margin:14px 0 6px;font-size:15px">계측 계획 수량 <span class="muted" style="font-size:12px;font-weight:400">— 설치 전이라도 수량을 넣으면 계획서에 들어갑니다 · 0이나 빈칸(등록된 계측기도 없음)은 빠짐 · 비우면 등록된 계측기 수 (EL-BEAM은 X·Y 한 세트가 1개소)</span></h3>
+   <div style="display:flex;flex-wrap:wrap;gap:8px">${allT.map(t=>`<label style="width:150px">${esc(t.name)}<input type="number" min="0" id="pq_${t.id}" value="${site.plan[t.id]!=null?esc(site.plan[t.id]):''}" placeholder="${nSpots(t,insts.filter(i=>i.typeId===t.id))}" onchange="pSave()"></label>`).join('')||'<span class="muted">[계측기] 탭에서 계측기를 먼저 등록하세요.</span>'}</div>
    <div class="row" style="margin-top:14px"><button class="btn" onclick="pPreview()">↻ 미리보기</button><button class="btn pri" onclick="pOut('pdf')">📄 PDF 받기</button><button class="btn" onclick="pOut('hwpx')">📝 한글(HWPX) 저장</button><button class="btn" onclick="pLibDlg()">✏ 계측기별 문구·사진</button><button class="btn" onclick="ptplPick()">📥 계획서 틀(HWP) 올리기</button></div>
    <p class="muted" style="margin:8px 0 0;font-size:12px">${pt&&pt.name?`계획서 틀: ${esc(pt.name)} (${esc(pt.at||'')}) — 계측기 장비 사진 ${Object.values(pt.ph||{}).reduce((a,x)=>a+x.length,0)}장${pt.flow?', 관리체계 그림 1장':''}`:'계측기 장비 사진이 아직 없습니다. 회사 계획서 틀(.hwp)을 한 번 올리면 「3장 계측기 설치 및 측정」의 장비 사진을 꺼내 모든 현장에 씁니다.'}</p></div>
    <div class="card"><iframe id="pFrame" style="width:100%;height:80vh;border:1px solid #d0d5dd;border-radius:8px;background:#e9edf2"></iframe></div>`;
   pPreview();}
-function pSave(){const site=curSite();if(!site||!$('#pTo'))return;const P=pdocOf(site);if($('#pCo'))P.co=$('#pCo').value;[['to','pTo'],['date','pDate'],['purpose','pPurpose'],['period','pPeriod'],['phase','pPhase'],['freq','pFreq']].forEach(([k,id])=>P[k]=$('#'+id).value.trim());
+function pSave(){const site=curSite();if(!site||!$('#pTo'))return;const P=pdocOf(site);if($('#pCo'))P.co=$('#pCo').value;[['to','pTo'],['date','pDate'],['purpose','pPurpose'],['period','pPeriod']].forEach(([k,id])=>P[k]=$('#'+id).value.trim());
+  P.freqs=[0,1,2].map(k=>[($('#pPh'+k)||{value:''}).value.trim(),($('#pFq'+k)||{value:''}).value.trim()]);
   site.plan=site.plan||{};document.querySelectorAll('[id^="pq_"]').forEach(el=>{const id=el.id.slice(3),v=el.value.trim();if(v==='')delete site.plan[id];else site.plan[id]=Math.max(0,+v||0);});save();}
 function pPreview(){const site=curSite(),f=$('#pFrame');if(!site||!f)return;f.srcdoc=withPlan(()=>buildReport(site));}
 async function pOut(kind){pSave();const site=curSite();if(!site)return;progShow('계측관리계획서',kind==='pdf'?'PDF 만드는 중…':'한글 파일 만드는 중…',null);
