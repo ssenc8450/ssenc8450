@@ -684,7 +684,7 @@ async function kmapSave(){if(!KM)return;const btn=$('#kmSave');btn.disabled=true
   save();closeDlg();vReport();toast('카카오맵 위치도를 저장했습니다');}
 
 /* ================= 화면 ================= */
-const TABS=[['site','전체 현장'],['dash','대시보드'],['inst','계측기'],['input','측정값 입력'],['report','보고서'],['arch','📚 보관함'],['admin','⚙ 관리자']];
+const TABS=[['site','전체 현장'],['dash','대시보드'],['inst','계측기'],['input','측정값 입력'],['report','보고서'],['plan','📋 계획서'],['arch','📚 보관함'],['admin','⚙ 관리자']];
 function go(t){S.tab=t;save();render();window.scrollTo(0,0);}
 function render(){elPatchAll();if(elPairFix())save();if(S.tab!=='report'){let ch=0;S.sites.forEach(x=>{if(x.report&&x.report.edit){editEnd(x);ch=1;}});if(ch){save();toast('지난 회차 수정 내용을 저장했습니다');}}
   const sel=$('#siteSel');
@@ -700,7 +700,7 @@ function render(){elPatchAll();if(elPairFix())save();if(S.tab!=='report'){let ch
     $('#main').innerHTML=`<div class="card empty"><p>등록된 현장이 없습니다.</p><p><button class="btn pri" onclick="editSite()">+ 현장 등록</button> <button class="btn" onclick="loadSample()">예시 데이터 불러오기</button></p></div>`;return;
   }
   if(S.tab==='types'||S.tab==='backup')S.tab='admin';
-  ({dash:vDash,input:vInput,inst:vInst,report:vReport,site:vSite,admin:vAdmin,arch:vArch})[S.tab||'dash']();
+  ({dash:vDash,input:vInput,inst:vInst,report:vReport,site:vSite,admin:vAdmin,arch:vArch,plan:vPlan})[S.tab||'dash']();
 }
 $('#siteSel').onchange=e=>{S.cur=e.target.value;save();render();};
 
@@ -1803,6 +1803,7 @@ function rGate(){const site=curSite(),L=rCheck(site),c=$('#rChk');if(c)c.innerHT
 function rPrint(){rPreview();if(!rGate())return;const f=$('#rFrame');setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print();},500);}
 /* 파일 이름: (N회차)현장명-(주)신성이앤씨  ·  최종보고서는 (최종)현장명-(주)신성이앤씨 */
 function rName(site,ext){const r=rcfg(site),bad=/[\\/:*?"<>|]/g,co=(S.settings.company||'(주)신성이앤씨').replace(/㈜/g,'(주)').trim(),nm=(site.name||ttl(site)||'현장').trim();
+  if(PLANMODE)return `(계측관리계획서)${nm}-${co}`.replace(bad,'_')+'.'+ext;
   return `(${isFin(site)?'최종':r.round+'회차'})${nm}-${co}`.replace(bad,'_')+'.'+ext;}
 function rHtml(){rSave();download(rName(curSite(),'html'),buildReport(curSite()),'text/html');}
 function rNext(){rSave();const site=curSite(),r=rcfg(site),f=+site.freq||7;if(r.edit){alert('지난 회차를 수정하는 중입니다. 먼저 [수정 마치기]를 누르세요.');return;}
@@ -2744,7 +2745,7 @@ function profileTable(ser,full){
 
 /* 문단 끝 두 어절은 붙여서(“협조를 / 부탁드립니다.”처럼 끊기지 않게) */
 const keepEnd=h=>h.split(/(<br\s*\/?>)/i).map(seg=>/^<br/i.test(seg)?seg:seg.replace(/(\S+)\s+(\S+)\s*$/,'<span style="white-space:nowrap">$1 $2</span>')).join('');
-function buildReport(site){elPatchAll();const p=_SGSID;_SGSID=site&&site.id;try{return buildReport0(site);}finally{_SGSID=p;}}
+function buildReport(site){if(PLANMODE)return buildPlan(site);elPatchAll();const p=_SGSID;_SGSID=site&&site.id;try{return buildReport0(site);}finally{_SGSID=p;}}
 /* 제출문 회사명: '주식회사' 는 윗줄 작게, 회사 이름은 아랫줄 */
 function buildReport0(site){
   const r=rcfg(site),insts=instsOf(site.id),sts=insts.map(i=>statusOf(i,r.end)),st=S.settings,co=st.company||'',FIN=isFin(site),title=FIN?(st.titleF||'계측최종보고서'):(st.title&&!/최종/.test(st.title)?st.title:'계측주간보고서');
@@ -2965,6 +2966,214 @@ async function rRoundDl(k,kind){if(RDL_BUSY){toast('지금 파일을 만드는 �
   try{const res=await withRound(site,R,()=>exportFiles(site,kind));download(res.name,res.data,res.type);toast('저장: '+res.name);if(res.note.length)alert(res.note.join('\n'));}
   catch(e){console.error(e);alert('파일을 만들지 못했습니다: '+(e&&e.message||e));}
   finally{RDL_BUSY=0;bt.forEach(b=>b.disabled=false);}}
+/* ================= 📋 계측관리계획서: 현장 정보·계측기로 현장별 계획서 자동 작성 =================
+   (회사 계획서 틀의 장 구성·문구를 따름. 계측기별 장비 사진은 관리자가 틀(HWP)을 한 번 올리면 그 안의 사진을 꺼내 씀) */
+const PLIB={
+ INC:{sel:'배면지반의 거동 및 수평변위 발생이 클 것으로 예상 되는 경우',get:'굴토진행에 따른 배면지반의 심도별 수평변위측정',use:'굴토진행시 인접지반 수평변위량과 위치, 방향 및 크기를 실측하여 토류구조물 각 지점의 응력상태 판단',how:'인접 지반에 설치',when:'굴착 전',where:'현장 배면지반에 설치',
+  purpose:'지중경사계는 개착시 지반의 수평변위, 위치 및 방향에 대한 안정성 여부 판단하기 위한 목적으로 설치한다.',
+  spec:'적용센서 | 2축 MEMS\n측정간격 | 500mm\n분 해 능 | 0.001°\n측정범위 | ± 30° from Vertical\nResolution | 0.02mm per 500mm',
+  method:'보링 내경 Ø75mm이상 구경의 설치공을 지지층까지 굴착한다.\n최초에 삽입되는 단부는 End Cap을 써서 이물질이 측정관 내부에 들어가지 않도록 한다.\n미리 측정관을 Coupling으로 Riveting 하여 조합시켜놓고 테이프로 감아 Sealing 처리한다.\n조립된 측정관을 차례로 설치공내에 계속 연결하여 넣어 측정방향과 측정관의 홀의 방향을 맞추어 소요 깊이(지지층)까지 삽입한다.\n그라우트재(시멘트+물)가 양생된 후 침하된 부위에 다시 그라우트재(시멘트+물)를 채운다.\n되메움 양생이 완료되면 측정공 보호를 위해 상부에 보호 BOX를 설치한다.',
+  caps:['지중경사계 측정기','지중경사계 CASING','설치시기 : 굴착이전','지중경사계 상세도','측정방법 : 수동 계측','설치 순서 ① 천공작업','설치 순서 ② 경사계관 매설','설치 순서 ③ 그라우팅 작업','설치 순서 ④ 수동계측']},
+ W:{sel:'지반조건상 굴토에 의한 지하수위 감소와 지표면의 침하가 예상되는 경우',get:'배면지반내의 수위측정',use:'지하수위 변화를 실측하여 각종 계측자료에 이용, 지하수위의 변화원인 분석 및 관련대책 수립',how:'인접 지반에 설치',when:'굴착 전',where:'현장 배면지반에 설치',
+  purpose:'지하수위계는 굴착에 따른 배면지반의 수위변동 등의 자료를 수집하여 하중증가 요인 및 인접구조물에 대한 영향상태를 점검하기 위한 목적으로 설치한다.',
+  spec:'적용센서 | Casagrande Type\n측정방식 | Light & Buzzer Type (Push-In) 방식\n정 밀 도 | ± 0.1cm\nCasing 재질 및 크기 | ABS Pipe O.D=38mm, L=3m',
+  method:'보링 내경 Ø75mm 이상의 설치공을 계획심도까지 천공한다.\n천공이 완료되면 심도를 확인후 조립된 수위계관을 근입한다.\n수위계관 근입 완료후 하부에 두께 50cm 이상의 모래를 부설하여 수위계팁의 막힘을 방지한다.\nGrout 되메움 재료는 측정관 주위의 토질에 따라 채택한다.\n설치가 완료되면, 보호박스를 설치해 수위계관 파손을 방지한다.',
+  caps:['수위계 측정도','지하수위계 측정기','Casagrande Tip']},
+ SG:{sel:'엄지말뚝 및 띠장, 버팀보에 변형이 예상되는 경우',get:'토류 구조물의 각부재 등의 응력측정',use:'Strut 및 각종 강재의 응력변화를 측정하여 이상변형 파악',how:'각 부재에 접착',when:'버팀(Strut) 시공 공정',where:'버팀(Strut)에 설치',
+  purpose:'STRUT, 현장타설말뚝 및 슬라브 시공 시 작용하는 응력(Strain)을 측정하여 안정성 판단하기 위한 목적으로 설치한다.',
+  spec:'적용센서 | 진동현식 센서(V/W Type)\n측정범위 | 3,000 microstrain\n분 해 능 | 0.3 microstrain\n정 확 도 | 0.1% FSR\n동작온도 | -29 ∼ 105 ℃',
+  method:'설치하고자 하는 위치의 이물질(녹, 습기, 먼지)등을 깨끗이 제거한 후 Strain Gauge Sensor를 본드 및 에폭시로 부착 시킨다.\n부착된 Sensor에 케이블을 연결시킨다.\n연결된 Cable을 측정위치까지 도달 시킨다.\n초기치를 측정한다.',
+  caps:['응력계, 변형률계 센서','응력계, 변형률계 측정기','설치시기 : 변형률계 센서','설치상세 : 변형률계 센서 설치','측정방법 : 수동 계측']},
+ L:{sel:'버팀보 및 앵커의 거동이 클 것으로 예상되는 경우',get:'어스앵커의 인장력 등의 축력측정',use:'버팀보 및 어스앵커에 작용하는 축력을 측정하여 지보재의 안정성 판단',how:'각 부재에 설치',when:'버팀보·앵커 시공 공정',where:'버팀보·어스앵커에 설치',
+  purpose:'하중계는 버팀보 및 어스앵커에 작용하는 축력을 측정하여 지보재의 안정성 여부를 판단하기 위한 목적으로 설치한다.',spec:'',method:'',caps:[]},
+ SE:{sel:'지반조건상 굴토에 의한 지표면의 침하가 예상되는 경우',get:'지반조건상 굴토에 의한 지표면의 침하측정',use:'지반조건상 굴토에 의한 지표면의 침하측정',how:'인접 지반에 설치',when:'굴착 전',where:'현장 배면지반에 설치',
+  purpose:'굴착에 따른 배면지반의 지표 침하를 측정하여, 각각의 굴착 단계별 주변지반의 거동을 분석함으로서 공사 진행에 따른 안정성을 확인한다.',
+  spec:'형 식 | Level\n측정범위 | 1mm\n정 확 도 | 시준오차 범위',
+  method:'원지반에서부터 30cm 정도의 깊이로 Pit를 판다.\nPit 내부에 시멘트 모르타르를 주입하고 침하핀을 설치한다.\n시멘트 경화 후 측정한다.\n아스팔트 지반은 측량못으로 대체한다.',
+  caps:['지표침하계 측정장비','지표침하계 측정','지표침하계 설치']},
+ T:{sel:'인접구조물에 기울기 피해가 예상되는 경우',get:'인근 구조물의 기울기측정',use:'굴착공사 중 발생하는 인접 구조물 기울기 측정',how:'인접 구조물 설치',when:'굴착 전',where:'인접 구조물에 설치',
+  purpose:'건물경사계는 굴토공사로 인한 인접 건물 및 주요 구조물의 경사를 측정하여 해당 구조물의 안정성 여부를 판단하기 위하여 설치한다.',
+  spec:'적용 센서 | Plate Type\n측정기 형식 | Electronic Inclination Sensor\n측정범위 | ± 15°\n해상도 | ± 0.0013°\nPanel Display | 0.01°(0.01mm)\n동작온도 | -40 ~ 65 ℃',
+  method:'설치지점을 결정한 후 정방형의 형태로 사포 등을 이용하여 설치면을 고르게 한다.\n액형 접착제인 A제와 B제를 1:1 비율로 교반하여 설치지점에 붓는다.\nTILT PLATE의 축이 현장 방향으로 향하게 설치한다.\n2~3일 경과후 부착 정도를 확인한 후 계측을 실시한다.',
+  caps:['건물기울기 측정기','TILT PLATE 설치','건물기울기 측정']},
+ C:{sel:'인접구조물에 균열 피해가 예상되는 경우',get:'인근 구조물의 균열측정',use:'굴착공사 중 발생하는 인접 구조물 기존 균열 크기 측정',how:'인접 구조물 설치',when:'굴착 전',where:'인접 구조물에 설치',
+  purpose:'균열측정계는 기존 구조물의 균열부위의 진행성을 측정하여 안정성 여부를 판단하기 위한 목적으로 설치한다.',
+  spec:'적용 센서 | Crack Point (CRACK TIP)\n재 질 | 스테인레스\nO.D (mm) | 9.95 ± 0.1mm\nWEIGHT (kg) | 0.05 ± 0.001\n측정기 측정범위 | 0 - 150mm\n정 도 | 0.01mm',
+  method:'균열 발생 부위를 중심으로 기준점(Reference Point)을 정해 설치측점으로 한다.\n선정된 측점을 사포 등을 이용해 습기나 페인트 등의 이물질을 제거하고 면을 평평하게 고른다.\n에폭시를 이용하여 Gauge Tip을 대상으로 하는 편평한 면에 단단히 부착 시킨다.\n설치가 종료된 후 완전히 부착, 고정된 후에 초기치를 설정한다.',
+  caps:['균열측정계','균열 Tip 설치','균열측정계 측정']},
+ EL:{sel:'인접 구조물·옹벽에 기울기 피해가 예상되는 경우',get:'구조물의 X·Y 2방향 기울기 측정',use:'굴착공사 중 발생하는 인접 구조물·옹벽의 X(앞뒤)·Y(좌우) 기울기 측정',how:'인접 구조물 설치',when:'굴착 전',where:'인접 구조물·옹벽에 설치',
+  purpose:'EL-BEAM은 인접 구조물 및 옹벽에 설치하여 X(앞뒤)·Y(좌우) 두 방향의 기울기를 측정함으로써 구조물의 안정성 여부를 판단하기 위한 목적으로 설치한다.',spec:'',method:'',caps:[]},
+ V:{sel:'굴착·해체 작업으로 인접 구조물에 진동 피해가 예상되는 경우',get:'공사 중 발생하는 진동 측정',use:'공사 중 발생하는 진동을 측정하여 인접 구조물 및 주민 영향 판단',how:'인접 구조물·지반에 설치',when:'공사 착수 전',where:'인접 구조물·부지 경계에 설치',
+  purpose:'진동계는 공사 중 발생하는 진동을 측정하여 인접 구조물 및 주변에 미치는 영향을 판단하기 위한 목적으로 설치한다.',spec:'',method:'',caps:[]}};
+const PLF=[['purpose','측정 목적'],['spec','사양 (줄마다 「항목 | 값」)'],['method','설치 방법 (줄마다 한 단계)'],['sel','2-1 예상되는 현상'],['get','2-1 계측으로 구할 수 있는 사항'],['use','2-2 용도'],['how','2-2 설치방법 (짧게)'],['when','2-4 설치시기'],['where','2-4 설치위치']];
+/* 계측기 종류별 문구: 관리자가 고친 것 › 기본 문구 › 계측기 종류 설명 */
+function plib(t){const d=PLIB[t.code]||{},o=(S.settings.plib||{})[t.code]||{},r={};PLF.forEach(([k])=>r[k]=o[k]!=null?o[k]:(d[k]!=null?d[k]:''));
+  if(!r.purpose)r.purpose=t.desc||'';if(!r.use)r.use=t.desc||'';if(!r.get)r.get=t.desc||'';return r;}
+function pphotos(t){const p=S.settings.ptpl&&S.settings.ptpl.ph&&S.settings.ptpl.ph[t.code];return (p||[]).filter(x=>x&&x.img);}
+function pdocOf(site){site.pdoc=site.pdoc||{};const p=site.pdoc,d=new Date();
+  if(p.date==null)p.date=`${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.`;
+  if(p.to==null)p.to=site.builder||site.client||'';if(p.purpose==null)p.purpose='흙막이 가시설 계측';if(p.period==null)p.period=site.period||'';
+  if(p.phase==null)p.phase='굴착 공사 중';if(p.freq==null)p.freq=(+site.freq||7)===7?'주 1회':`${+site.freq||7}일 1회`;return p;}
+let PLANMODE=0;
+function withPlan(fn){PLANMODE++;let r;try{r=fn();}catch(e){PLANMODE--;throw e;}if(r&&r.then)return r.finally(()=>PLANMODE--);PLANMODE--;return r;}
+const PCSS=`.pt3{width:100%;border-collapse:collapse;table-layout:fixed;margin:3mm 0;page-break-inside:avoid;break-inside:avoid}.pt3 td{width:33.3%;padding:1.5mm;vertical-align:top;text-align:center}.pt3 .pimg{height:42mm;display:flex;align-items:center;justify-content:center;border:.5pt solid #bbb;background:#fff}.pt3 .pimg img{max-width:100%;max-height:41mm;object-fit:contain}.pt3 .pc{font-size:8.5pt;margin-top:1.2mm}
+table.g.spec th{width:24%}table.g.spec td.k{width:24%;text-align:center}.pflow{display:flex;align-items:stretch;justify-content:center;gap:3mm;margin:4mm 0;page-break-inside:avoid;break-inside:avoid}.pflow .fb{flex:1;border:.8pt solid #333;border-radius:2mm;padding:3mm;text-align:center;font-size:9.5pt}.pflow .fb b{display:block;font-size:10.5pt;margin-bottom:1.5mm}.pflow .fa{align-self:center;font-size:12pt}
+.pfig{text-align:center;margin:3mm 0;page-break-inside:avoid;break-inside:avoid}.caddr{font-size:10.5pt;text-align:center;margin-bottom:3mm;line-height:1.5}.cap,.kn{break-after:avoid;page-break-after:avoid}.cap{font-size:9.5pt;font-weight:700;margin:4mm 0 1.5mm}.pfig .pimg{height:100mm;background:#fff;border:0;display:flex;align-items:center;justify-content:center}.pfig .pimg img{max-width:100%;max-height:99mm;object-fit:contain}`;
+function buildPlan(site){elPatchAll();const p0=_SGSID;_SGSID=site&&site.id;try{return buildPlan0(site);}finally{_SGSID=p0;}}
+function buildPlan0(site){
+  const P=pdocOf(site),st=S.settings,co=st.company||'',insts=instsOf(site.id);site.plan=site.plan||{};
+  const types=S.types.filter(t=>insts.some(i=>i.typeId===t.id)||(site.plan[t.id]!=null&&+site.plan[t.id]>0));
+  const qty=t=>site.plan[t.id]!=null&&site.plan[t.id]!==''?+site.plan[t.id]:nSpots(t,insts.filter(i=>i.typeId===t.id));
+  const L=lines,title='계측관리계획서';
+  /* 표지 · 제출문 · 목차 */
+  let h=`<section class="cover"><div class="cv-box"><div class="bar"></div><div class="cv-site">${esc(ttl(site))}</div><div class="cv-title">${title}</div><div class="bar"></div></div>
+   <div class="cv-date">${esc(P.date)}</div><div class="cv-bot"><div class="cv-co">${esc(co)}</div></div></section>`;
+  h+=`<section class="pg submit"><div class="sub-t">提 &nbsp; 出 &nbsp; 文</div>
+   ${P.to?`<p class="body" style="font-weight:700">${esc(P.to)} 貴中</p>`:''}
+   <p class="body">${keepEnd(esc(`귀사에서 시행하고 있는 “${ttl(site)}”에 따른 계측 용역에 대하여 발주자측에서 제공한 설계도서를 참조하여 본 계측관리계획서를 제출합니다.`))}</p>
+   <div class="sdate">${esc(P.date)}</div>
+   <div class="sco">${st.addr?`<div class="caddr">${esc(st.addr)}</div>`:''}<div class="sbox"><div class="cname">${(()=>{const ch=[...co.replace(/\s+/g,'')];const last=ch.pop()||'';return ch.map(c=>`<span>${esc(c)}</span>`).join('')+`<span class="slast">${esc(last)}${stampSrc()?`<img class="stamp" src="${stampSrc()}">`:''}</span>`;})()}</div>${st.ceo?`<div class="ceo">대표 ${esc(st.ceo)}</div>`:''}</div></div></section>`;
+  const toc=[['과업개요',['1.1 계측의 목적','1.2 과업의 내용']],['계측관리 계획',['2.1 계측 항목 선정','2.2 계측 계획 수량','2.3 측정 빈도','2.4 계측기 설치시기','2.5 지반굴착 시 발생하는 문제점','2.6 계측기 위치 결정','2.7 계측기 설치 위치도']],
+   ['계측기 설치 및 측정',types.map((t,k)=>`3.${k+1} ${t.name}`)],['계측관리 기준 및 적용',['4.1 계측관리 기준','4.2 당 현장 적용기준표']],['계측관리 체계',['5.1 계측관리 흐름도','5.2 관리 체계']]];
+  h+=`<section class="pg toc"><div class="toc-t">목 &nbsp;&nbsp; 차</div>${toc.map(([n,s],k)=>`<div class="t1"><span>제 ${k+1} 장</span> ${esc(n)}</div>${s.map(x=>`<div class="t2">${esc(x)}</div>`).join('')}`).join('')}</section>`;
+  /* 제1장 과업개요 */
+  h+=`<section class="pg">${CH(1,'과업개요')}${SEC('1.1','계측의 목적')}
+   ${BOX(`<p class="para">과업의 목적은 사전조사, 설계상 부득이 고려하지 못한 점이나 시공 중 발생하는 오차를 측정하여 공사의 안전성과 경제성을 도모하기 위하여 실시하며 이를 기술하면,</p><ol class="ol"><li>설계 시 지반조건에 관한 정보부족으로 인한 설계상의 결점을 시공 중에 발견하여 제거하기 위한 수단.</li><li>당 현장에서 인접구간에 굴착에 따른 구조물의 안정성 판단을 위한 계측관리를 목적으로 실시한다.</li><li>설계에서 적용된 설계치와 실측치를 대비 분석하여 안전관리에 필요한 자료수집.</li></ol>`)}
+   <div class="pflow"><div class="fb"><b>계측기 설치 및 계측 수행</b>계측기기를 정확한 위치에 설치하고 정확한 계측을 수행</div><div class="fa">▶</div><div class="fb"><b>공사중 시공 안전성 확보</b>가시설 굴착에 인접 도로부 변형 및 변위와 가시설 및 구조물 구간에 대한 안정성 확인을 통한 시공 안전관리</div><div class="fa">▶</div><div class="fb"><b>경제적이고 안정된 공사 수행</b>계측관리를 통한 시설물 안전시공 예측</div></div>
+   ${BOX(BUL(['설계시 예측된 지반거동과 시공과정 중에서 발생하는 현장의 실제 지반 거동을 현장계측을 통해 파악하여 비교 검토하고, 필요시 공사 방법의 변경, 정보제공, 민원발생시 계측자료제공, 공사강도 조정 등에 의한 안전하고 경제적인 공사시행 도모','굴착으로 인한 인접 도로부 및 구조물에 변위를 계측하여 안전시공을 위한 계측자료 제공. 계측된 자료는 정리·분석하고 축적하여 차후 구조물 설계 및 시공에 적용']))}
+   ${SEC('1.2','과업의 내용')}<p class="bul kn"><b>(1) 과업의 규모</b></p>
+   ${BOX(BUL([['공&nbsp;&nbsp;사&nbsp;&nbsp;명',esc(ttl(site))],['대 지 위 치',esc(addrRep(site.location||''))],['공 사 목 적',esc(P.purpose)]].filter(x=>x[1]).map(([k,v])=>`<span class="k">${k}</span> : ${v}`)))}
+   ${P.period?`<p class="bul"><b>(2) 과업 기간</b> : ${esc(P.period)}</p>`:''}
+   <p class="bul kn"><b>(${P.period?3:2}) 과업 위치</b></p>${site.mapImg?`<div class="map">${mapHtml(site)}</div>`:'<div class="noimg">위치도 (보고서 화면에서 위치도를 올려주세요)</div>'}
+   </section><section class="pg"><p class="bul kn"><b>(${P.period?4:3}) 계측 수량</b></p>
+   <table class="g half"><thead><tr><th>계 측 항 목</th><th>수 량</th><th>비 고</th></tr></thead>${types.map(t=>`<tr><td class="c">${esc(t.name)}</td><td class="c">${qty(t)} 개소</td><td class="c">${esc(plib(t).where)}</td></tr>`).join('')}<tr class="tot"><td class="c">합 계</td><td class="c">${types.reduce((a,t)=>a+qty(t),0)} 개소</td><td></td></tr></table>
+   <p class="bul kn"><b>(${P.period?5:4}) 과업의 범위</b></p>${BOX('<ol class="ol"><li>계측계획서 작성</li><li>계측기기 설치</li><li>계측 수행 및 결과 처리</li><li>보고서 작성 및 제출</li></ol>')}</section>`;
+  /* 제2장 계측관리 계획 */
+  h+=`<section class="pg">${CH(2,'계측관리 계획')}${SEC('2.1','계측 항목 선정')}
+   <p class="para">개착구간에서의 계측항목선정은 터파기의 규모, 혹은 지반조건 등에 따라서 달라지기 때문에 구체적인 계측결과의 활용목적, 평가기법을 명확하게 수립한 후 필요한 계측항목을 선정하여야 한다. 개착구간에서 야기될 수 있는 현상에 대하여 우선적으로 선정되어야할 계측항목을 요약 정리하면 다음과 같다.</p>
+   <div class="cap">(표 2-1) 계측항목 선정 판단표</div><table class="g"><thead><tr><th>예상되는 현상</th><th style="width:22%">기본항목</th></tr></thead>${types.map(t=>`<tr><td>∙ ${esc(plib(t).sel)}</td><td class="c">${esc(t.name)}</td></tr>`).join('')}</table>
+   <div class="cap">(표 2-2) 개착구간에서의 계측항목별 특성</div><table class="g"><thead><tr><th style="width:22%">계 측 항 목</th><th>계측에 의해 구할 수 있는 사항</th></tr></thead>${types.map(t=>`<tr><td class="c">${esc(t.name)}</td><td>▽ ${esc(plib(t).get)}</td></tr>`).join('')}</table>
+   ${SEC('2.2','계측 계획 수량')}<p class="para">당 현장은 지반 및 가시설 구조물의 안정, 인접 건물의 불안전한 요인을 조기에 파악하여 미연에 사고를 막아 안전한 시공을 할 수 있도록 정보를 제공하기 위하여 계측 수량을 선정하였다. 합리적 시공을 위한 정보를 신속, 정확하게 수집하여 공사의 안전성과 경제성을 도모하며, 계측 자료 분석을 통하여 차후 공사에 따른 지반 거동의 예측 및 안전성 여부를 판단하기 위하여 사용될 항목별 계측 계획 수량은 아래 표와 같다.</p>
+   <div class="cap">(표 2-3) 항목별 계측계획수량</div><table class="g"><thead><tr><th style="width:17%">측 정 항 목</th><th style="width:13%">설 치 수 량</th><th>용 도</th><th style="width:18%">설치방법</th></tr></thead>${types.map(t=>{const b=plib(t);return `<tr><td class="c">${esc(t.name)}</td><td class="c">${qty(t)} 개소</td><td>${esc(b.use)}</td><td class="c">${esc(b.how)}</td></tr>`;}).join('')}</table></section>
+   <section class="pg">${SEC('2.3','측정 빈도')}<p class="para">굴토지반의 거동은 일일 굴토량과 작업 기계, 기상(우천)등에 영향을 받으므로 Data의 변화속도와 안정성 여부의 관련성을 충분히 고려하여 적절한 측정 빈도를 설정해야 한다. 즉, Data의 변화속도가 빠른 계측항목의 측정 빈도는 높이고, 반대로 장기간에 걸쳐 변화량이 미세한 계측 항목은 빈도를 낮추는게 좋으며, 안전과의 관련성이 깊은 계측항목은 빈도를 높일 필요가 있다.</p>
+   <div class="cap">(표 2-4) 계측기기별 측정빈도</div><table class="g half"><thead><tr><th>계 측 항 목</th><th>측 정 시 기</th><th>측 정 빈 도</th></tr></thead>${types.map((t,k)=>`<tr><td class="c">${esc(t.name)}</td>${k?'':`<td class="c" rowspan="${types.length}">${esc(P.phase)}</td><td class="c" rowspan="${types.length}">${esc(P.freq)}</td>`}</tr>`).join('')}</table>
+   <p class="note">※ Notes<br>1. 당 현장의 계측 빈도는 ${esc(P.phase)} ${esc(P.freq)} 실시하는 것을 원칙으로 한다.<br>2. 계측치가 급격히 변화하거나 이상 징후 발생시 건설사업관리단과 협의 후 계측 빈도를 조정하여 계측을 실시하여야 한다.</p>
+   ${SEC('2.4','계측기 설치시기')}<div class="cap">(표 2-5) 계측기기별 설치시기</div><table class="g"><thead><tr><th style="width:20%">계 측 항 목</th><th>설 치 시 기</th><th style="width:15%">수 량</th><th>설 치 위 치</th></tr></thead>${types.map(t=>{const b=plib(t);return `<tr><td class="c">${esc(t.name)}</td><td class="c">${esc(b.when)}</td><td class="c">${qty(t)} 개소</td><td class="c">${esc(b.where)}</td></tr>`;}).join('')}</table></section>
+   <section class="pg">${SEC('2.5','지반굴착 시 발생하는 문제점')}<p class="para">지반굴착으로 발생하는 지반공학적인 문제점 중에 계측을 실시함으로 해소될 수 있는 문제점들을 항목별로 분류하면 다음과 같다.</p>
+   ${BOX(`<p class="bul"><b>(1) 굴착지반의 변형으로 인한 주변 건물이나 시설물에 미치는 피해</b></p><p class="para">흙막이벽의 구조적 기능, 굴착지반 변위의 크기 및 분포에 의하며 좌우되며 지반 침하와 수평 지반 변위의 측정으로 사전에 제어할 수 있다.</p>
+     <p class="bul"><b>(2) 주변 취약 구조물의 손상범위 확산</b></p><p class="para">굴착지반 주변의 구조물이 오래되거나 혹은 손상을 입은 상태에서 구조적 평형상태에 도달되어 있는 경우 굴착 전에 건물의 손상 상태를 정확하게 조사하여 굴착에 따른 손상의 확산 여부를 계측으로 확인한다.</p>
+     <p class="bul"><b>(3) 굴착깊이가 상당히 깊은 경우나 혹은 높은 지하수위로 인하여 발생되는 굴착바닥면의 융기현상</b></p><p class="para">시간경과에 따른 지반융기 측정자료를 지반공학적 이론과 연관시켜 굴착바닥면의 안정성 여부를 검토한다.</p>
+     <p class="bul"><b>(4) 지반의 토압이나 수압을 잘못 예측하여 버팀부재(Strut, Anchor 등)에 가해진 지나친 하중</b></p><p class="para">버팀부재에 작용하는 힘을 측정하여 사전에 흙막이벽의 불안정성을 감지할 수 있다.</p>
+     <p class="bul"><b>(5) 벽체에 작용하는 과중한 하중분포</b></p><p class="para">벽체에 과중한 하중이 작용하면 과다 하중은 버팀부재에 전달되어 흙막이벽의 파괴를 초래할 수 있다. 각 버팀부재에 작용하는 하중과 벽체에 작용하는 토압을 측정하여 사전에 대처할 수 있다.</p>`)}
+   ${SEC('2.6','계측기 위치 결정')}<p class="para">계측위치의 선정은 지반굴착 시 발생될 수 있는 문제점 및 경제성, 시공성을 고려하여 토류구조물 및 배면지반의 거동을 대표할 수 있는 최소한의 측점을 선정하여야 한다. 계측위치 선정시 기본적인 기준은 다음과 같다.</p>
+   ${BOX('<ol class="ol">'+['원위치 시험 등에 의해서 지반조건이 충분히 파악되어 있는 곳 (또는 비교적 단순하고 대표적인 지반상태를 갖는 지점)','설계와 시공면에서 토류 구조물을 대표할 수 있는 장소','중요 구조물이 인접하여 있는 곳','우선적으로 굴착공사가 진행될 곳','토류 구조물이나 지반에 특수한 조건이 있어 공사에 영향을 미칠것으로 예상되는 장소 (지반 상태 및 재료가 변경되는 지점)','교통량이 많은 장소','하천 주위 등 지하수의 분포가 다량이고 수위의 상승, 하강이 빈번한 곳','가능한 한 공사에 의해 계측기기의 훼손이 적은 곳 (기기설치와 측정이 용이한 지점)','과다한 변위가 우려되는 지점. 또한 계측위치를 선정한 후 가능한 한 계측기기가 동일단면에 설치되게 하는 것이 중요하다.'].map(x=>`<li>${esc(x)}</li>`).join('')+'</ol>')}</section>`;
+  const pp=site.planPdf&&site.planPdf.pages||[];
+  if(pp.length)pp.forEach((q,k)=>{h+=`<section class="pg plan-pg${q.land?' land':''}">${k?'':SEC('2.7','계측기 설치 위치도')}<div class="plan pdf"><img src="${q.img}"></div>${k===pp.length-1?'<p class="note">※ 현장 여건상 계측기 위치 변경 필요시 감독관, 건설사업관리단 및 현장 관계자와 협의 후 변경</p>':''}</section>`;});
+  else h+=`<section class="pg">${SEC('2.7','계측기 설치 위치도')}${site.planImg?`<div class="plan"><img src="${site.planImg}"></div>`:'<div class="noimg tall">계측기 평면도 (보고서 화면에서 평면도를 올려주세요)</div>'}<p class="note">※ 현장 여건상 계측기 위치 변경 필요시 감독관, 건설사업관리단 및 현장 관계자와 협의 후 변경</p></section>`;
+  /* 제3장 계측기 설치 및 측정 — 계측기 종류마다 한 쪽 */
+  types.forEach((t,k)=>{const b=plib(t),sp=L(b.spec).map(x=>{const i=x.indexOf('|');return i<0?[x,'']:[x.slice(0,i).trim(),x.slice(i+1).trim()];}),me=L(b.method),ph=pphotos(t);
+    h+=`<section class="pg">${k?'':CH(3,'계측기 설치 및 측정')}${SEC('3.'+(k+1),esc(t.name))}
+     <table class="g spec"><tr><th>측 정 목 적</th><td colspan="2">${esc(b.purpose)}</td></tr>
+      ${sp.map((x,j)=>`<tr>${j?'':`<th rowspan="${sp.length}">사 양</th>`}<td class="k">${esc(x[0])}</td><td>${esc(x[1])}</td></tr>`).join('')}
+      ${me.length?`<tr><th>설 치 방 법</th><td colspan="2">${me.map((x,j)=>`<div style="padding-left:1.4em;text-indent:-1.4em">${'①②③④⑤⑥⑦⑧⑨⑩'[j]||(j+1)+'.'} ${esc(x)}</div>`).join('')}</td></tr>`:''}</table>
+     ${ph.length?`<table class="pt3">${Array.from({length:Math.ceil(ph.length/3)},(_,r)=>`<tr>${[0,1,2].map(c=>{const x=ph[r*3+c];return x?`<td><div class="pimg"><img src="${x.img}"></div><div class="pc">${esc(x.cap||'')}</div></td>`:'<td></td>';}).join('')}</tr>`).join('')}</table>`:''}</section>`;});
+  /* 제4장 계측관리 기준 */
+  h+=`<section class="pg">${CH(4,'계측관리 기준 및 적용')}${SEC('4.1','계측관리 기준')}
+   ${BOX(`<p class="bul"><b>▪ 계측관리기준치 설정검토</b></p><p class="para">계측관리 기준 설정방법은 확립된 방법은 없으며 다음과 같은 방법에 의해서 일반적으로 설정되고 있는 실정이다.</p><ol class="ol"><li>과거의 유사한 시공 실적에 의거해서 정하는 방법</li><li>같은 현장에서의 시공 실적으로부터 그 후의 관리 기준을 정하는 방법</li><li>수치해석에 의거해서 정하는 방법</li><li>주변 구조물의 안전 확보를 위한 기준에 의거해서 정하는 방법</li></ol>`)}
+   ${SEC('4.2','당 현장 적용기준표')}<table class="g crit"><thead><tr><th rowspan="2">계측기 종류</th><th colspan="3">관리 기준치</th><th rowspan="2">비 고</th></tr><tr><th>1차 (주의)</th><th>2차 (경고)</th><th>3차 (위험)</th></tr></thead>
+   ${types.map(t=>{const rows=critRows(t);return rows.map((rw,j)=>`<tr>${j?'':`<td class="c" rowspan="${rows.length}"><b>${esc(t.name)}</b></td>`}${rw.slice(0,3).map(x=>`<td class="c">${esc(x)}</td>`).join('')}<td class="c">${esc(rw[3])}</td></tr>`).join('');}).join('')}</table>
+   <p class="note">${esc(String(site.critNote==null?DEF_CRITNOTE:site.critNote).replace('표준매뉴얼 중 P.174 중','표준매뉴얼 P.174 중'))}</p></section>`;
+  /* 제5장 계측관리 체계 */
+  const flow=S.settings.ptpl&&S.settings.ptpl.flow;
+  h+=`<section class="pg">${CH(5,'계측관리 체계')}${SEC('5.1','계측관리 흐름도')}
+   <table class="g"><thead><tr><th colspan="2">계 측 시 스 템 — 가시설 계측 (계측 전체 수량)</th></tr></thead>${types.map(t=>`<tr><td class="c">${esc(t.name)}</td><td class="c">${qty(t)} 개소</td></tr>`).join('')}</table>
+   <div class="pflow"><div class="fb"><b>현장계측</b>${esc(co)} 계측용역</div><div class="fa">▶</div><div class="fb"><b>보고서 제출</b>시공사</div><div class="fa">▶</div><div class="fb"><b>보고서 제출</b>건설사업관리단</div></div>
+   <div class="cap">(그림 5-1) 계측시스템 구성도</div>
+   <table class="g"><thead><tr><th>현 장 소 장 · 계측담당자</th><th>건설사업관리단 (담당 건설사업관리기술인)</th></tr></thead><tr><td>- 계측기 설치<br>- DATA 관리<br>- 계측결과 수집정리<br>- 현장 육안점검</td><td>- 계측계획서 작성 (관리기준치 작성)<br>- 계측결과 분석<br>- 보고서 작성</td></tr></table>
+   ${flow?`<div class="pfig"><div class="pimg"><img src="${flow}"></div></div>`:''}</section>
+   <section class="pg">${SEC('5.2','관리 체계')}<div class="cap">(표 5-2) 토류공사에서의 안전시공관리를 위한 관리체계</div>
+   <table class="g"><thead><tr><th style="width:13%">관리체계</th><th style="width:24%">절대치 관리 기준</th><th>계측관리 체계</th><th>시공관리 및 대책</th></tr></thead>
+   <tr><td class="c">평상시</td><td class="c">계측치 &lt; 1차 관리기준치</td><td>- 정상계측 및 보고</td><td>- 주변침하정도, 토류벽체 균열 여부<br>- 인접건물의 균열정도</td></tr>
+   <tr><td class="c">제1단계</td><td class="c">계측치 &gt; 2차 관리기준치</td><td>- 보고<br>- 계측기기의 점검 및 재측정<br>- 현장 책임자 협의 후 계측빈도 증가</td><td>- 현장상황의 점검강화<br>- 주변침하, 토류벽체 균열정도<br>- 인접건물의 균열정도</td></tr>
+   <tr><td class="c">제2단계</td><td class="c">계측치 &gt; 3차 관리기준치</td><td>- 계측체재의 강화 → 측정빈도의 증가<br>- 관리기준치 검토<br>- 현장 책임자 협의 후 공사 중지 및 재설계, 대책공 실시, 확인</td><td>- 공사중지, 현장점검<br>- 대책공의 실시(예시)<br>&nbsp;→ 토류벽 배면의 그라우팅<br>&nbsp;→ 버팀보, 띠장의 보강<br>&nbsp;→ 건물주변의 지반보강, 차수공법</td></tr></table></section>`;
+  const pmb=`@top-center{content:${cssq(title.split('').join(' '))};font-size:9pt;color:#555;border-bottom:.6pt solid #888;vertical-align:bottom;padding-bottom:2mm;margin-bottom:7mm}@bottom-center{content:"- " counter(page) " -";font-size:9pt;color:#555}@bottom-right{content:${cssq(co)};font-size:8pt;color:#999}`;
+  const css=RCSS+PCSS+`@page planL{size:A4 landscape;margin:16mm 14mm 12mm;${pmb}}@page{${pmb}}@page:first{@top-center{content:none;border:0}@bottom-center{content:none}@bottom-right{content:none}}`;
+  return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>${esc(rName(site,'').slice(0,-1))}</title><style>${css}</style></head><body>${h}</body></html>`;}
+/* ---------- 계획서 틀(HWP)에서 계측기별 장비 사진 꺼내기 ----------
+   HWP(5.0) 안의 그림을 순서대로 읽어 「3-N 계측기 이름」 아래 그림은 그 계측기 사진으로, 「5-N」 아래 그림은 관리체계 그림으로. 직인 등 그 밖의 그림은 쓰지 않음 */
+async function inflateRawU8(u8){/* SheetJS(CFB) 압축풀기 우선 — 브라우저 DecompressionStream은 HWP 끝부분 처리에서 잘림 */
+  if(window.XLSX&&XLSX.CFB&&XLSX.CFB.utils&&XLSX.CFB.utils._inflateRaw){const r=XLSX.CFB.utils._inflateRaw(u8);return r instanceof Uint8Array?r:new Uint8Array(r);}
+  const ds=new DecompressionStream('deflate-raw');const w=ds.writable.getWriter();w.write(u8).catch(()=>{});w.close().catch(()=>{});
+  const rd=ds.readable.getReader(),parts=[];let n=0;try{for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;}}catch(e){if(!n)throw e;}
+  const o=new Uint8Array(n);let k=0;parts.forEach(p=>{o.set(p,k);k+=p.length;});return o;}
+async function hwpPics(buf){await loadXLSX();const cfb=XLSX.CFB.read(buf,{type:'array'});const get=n=>{const k=(cfb.FullPaths||[]).findIndex(x=>x.toLowerCase().endsWith('/'+n.toLowerCase()));const e=k>=0?cfb.FileIndex[k]:null;return e&&e.content&&e.content.length?new Uint8Array(e.content):null;};
+  const fh=get('FileHeader');if(!fh)throw new Error('한글(.hwp) 파일이 아닙니다. (한글 2010 이상에서 저장한 .hwp만 읽을 수 있습니다 — .hwpx는 한글에서 .hwp로 저장해 올려 주세요)');
+  const comp=fh[36]&1,out=[];let head='',want=0;
+  for(let s=0;;s++){let d=get('BodyText/Section'+s);if(!d)break;if(comp)d=await inflateRawU8(d);const dv=new DataView(d.buffer,d.byteOffset,d.byteLength);let i=0;
+    while(i+4<=d.length){const hh=dv.getUint32(i,true);const tag=hh&0x3ff;let sz=hh>>>20;i+=4;if(sz===0xfff){sz=dv.getUint32(i,true);i+=4;}const b=d.subarray(i,i+sz);i+=sz;
+      if(tag===67){let t='';for(let j=0;j+1<b.length;){const c=b[j]|(b[j+1]<<8);if(c<32){j+=([1,2,3,4,5,6,7,8,9,11,12,14,15,16,17,18,19,20,21,22,23].includes(c)?16:2);continue;}t+=String.fromCharCode(c);j+=2;}
+        t=t.trim();if(/^\d-\d$/.test(t)){head=t;want=1;}else if(want&&t){out.push({head,name:t});want=0;}}
+      else if(tag===85&&b.length>=73)out.push({head,bin:b[71]|(b[72]<<8)});}}
+  const bins={};(cfb.FullPaths||[]).forEach((p,k)=>{const m=p.match(/BinData\/BIN([0-9A-F]{4})\.(\w+)$/i);if(m)bins[parseInt(m[1],16)]={e:cfb.FileIndex[k],ext:m[2].toLowerCase()};});
+  const norm=s=>String(s||'').replace(/[\s\-_()]/g,'').toUpperCase();
+  const res={ph:{},flow:null};let cur=null;
+  for(const x of out){if(x.name){const ch=x.head[0];cur=null;if(ch==='3'){const t=S.types.find(t=>norm(t.name)===norm(x.name)||norm(x.name).startsWith(norm(t.name)));if(t)cur={code:t.code};}else if(ch==='5')cur={flow:1};continue;}
+    if(!cur||!bins[x.bin]||!/^(jpe?g|png|bmp|gif)$/.test(bins[x.bin].ext))continue;
+    let raw=new Uint8Array(bins[x.bin].e.content);const magic=u=>(u[0]===0xFF&&u[1]===0xD8)||(u[0]===0x89&&u[1]===0x50)||(u[0]===0x42&&u[1]===0x4D)||(u[0]===0x47&&u[1]===0x49);
+    if(comp&&!magic(raw)){try{raw=await inflateRawU8(raw);}catch(e){}}/* 압축 안 하고 넣은 그림은 그대로 */
+    const img=await picShrink(raw,bins[x.bin].ext);if(!img)continue;
+    if(cur.flow)res.flow=img;else (res.ph[cur.code]=res.ph[cur.code]||[]).push(img);}
+  return res;}
+function picShrink(u8,ext){
+  /* 32비트 BMP는 네 번째 바이트(알파)가 0이라 브라우저가 투명으로 그림 → 불투명으로 고쳐서 */
+  if(ext==='bmp'&&u8.length>54&&u8[0]===0x42&&u8[1]===0x4D){const dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength);const off=dv.getUint32(10,true),bpp=dv.getUint16(28,true),cmp=dv.getUint32(30,true);
+    if(bpp===32&&(cmp===0||cmp===3)){u8=u8.slice();for(let i=off+3;i<u8.length;i+=4)u8[i]=255;}}
+  return new Promise(ok=>{const u=URL.createObjectURL(new Blob([u8],{type:'image/'+(ext==='jpg'?'jpeg':ext)}));const im=new Image();
+  im.onload=()=>{const k=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',0.85));};
+  im.onerror=()=>{URL.revokeObjectURL(u);ok(null);};im.src=u;});}
+function ptplPick(){const inp=document.createElement('input');inp.type='file';inp.accept='.hwp';inp.onchange=async()=>{const f=inp.files[0];if(!f)return;
+  progShow('계획서 틀 읽는 중',f.name,null);try{const r=await hwpPics(new Uint8Array(await f.arrayBuffer()));const codes=Object.keys(r.ph);
+    if(!codes.length&&!r.flow)throw new Error('「3-1 지중경사계」처럼 장 번호 아래에 있는 계측기 사진을 찾지 못했습니다.');
+    const pt=S.settings.ptpl={ph:{},flow:r.flow||null,name:f.name,at:today()};
+    codes.forEach(c=>{const caps=(PLIB[c]&&PLIB[c].caps)||[];pt.ph[c]=r.ph[c].map((img,k)=>({img,cap:caps[k]||''}));});save();vPlan();
+    alert(`계획서 틀에서 사진을 꺼냈습니다.\n${codes.map(c=>`· ${(S.types.find(t=>t.code===c)||{}).name||c} ${pt.ph[c].length}장`).join('\n')}${r.flow?'\n· 관리체계 그림 1장':''}\n\n사진 설명은 [계측기별 문구·사진]에서 고칠 수 있습니다.`);}
+  catch(e){console.error(e);alert('계획서 틀을 읽지 못했습니다: '+(e&&e.message||e));}finally{progHide();}};inp.click();}
+/* ---------- 계획서 화면 ---------- */
+function vPlan(){const site=curSite();if(!site){$('#main').innerHTML='<div class="card empty">현장을 먼저 고르세요.</div>';return;}const P=pdocOf(site),insts=instsOf(site.id);site.plan=site.plan||{};
+  const types=S.types.filter(t=>insts.some(i=>i.typeId===t.id)||(site.plan[t.id]!=null&&+site.plan[t.id]>0)),pt=S.settings.ptpl;
+  const F=(id,lb,v,ph)=>`<label>${lb}<input id="${id}" value="${esc(v||'')}" placeholder="${esc(ph||'')}" onchange="pSave()"></label>`;
+  const chk=[[site.title,'공사명'],[site.location,'현장 주소'],[site.mapImg,'위치도'],[site.planImg||(site.planPdf&&site.planPdf.pages&&site.planPdf.pages.length),'계측기 평면도'],[types.length,'계측기'],[pt&&pt.ph&&Object.keys(pt.ph).length,'계측기 장비 사진(계획서 틀)']];
+  $('#main').innerHTML=`<div class="card"><h2>📋 계측관리계획서 — ${esc(site.name)}</h2>
+   <p class="muted" style="margin:0 0 10px">현장 정보(공사명·주소·위치도·평면도)와 [계측기] 탭에 등록한 계측기 종류·수량, 관리기준으로 회사 계획서 틀의 5장 구성대로 만듭니다. 공사명·주소·위치도·평면도는 [보고서] 탭에서 넣은 것을 그대로 씁니다.</p>
+   <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">${chk.map(([ok,n])=>`<span class="st" style="background:${ok?'#ecfdf3':'#fef3f2'};color:${ok?'#067647':'#b42318'}">${ok?'✔':'✖'} ${n}</span>`).join('')}</div>
+   <div class="grid2">${F('pTo','제출처 (○○○ 貴中)',P.to,'예: 대화이앤씨(주)')}${F('pDate','작성일 (표지·제출문)',P.date,'2026.03.')}${F('pPurpose','공사목적',P.purpose)}${F('pPeriod','과업 기간 (비우면 빠짐)',P.period,'예: 착공 후 12개월')}${F('pPhase','측정 시기',P.phase,'예: 굴착 공사 중 / 해체 공사 중')}${F('pFreq','측정 빈도',P.freq,'주 1회')}</div>
+   <h3 style="margin:14px 0 6px;font-size:15px">계측 계획 수량 <span class="muted" style="font-size:12px;font-weight:400">— 비우면 등록된 계측기 수 (EL-BEAM은 X·Y 한 세트가 1개소) · [보고서]의 계획수량과 같은 값</span></h3>
+   <div style="display:flex;flex-wrap:wrap;gap:8px">${types.map(t=>`<label style="width:150px">${esc(t.name)}<input type="number" min="0" id="pq_${t.id}" value="${site.plan[t.id]!=null?esc(site.plan[t.id]):''}" placeholder="${nSpots(t,insts.filter(i=>i.typeId===t.id))}" onchange="pSave()"></label>`).join('')||'<span class="muted">[계측기] 탭에서 계측기를 먼저 등록하세요.</span>'}</div>
+   <div class="row" style="margin-top:14px"><button class="btn" onclick="pPreview()">↻ 미리보기</button><button class="btn pri" onclick="pOut('pdf')">📄 PDF 받기</button><button class="btn" onclick="pOut('hwpx')">📝 한글(HWPX) 저장</button><button class="btn" onclick="pLibDlg()">✏ 계측기별 문구·사진</button><button class="btn" onclick="ptplPick()">📥 계획서 틀(HWP) 올리기</button></div>
+   <p class="muted" style="margin:8px 0 0;font-size:12px">${pt&&pt.name?`계획서 틀: ${esc(pt.name)} (${esc(pt.at||'')}) — 계측기 장비 사진 ${Object.values(pt.ph||{}).reduce((a,x)=>a+x.length,0)}장${pt.flow?', 관리체계 그림 1장':''}`:'계측기 장비 사진이 아직 없습니다. 회사 계획서 틀(.hwp)을 한 번 올리면 「3장 계측기 설치 및 측정」의 장비 사진을 꺼내 모든 현장에 씁니다.'}</p></div>
+   <div class="card"><iframe id="pFrame" style="width:100%;height:80vh;border:1px solid #d0d5dd;border-radius:8px;background:#e9edf2"></iframe></div>`;
+  pPreview();}
+function pSave(){const site=curSite();if(!site||!$('#pTo'))return;const P=pdocOf(site);[['to','pTo'],['date','pDate'],['purpose','pPurpose'],['period','pPeriod'],['phase','pPhase'],['freq','pFreq']].forEach(([k,id])=>P[k]=$('#'+id).value.trim());
+  site.plan=site.plan||{};document.querySelectorAll('[id^="pq_"]').forEach(el=>{const id=el.id.slice(3),v=el.value.trim();if(v==='')delete site.plan[id];else site.plan[id]=Math.max(0,+v||0);});save();}
+function pPreview(){const site=curSite(),f=$('#pFrame');if(!site||!f)return;f.srcdoc=withPlan(()=>buildReport(site));}
+async function pOut(kind){pSave();const site=curSite();if(!site)return;progShow('계측관리계획서',kind==='pdf'?'PDF 만드는 중…':'한글 파일 만드는 중…',null);
+  try{await withPlan(async()=>{if(kind==='pdf'){const u8=await pdfMake(site);download(rName(site,'pdf'),u8,'application/pdf');}else{const u8=await reportHwpx(site);download(rName(site,'hwpx'),u8,'application/hwp+zip');}});toast('저장했습니다');}
+  catch(e){console.error(e);alert('계획서를 만들지 못했습니다: '+(e&&e.message||e));}finally{progHide();}}
+/* 계측기별 문구·사진 고치기 (모든 현장 공통) */
+function pLibDlg(code){const site=curSite(),insts=site?instsOf(site.id):[];const list=S.types.filter(t=>t.mode!=='hidden');code=code||((list.find(t=>insts.some(i=>i.typeId===t.id))||list[0]||{}).code);
+  const t=S.types.find(x=>x.code===code);if(!t)return;const b=plib(t),ph=(S.settings.ptpl&&S.settings.ptpl.ph&&S.settings.ptpl.ph[code])||[];
+  openDlg('계측기별 문구·사진 (모든 현장 공통)',`<div class="subnav" style="flex-wrap:wrap;margin-bottom:10px">${list.map(x=>`<button class="${x.code===code?'on':''}" onclick="pLibSave('${code}');pLibDlg('${x.code}')">${esc(x.name)}</button>`).join('')}</div>
+    ${PLF.map(([k,lb])=>`<label class="full" style="display:block;margin-bottom:8px">${lb}${k==='spec'||k==='method'||k==='purpose'?`<textarea id="pl_${k}" style="display:block;width:100%;box-sizing:border-box;margin-top:3px;min-height:${k==='purpose'?60:110}px">${esc(b[k])}</textarea>`:`<input id="pl_${k}" value="${esc(b[k])}" style="display:block;width:100%;box-sizing:border-box;margin-top:3px">`}</label>`).join('')}
+    <div style="font-weight:700;margin:10px 0 6px">장비 사진 (한 줄에 3장씩 들어갑니다)</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px">${ph.map((p,k)=>`<div style="width:150px"><div style="height:100px;border:1px solid #d0d5dd;display:flex;align-items:center;justify-content:center;background:#fff">${p&&p.img?`<img src="${p.img}" style="max-width:100%;max-height:98px">`:''}</div><input id="plc_${k}" value="${esc(p&&p.cap||'')}" placeholder="사진 설명" style="margin-top:4px;width:100%;box-sizing:border-box"><div class="row" style="gap:4px;margin-top:4px"><button class="btn sm" onclick="pLibPh('${code}',${k})">바꾸기</button><button class="btn sm" onclick="pLibDel('${code}',${k})">✕</button></div></div>`).join('')}
+     <div style="width:150px;height:100px;border:1px dashed #98a2b3;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#475467" onclick="pLibPh('${code}',${ph.length})">+ 사진 추가</div></div>
+    <div class="row" style="margin-top:14px;justify-content:space-between"><button class="btn sm" onclick="if(confirm('이 계측기의 문구를 기본 문구로 되돌릴까요? (사진은 그대로)')){delete (S.settings.plib||{})['${code}'];save();pLibDlg('${code}');}">기본 문구로</button><button class="btn pri" onclick="pLibSave('${code}');closeDlg();if(S.tab==='plan')pPreview();">저장</button></div>`);}
+function pLibSave(code){if(!$('#pl_purpose'))return;const o={};PLF.forEach(([k])=>{const el=$('#pl_'+k);if(el)o[k]=el.value;});const d=PLIB[code]||{};
+  S.settings.plib=S.settings.plib||{};const diff={};Object.keys(o).forEach(k=>{if(o[k]!==(d[k]!=null?d[k]:''))diff[k]=o[k];});if(Object.keys(diff).length)S.settings.plib[code]=diff;else delete S.settings.plib[code];
+  const ph=S.settings.ptpl&&S.settings.ptpl.ph&&S.settings.ptpl.ph[code];if(ph)ph.forEach((p,k)=>{const el=$('#plc_'+k);if(p&&el)p.cap=el.value;});save();}
+function pLibPh(code,k){pLibSave(code);pickImage(d=>{S.settings.ptpl=S.settings.ptpl||{ph:{}};const pt=S.settings.ptpl;pt.ph=pt.ph||{};const a=pt.ph[code]=pt.ph[code]||[];a[k]=Object.assign(a[k]||{cap:''},{img:d});save();pLibDlg(code);});}
+function pLibDel(code,k){pLibSave(code);const a=S.settings.ptpl&&S.settings.ptpl.ph&&S.settings.ptpl.ph[code];if(a){a.splice(k,1);save();}pLibDlg(code);}
+
 /* ================= 📚 보고서 보관함: 현장별 · 회차별로 다시 보기·받기 ================= */
 /* 다른 현장의 보고서를 만들 때는 잠깐 그 현장으로 바꿔 만들고 원래대로 (저장 안 함) */
 async function withSite(site,fin,fn){const bak=S.cur,bk=site.rkind;RTMP++;try{S.cur=site.id;site.rkind=fin?'final':'';return await fn();}finally{S.cur=bak;if(bk===undefined)delete site.rkind;else site.rkind=bk;RTMP--;}}
