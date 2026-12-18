@@ -2840,7 +2840,7 @@ function buildReport0(site){
 }
 const RCSS=`@page{size:A4;margin:26mm 16mm 16mm}
 *{box-sizing:border-box}body{font-family:'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#191919;font-size:10pt;margin:0;padding:16px;background:#fff;line-height:1.6;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-@media print{body{padding:0}.pg{break-before:page}}
+@media print{body{padding:0}.pg{break-before:page;page-break-before:always}}
 @media screen{body{background:#e9edf2}section{max-width:800px;margin:0 auto 18px;background:#fff;padding:36px 40px;box-shadow:0 1px 4px rgba(0,0,0,.15)}}
 img{max-width:100%}
 /* 표지 */
