@@ -2984,8 +2984,11 @@ const PLIB={
   spec:'적용센서 | 진동현식 센서(V/W Type)\n측정범위 | 3,000 microstrain\n분 해 능 | 0.3 microstrain\n정 확 도 | 0.1% FSR\n동작온도 | -29 ∼ 105 ℃',
   method:'설치하고자 하는 위치의 이물질(녹, 습기, 먼지)등을 깨끗이 제거한 후 Strain Gauge Sensor를 본드 및 에폭시로 부착 시킨다.\n부착된 Sensor에 케이블을 연결시킨다.\n연결된 Cable을 측정위치까지 도달 시킨다.\n초기치를 측정한다.',
   caps:['응력계, 변형률계 센서','응력계, 변형률계 측정기','설치시기 : 변형률계 센서','설치상세 : 변형률계 센서 설치','측정방법 : 수동 계측']},
- L:{sel:'버팀보 및 앵커의 거동이 클 것으로 예상되는 경우',get:'어스앵커의 인장력 등의 축력측정',use:'버팀보 및 어스앵커에 작용하는 축력을 측정하여 지보재의 안정성 판단',how:'각 부재에 설치',when:'버팀보·앵커 시공 공정',where:'버팀보·어스앵커에 설치',
-  purpose:'하중계는 버팀보 및 어스앵커에 작용하는 축력을 측정하여 지보재의 안정성 여부를 판단하기 위한 목적으로 설치한다.',spec:'',method:'',caps:[]},
+ L:{sel:'버팀보 및 앵커의 거동이 클 것으로 예상되는 경우',get:'어스앵커의 인장력 등의 축력측정',use:'Earth Anchor 및 각종 강재의 인장력 및 하중을 측정하여 이상변형 파악',how:'각 부재에 설치',when:'어스앵커 시공에 공정',where:'어스앵커에 설치',
+  purpose:'STRUT, Earth Anchor, RPS 시공 시 작용하는 축력을 측정하여 안정성 판단하기 위한 목적으로 설치한다.',
+  spec:'적용 센서 | 진동현식 센서(V/W Type)\n분 해 능 | 100%FSR\n정 확 도 | +/- 0.1%FSR\n최대인가하중 | 100%FSR\n동작온도 | -40 ~ 80℃',
+  method:'하중계 규격에 맞추어 미리 띠장 가공\n하중계 양쪽에 플레이트 장착\n띠장 → 하중계 → 어스앵커 헤드웨찌 순으로 장착\n설계 인장 하중만큼 인장 후 계측',
+  caps:['하중계 센서','하중계 설치','하중계 측정기']},
  SE:{sel:'지반조건상 굴토에 의한 지표면의 침하가 예상되는 경우',get:'지반조건상 굴토에 의한 지표면의 침하측정',use:'지반조건상 굴토에 의한 지표면의 침하측정',how:'인접 지반에 설치',when:'굴착 전',where:'현장 배면지반에 설치',
   purpose:'굴착에 따른 배면지반의 지표 침하를 측정하여, 각각의 굴착 단계별 주변지반의 거동을 분석함으로서 공사 진행에 따른 안정성을 확인한다.',
   spec:'형 식 | Level\n측정범위 | 1mm\n정 확 도 | 시준오차 범위',
@@ -3157,12 +3160,24 @@ function picShrink(u8,ext){
   im.onload=()=>{const k=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',0.85));};
   im.onerror=()=>{URL.revokeObjectURL(u);ok(null);};im.src=u;});}
 function ptplPick(){const inp=document.createElement('input');inp.type='file';inp.accept='.hwp';inp.onchange=async()=>{const f=inp.files[0];if(!f)return;
-  progShow('계획서 틀 읽는 중',f.name,null);try{const r=await hwpPics(new Uint8Array(await f.arrayBuffer()));const codes=Object.keys(r.ph);
-    if(!codes.length&&!r.flow)throw new Error('「3-1 지중경사계」처럼 장 번호 아래에 있는 계측기 사진을 찾지 못했습니다.');
-    const pt=S.settings.ptpl={ph:{},flow:r.flow||null,name:f.name,at:today()};
-    codes.forEach(c=>{const caps=(PLIB[c]&&PLIB[c].caps)||[];pt.ph[c]=r.ph[c].map((img,k)=>({img,cap:caps[k]||''}));});save();vPlan();
-    alert(`계획서 틀에서 사진을 꺼냈습니다.\n${codes.map(c=>`· ${(S.types.find(t=>t.code===c)||{}).name||c} ${pt.ph[c].length}장`).join('\n')}${r.flow?'\n· 관리체계 그림 1장':''}\n\n사진 설명은 [계측기별 문구·사진]에서 고칠 수 있습니다.`);}
-  catch(e){console.error(e);alert('계획서 틀을 읽지 못했습니다: '+(e&&e.message||e));}finally{progHide();}};inp.click();}
+  progShow('계획서 틀 읽는 중',f.name,null);let r;try{r=await hwpPics(new Uint8Array(await f.arrayBuffer()));
+    if(!Object.keys(r.ph).length&&!r.flow)throw new Error('「3-1 지중경사계」처럼 장 번호 아래에 있는 계측기 사진을 찾지 못했습니다.');}
+  catch(e){console.error(e);progHide();alert('계획서 틀을 읽지 못했습니다: '+(e&&e.message||e));return;}progHide();
+  const pt=S.settings.ptpl,has=c=>!!(pt&&pt.ph&&(pt.ph[c]||[]).some(ptOk));
+  /* 이미 사진이 있으면: 이 파일에서 가져올 계측기를 고름 (기본: 사진이 없는 계측기만) */
+  if(pt&&pt.ph&&Object.values(pt.ph).some(a=>a.some(ptOk))){PTNEW={r,name:f.name};
+    openDlg('이 파일에서 가져올 사진 고르기',`<p class="muted" style="margin:0 0 8px">체크한 계측기만 이 파일의 사진·사진 설명으로 바꿉니다. 체크 안 한 계측기는 지금 사진을 그대로 둡니다.</p>
+      ${Object.keys(r.ph).map(c=>{const t=S.types.find(x=>x.code===c);return `<label style="display:block;padding:6px 0;font-size:15px"><input type="checkbox" class="ptC" value="${c}" ${has(c)?'':'checked'}> ${esc(t?t.name:c)} — 이 파일 ${r.ph[c].length}장 <span class="muted">(지금 ${has(c)?(pt.ph[c]||[]).filter(ptOk).length+'장':'없음'})</span></label>`;}).join('')}
+      ${r.flow?`<label style="display:block;padding:6px 0;font-size:15px"><input type="checkbox" class="ptC" value="__flow" ${pt.flow?'':'checked'}> 관리체계 그림(5.1) <span class="muted">(지금 ${pt.flow?'있음':'없음'})</span></label>`:''}
+      <div style="margin-top:12px;text-align:right"><button class="btn" onclick="closeDlg()">취소</button> <button class="btn pri" onclick="ptplApply([...document.querySelectorAll('.ptC:checked')].map(x=>x.value))">가져오기</button></div>`);return;}
+  PTNEW={r,name:f.name};ptplApply(Object.keys(r.ph).concat(r.flow?['__flow']:[]),true);};inp.click();}
+let PTNEW=null;
+function ptplApply(sel,all){const n=PTNEW;if(!n)return;PTNEW=null;closeDlg();const r=n.r;
+  const pt=all||!S.settings.ptpl?(S.settings.ptpl={ph:{},flow:null,name:n.name,at:today()}):S.settings.ptpl;pt.ph=pt.ph||{};
+  const got=[];sel.forEach(c=>{if(c==='__flow'){if(r.flow){pt.flow=r.flow;got.push('· 관리체계 그림 1장');}return;}
+    const caps=(PLIB[c]&&PLIB[c].caps)||[];pt.ph[c]=r.ph[c].map((img,k)=>({img,cap:caps[k]||''}));got.push(`· ${(S.types.find(t=>t.code===c)||{}).name||c} ${pt.ph[c].length}장`);});
+  if(!all)pt.name=(pt.name&&pt.name!==n.name?pt.name+' + ':'')+n.name;pt.at=today();save();vPlan();
+  alert(got.length?`계획서 틀에서 사진을 가져왔습니다.\n${got.join('\n')}\n\n사진 설명은 [계측기별 문구·사진]에서 고칠 수 있습니다.`:'가져온 사진이 없습니다.');}
 /* ---------- 계획서 화면 ---------- */
 function vPlan(){const site=curSite();if(!site){$('#main').innerHTML='<div class="card empty">현장을 먼저 고르세요.</div>';return;}
   ptLocal().then(n=>{if(n&&S.tab==='plan')vPlan();});const P=pdocOf(site),insts=instsOf(site.id);site.plan=site.plan||{};
