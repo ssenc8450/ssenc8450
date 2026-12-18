@@ -3135,10 +3135,10 @@ function buildPlan0(site){
   /* 제5장 계측관리 체계 */
   const flow=S.settings.ptpl&&S.settings.ptpl.flow;
   h+=`<section class="pg">${CH(5,'계측관리 체계')}${SEC('5.1','계측관리 흐름도')}
-   <table class="g"><thead><tr><th colspan="2">계 측 시 스 템 — 가시설 계측</th></tr></thead>${types.map(t=>`<tr><td class="c">${esc(t.name)}</td><td class="c">${qty(t)} 개소</td></tr>`).join('')}</table>
+   <table class="g" style="table-layout:fixed"><colgroup><col style="width:50%"><col style="width:50%"></colgroup><thead><tr><th colspan="2">계 측 시 스 템 — 가시설 계측</th></tr></thead>${types.map(t=>`<tr><td class="c">${esc(t.name)}</td><td class="c">${qty(t)} 개소</td></tr>`).join('')}</table>
    <div class="pflow"><div class="fb"><b>현장계측</b>${esc(co)} 계측용역</div><div class="fa">▶</div><div class="fb"><b>보고서 제출</b>시공사</div><div class="fa">▶</div><div class="fb"><b>보고서 제출</b>건설사업관리단</div></div>
    <div class="cap">(그림 5-1) 계측시스템 구성도</div>
-   <table class="g"><thead><tr><th>현 장 소 장 · 계측담당자</th><th>건설사업관리단 (담당 건설사업관리기술인)</th></tr></thead><tr><td>- 계측기 설치<br>- DATA 관리<br>- 계측결과 수집정리<br>- 현장 육안점검</td><td>- 계측계획서 작성 (관리기준치 작성)<br>- 계측결과 분석<br>- 보고서 작성</td></tr></table>
+   <table class="g" style="table-layout:fixed"><colgroup><col style="width:50%"><col style="width:50%"></colgroup><thead><tr><th>현 장 소 장 · 계측담당자</th><th>건설사업관리단 (담당 건설사업관리기술인)</th></tr></thead><tr><td>- 계측기 설치<br>- DATA 관리<br>- 계측결과 수집정리<br>- 현장 육안점검</td><td>- 계측계획서 작성 (관리기준치 작성)<br>- 계측결과 분석<br>- 보고서 작성</td></tr></table>
    ${flow?`<div class="pfig"><div class="pimg"><img src="${flow}"></div></div>`:''}</section>
    <section class="pg">${SEC('5.2','관리 체계')}<div class="cap">(표 5-2) 토류공사에서의 안전시공관리를 위한 관리체계</div>
    <table class="g"><thead><tr><th style="width:13%">관리체계</th><th style="width:24%">절대치 관리 기준</th><th>계측관리 체계</th><th>시공관리 및 대책</th></tr></thead>
