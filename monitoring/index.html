@@ -3076,7 +3076,11 @@ function buildPlan0(site){
      <table class="g spec"><tr><th>측 정 목 적</th><td colspan="2">${esc(b.purpose)}</td></tr>
       ${sp.map((x,j)=>`<tr>${j?'':`<th rowspan="${sp.length}">사 양</th>`}<td class="k">${esc(x[0])}</td><td>${esc(x[1])}</td></tr>`).join('')}
       ${me.length?`<tr><th>설 치 방 법</th><td colspan="2">${me.map((x,j)=>`<div style="padding-left:1.4em;text-indent:-1.4em">${'①②③④⑤⑥⑦⑧⑨⑩'[j]||(j+1)+'.'} ${esc(x)}</div>`).join('')}</td></tr>`:''}</table>
-     ${ph.length?`<table class="pt3">${Array.from({length:Math.ceil(ph.length/3)},(_,r)=>`<tr>${[0,1,2].map(c=>{const x=ph[r*3+c];return x?`<td><div class="pimg"><img src="${x.img}"></div><div class="pc">${esc(x.cap||'')}</div></td>`:'<td></td>';}).join('')}</tr>`).join('')}</table>`:''}</section>`;});
+     ${(()=>{if(!ph.length)return '';
+       /* 한 쪽에 표+사진이 다 들어가게 사진 크기를 줄임: 표 높이를 글자 수로 어림하고 남은 높이를 사진 줄 수로 나눔 */
+       const ln=t=>Math.max(1,Math.ceil(String(t||'').length/52)),tbl=(ln(b.purpose)*5.2+3)+sp.length*7+me.reduce((a,x)=>a+ln(x)*5.2,0)+3,avail=244-(k?0:20)-12-tbl;
+       const cols=ph.length>9?4:3,rows=Math.ceil(ph.length/cols),ih=Math.max(18,Math.min(42,avail/rows-9));
+       return `<table class="pt3">${Array.from({length:rows},(_,r)=>`<tr>${Array.from({length:cols},(_,c)=>{const x=ph[r*cols+c];return x?`<td style="width:${(100/cols).toFixed(2)}%"><div class="pimg" style="height:${ih.toFixed(1)}mm"><img src="${x.img}" style="max-height:${(ih-1).toFixed(1)}mm"></div><div class="pc">${esc(x.cap||'')}</div></td>`:`<td style="width:${(100/cols).toFixed(2)}%"></td>`;}).join('')}</tr>`).join('')}</table>`;})()}</section>`;});
   /* 제4장 계측관리 기준 */
   h+=`<section class="pg">${CH(4,'계측관리 기준 및 적용')}${SEC('4.1','계측관리 기준')}
    ${BOX(`<p class="bul"><b>▪ 계측관리기준치 설정검토</b></p><p class="para">계측관리 기준 설정방법은 확립된 방법은 없으며 다음과 같은 방법에 의해서 일반적으로 설정되고 있는 실정이다.</p><ol class="ol"><li>과거의 유사한 시공 실적에 의거해서 정하는 방법</li><li>같은 현장에서의 시공 실적으로부터 그 후의 관리 기준을 정하는 방법</li><li>수치해석에 의거해서 정하는 방법</li><li>주변 구조물의 안전 확보를 위한 기준에 의거해서 정하는 방법</li></ol>`)}
