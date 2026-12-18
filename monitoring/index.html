@@ -3035,7 +3035,14 @@ const pNote=(P,t)=>{const v=(P.note||{})[t.id];return v==null||v===''?'수동 �
 const pFreqs=P=>(P.freqs||[]).filter(x=>x&&(String(x[0]||'').trim()||String(x[1]||'').trim()));
 let PLANMODE=0;
 function withPlan(fn){PLANMODE++;let r;try{r=fn();}catch(e){PLANMODE--;throw e;}if(r&&r.then)return r.finally(()=>PLANMODE--);PLANMODE--;return r;}
-const PCSS=`.pg table.g{page-break-inside:avoid;break-inside:avoid}.pt3{width:100%;border-collapse:collapse;table-layout:fixed;margin:3mm 0;page-break-inside:avoid;break-inside:avoid}.pt3 td{width:33.3%;padding:1.5mm;vertical-align:top;text-align:center}.pt3 .pimg{height:42mm;display:flex;align-items:center;justify-content:center;border:.5pt solid #bbb;background:#fff}.pt3 .pimg img{max-width:100%;max-height:41mm;object-fit:contain}.pt3 .pc{font-size:8.5pt;margin-top:1.2mm}
+const PROT={};
+async function planRot(site){const L=[...(site.planPdf&&site.planPdf.pages||[]).map(q=>q.img),site.planImg].filter(x=>typeof x==='string'&&/^(data:image|https?:)/.test(x));
+  for(const src of L){const k=imgKey(src);if(k in PROT)continue;
+    try{const im=await imgLoad(src,/^https?:/.test(src));const W=im.naturalWidth,H=im.naturalHeight;if(W<=H*1.05){PROT[k]=null;continue;}
+      const c=document.createElement('canvas');c.width=H;c.height=W;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,H,W);g.translate(0,W);g.rotate(-Math.PI/2);g.drawImage(im,0,0);
+      PROT[k]=c.toDataURL('image/jpeg',0.92);c.width=c.height=0;}catch(e){PROT[k]=null;}}}
+const rotOf=src=>typeof src==='string'&&PROT[imgKey(src)]||null;
+const PCSS=`.plan.prot img{width:auto;max-width:100%;height:226mm;max-height:226mm;object-fit:contain;border:0}.pg table.g{page-break-inside:avoid;break-inside:avoid}.pt3{width:100%;border-collapse:collapse;table-layout:fixed;margin:3mm 0;page-break-inside:avoid;break-inside:avoid}.pt3 td{width:33.3%;padding:1.5mm;vertical-align:top;text-align:center}.pt3 .pimg{height:42mm;display:flex;align-items:center;justify-content:center;border:.5pt solid #bbb;background:#fff}.pt3 .pimg img{max-width:100%;max-height:41mm;object-fit:contain}.pt3 .pc{font-size:8.5pt;margin-top:1.2mm}
 table.g.spec th{width:24%}table.g.spec td.k{width:24%;text-align:center}.pflow{display:flex;align-items:stretch;justify-content:center;gap:3mm;margin:4mm 0;page-break-inside:avoid;break-inside:avoid}.pflow .fb{flex:1;border:.8pt solid #333;border-radius:2mm;padding:3mm;text-align:center;font-size:9.5pt}.pflow .fb b{display:block;font-size:10.5pt;margin-bottom:1.5mm}.pflow .fa{align-self:center;font-size:12pt}
 .pfig{text-align:center;margin:3mm 0;page-break-inside:avoid;break-inside:avoid}.caddr{font-size:10.5pt;text-align:center;margin-bottom:3mm;line-height:1.5}.cap,.kn{break-after:avoid;page-break-after:avoid}.cap{font-size:9.5pt;font-weight:700;margin:4mm 0 1.5mm}.pfig .pimg{height:100mm;background:#fff;border:0;display:flex;align-items:center;justify-content:center}.pfig .pimg img{max-width:100%;max-height:99mm;object-fit:contain}`;
 /* 계획서 회사: 기본(관리자 › 회사 정보) 또는 추가한 회사 — 이름·주소·대표·직인 */
@@ -3095,8 +3102,9 @@ function buildPlan0(site){
    ${SEC('2.6','계측기 위치 결정')}<p class="para">계측위치의 선정은 지반굴착 시 발생될 수 있는 문제점 및 경제성, 시공성을 고려하여 토류구조물 및 배면지반의 거동을 대표할 수 있는 최소한의 측점을 선정하여야 한다. 계측위치 선정시 기본적인 기준은 다음과 같다.</p>
    ${BOX('<ol class="ol">'+['원위치 시험 등에 의해서 지반조건이 충분히 파악되어 있는 곳 (또는 비교적 단순하고 대표적인 지반상태를 갖는 지점)','설계와 시공면에서 토류 구조물을 대표할 수 있는 장소','중요 구조물이 인접하여 있는 곳','우선적으로 굴착공사가 진행될 곳','토류 구조물이나 지반에 특수한 조건이 있어 공사에 영향을 미칠것으로 예상되는 장소 (지반 상태 및 재료가 변경되는 지점)','교통량이 많은 장소','하천 주위 등 지하수의 분포가 다량이고 수위의 상승, 하강이 빈번한 곳','가능한 한 공사에 의해 계측기기의 훼손이 적은 곳 (기기설치와 측정이 용이한 지점)','과다한 변위가 우려되는 지점. 또한 계측위치를 선정한 후 가능한 한 계측기기가 동일단면에 설치되게 하는 것이 중요하다.'].map(x=>`<li>${esc(x)}</li>`).join('')+'</ol>')}</section>`;
   const pp=site.planPdf&&site.planPdf.pages||[];
-  if(pp.length)pp.forEach((q,k)=>{h+=`<section class="pg plan-pg${q.land?' land':''}">${k?'':SEC('2.7','계측기 설치 위치도')}<div class="plan pdf"><img src="${q.img}"></div>${k===pp.length-1?'<p class="note">※ 현장 여건상 계측기 위치 변경 필요시 감독관, 건설사업관리단 및 현장 관계자와 협의 후 변경</p>':''}</section>`;});
-  else h+=`<section class="pg">${SEC('2.7','계측기 설치 위치도')}${site.planImg?`<div class="plan"><img src="${site.planImg}"></div>`:'<div class="noimg tall">계측기 평면도 (보고서 화면에서 평면도를 올려주세요)</div>'}<p class="note">※ 현장 여건상 계측기 위치 변경 필요시 감독관, 건설사업관리단 및 현장 관계자와 협의 후 변경</p></section>`;
+  /* 가로 도면은 그림을 90° 돌려 세로 쪽에 크게 (휴대폰 인쇄에서도 쪽 방향이 섞이지 않게) */
+  if(pp.length)pp.forEach((q,k)=>{const ri=rotOf(q.img);h+=`<section class="pg plan-pg${!ri&&q.land?' land':''}">${k?'':SEC('2.7','계측기 설치 위치도')}<div class="plan pdf${ri?' prot':''}"><img src="${ri||q.img}"></div>${k===pp.length-1?'<p class="note">※ 현장 여건상 계측기 위치 변경 필요시 감독관, 건설사업관리단 및 현장 관계자와 협의 후 변경</p>':''}</section>`;});
+  else h+=`<section class="pg">${SEC('2.7','계측기 설치 위치도')}${site.planImg?(rotOf(site.planImg)?`<div class="plan prot"><img src="${rotOf(site.planImg)}"></div>`:`<div class="plan"><img src="${site.planImg}"></div>`):'<div class="noimg tall">계측기 평면도 (보고서 화면에서 평면도를 올려주세요)</div>'}<p class="note">※ 현장 여건상 계측기 위치 변경 필요시 감독관, 건설사업관리단 및 현장 관계자와 협의 후 변경</p></section>`;
   /* 제3장 계측기 설치 및 측정 — 계측기 종류마다 한 쪽 */
   types.forEach((t,k)=>{const b=plib(t),sp=L(b.spec).map(x=>{const i=x.indexOf('|');return i<0?[x,'']:[x.slice(0,i).trim(),x.slice(i+1).trim()];}),me=L(b.method),ph=pphotos(t);
     h+=`<section class="pg">${k?'':CH(3,'계측기 설치 및 측정')}${SEC('3.'+(k+1),esc(t.name))}
@@ -3218,8 +3226,8 @@ function optPick(id,key){const el=$('#'+id);if(!el)return;if(document.activeElem
   o.addEventListener('click',e=>{const b=e.target.closest('button');if(e.target===o||(b&&b.dataset.x)){o.remove();return;}if(b&&b.dataset.v!=null){el.value=b.dataset.v;o.remove();el.dispatchEvent(new Event('change'));}});
   document.body.appendChild(o);}
 async function pPrint(){pSave();await ptLocal();const f=$('#pFrame');if(!f)return;f.onload=()=>{f.onload=null;setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print();}catch(e){alert('인쇄 창을 열지 못했습니다. [PDF 받기]로 받아 인쇄해 주세요.');}},600);};pPreview();}
-function pPreview(){const site=curSite(),f=$('#pFrame');if(!site||!f)return;f.srcdoc=withPlan(()=>buildReport(site));}
-async function pOut(kind){pSave();const site=curSite();if(!site)return;await ptLocal();progShow('계측관리계획서',kind==='pdf'?'PDF 만드는 중…':'한글 파일 만드는 중…',null);
+async function pPreview(){const site=curSite(),f=$('#pFrame');if(!site||!f)return;await planRot(site);f.srcdoc=withPlan(()=>buildReport(site));}
+async function pOut(kind){pSave();const site=curSite();if(!site)return;await ptLocal();await planRot(site);progShow('계측관리계획서',kind==='pdf'?'PDF 만드는 중…':'한글 파일 만드는 중…',null);
   try{await withPlan(async()=>{if(kind==='pdf'){const u8=await pdfMake(site);download(rName(site,'pdf'),u8,'application/pdf');}else{const u8=await reportHwpx(site);download(rName(site,'hwpx'),u8,'application/hwp+zip');}});toast('저장했습니다');}
   catch(e){console.error(e);alert('계획서를 만들지 못했습니다: '+(e&&e.message||e));}finally{progHide();}}
 /* 회사 추가·관리 (계획서에서 고를 회사들 — 기본 회사는 관리자 › 회사 정보) */
