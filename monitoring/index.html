@@ -3057,7 +3057,7 @@ function buildPlan0(site){
    ${P.period?`<p class="bul"><b>(2) 과업 기간</b> : ${esc(P.period)}</p>`:''}
    <p class="bul kn"><b>(${P.period?3:2}) 과업 위치</b></p>${site.mapImg?`<div class="map">${mapHtml(site)}</div>`:'<div class="noimg">위치도 (보고서 화면에서 위치도를 올려주세요)</div>'}
    </section><section class="pg"><p class="bul kn"><b>(${P.period?4:3}) 계측 수량</b></p>
-   <table class="g half"><thead><tr><th>계 측 항 목</th><th>수 량</th><th>비 고</th></tr></thead>${types.map(t=>`<tr><td class="c">${esc(t.name)}</td><td class="c">${qty(t)} 개소</td><td class="c">${esc(plib(t).where)}</td></tr>`).join('')}<tr class="tot"><td class="c">합 계</td><td class="c">${types.reduce((a,t)=>a+qty(t),0)} 개소</td><td></td></tr></table>
+   <table class="g half"><thead><tr><th>계 측 항 목</th><th>수 량</th><th>비 고</th></tr></thead>${types.map(t=>`<tr><td class="c">${esc(t.name)}</td><td class="c">${qty(t)} 개소</td><td class="c">${esc(plib(t).where)}</td></tr>`).join('')}</table>
    <p class="bul kn"><b>(${P.period?5:4}) 과업의 범위</b></p>${BOX('<ol class="ol"><li>계측계획서 작성</li><li>계측기기 설치</li><li>계측 수행 및 결과 처리</li><li>보고서 작성 및 제출</li></ol>')}</section>`;
   /* 제2장 계측관리 계획 */
   h+=`<section class="pg">${CH(2,'계측관리 계획')}${SEC('2.1','계측 항목 선정')}
@@ -3065,7 +3065,7 @@ function buildPlan0(site){
    <div class="cap">(표 2-1) 계측항목 선정 판단표</div><table class="g"><thead><tr><th>예상되는 현상</th><th style="width:22%">기본항목</th></tr></thead>${types.map(t=>`<tr><td>∙ ${esc(plib(t).sel)}</td><td class="c">${esc(t.name)}</td></tr>`).join('')}</table>
    <div class="cap">(표 2-2) 개착구간에서의 계측항목별 특성</div><table class="g"><thead><tr><th style="width:22%">계 측 항 목</th><th>계측에 의해 구할 수 있는 사항</th></tr></thead>${types.map(t=>`<tr><td class="c">${esc(t.name)}</td><td>▽ ${esc(plib(t).get)}</td></tr>`).join('')}</table>
    </section><section class="pg">${SEC('2.2','계측 계획 수량')}<p class="para">당 현장은 지반 및 가시설 구조물의 안정, 인접 건물의 불안전한 요인을 조기에 파악하여 미연에 사고를 막아 안전한 시공을 할 수 있도록 정보를 제공하기 위하여 계측 수량을 선정하였다. 합리적 시공을 위한 정보를 신속, 정확하게 수집하여 공사의 안전성과 경제성을 도모하며, 계측 자료 분석을 통하여 차후 공사에 따른 지반 거동의 예측 및 안전성 여부를 판단하기 위하여 사용될 항목별 계측 계획 수량은 아래 표와 같다.</p>
-   <div class="cap">(표 2-3) 항목별 계측계획수량</div><table class="g"><thead><tr><th style="width:17%">측 정 항 목</th><th style="width:13%">설 치 수 량</th><th>용 도</th><th style="width:18%">설치방법</th></tr></thead>${types.map(t=>{const b=plib(t);return `<tr><td class="c">${esc(t.name)}</td><td class="c">${qty(t)} 개소</td><td>${esc(b.use)}</td><td class="c">${esc(b.how)}</td></tr>`;}).join('')}</table></section>
+   <div class="cap">(표 2-3) 항목별 계측계획수량</div><table class="g"><thead><tr><th style="width:17%">측 정 항 목</th><th style="width:13%">설 치 수 량</th><th>용 도</th><th style="width:18%">설치방법</th></tr></thead>${(()=>{/* 칸 높이 모두 같게: 가장 긴 줄(두 줄) 기준 */const two=types.some(t=>plib(t).use.length>36||plib(t).how.length>9);return types.map(t=>{const b=plib(t);return `<tr style="height:${two?11:7.5}mm"><td class="c">${esc(t.name)}</td><td class="c">${qty(t)} 개소</td><td>${esc(b.use)}</td><td class="c">${esc(b.how)}</td></tr>`;}).join('');})()}</table></section>
    <section class="pg">${SEC('2.3','측정 빈도')}<p class="para">굴토지반의 거동은 일일 굴토량과 작업 기계, 기상(우천)등에 영향을 받으므로 Data의 변화속도와 안정성 여부의 관련성을 충분히 고려하여 적절한 측정 빈도를 설정해야 한다. 즉, Data의 변화속도가 빠른 계측항목의 측정 빈도는 높이고, 반대로 장기간에 걸쳐 변화량이 미세한 계측 항목은 빈도를 낮추는게 좋으며, 안전과의 관련성이 깊은 계측항목은 빈도를 높일 필요가 있다.</p>
    <div class="cap">(표 2-4) 계측기기별 측정빈도</div>${(()=>{const fq=pFreqs(P);const F=fq.length?fq:[['','']],n=types.length;
      return `<table class="g"><thead><tr><th style="width:22%">계 측 항 목</th><th>측 정 시 기</th><th>측 정 빈 도</th><th style="width:20%">비 고</th></tr></thead>${types.map((t,k)=>`<tr><td class="c">${esc(t.name)}</td>${k?'':`<td class="c" rowspan="${n}">${F.map(x=>esc(x[0]||'-')).join('<br>')}</td><td class="c" rowspan="${n}">${F.map(x=>esc(x[1]||'-')).join('<br>')}</td>`}<td class="c">${esc(pNote(P,t))}</td></tr>`).join('')}</table>`;})()}
@@ -3102,7 +3102,7 @@ function buildPlan0(site){
   /* 제5장 계측관리 체계 */
   const flow=S.settings.ptpl&&S.settings.ptpl.flow;
   h+=`<section class="pg">${CH(5,'계측관리 체계')}${SEC('5.1','계측관리 흐름도')}
-   <table class="g"><thead><tr><th colspan="2">계 측 시 스 템 — 가시설 계측 (계측 전체 수량)</th></tr></thead>${types.map(t=>`<tr><td class="c">${esc(t.name)}</td><td class="c">${qty(t)} 개소</td></tr>`).join('')}</table>
+   <table class="g"><thead><tr><th colspan="2">계 측 시 스 템 — 가시설 계측</th></tr></thead>${types.map(t=>`<tr><td class="c">${esc(t.name)}</td><td class="c">${qty(t)} 개소</td></tr>`).join('')}</table>
    <div class="pflow"><div class="fb"><b>현장계측</b>${esc(co)} 계측용역</div><div class="fa">▶</div><div class="fb"><b>보고서 제출</b>시공사</div><div class="fa">▶</div><div class="fb"><b>보고서 제출</b>건설사업관리단</div></div>
    <div class="cap">(그림 5-1) 계측시스템 구성도</div>
    <table class="g"><thead><tr><th>현 장 소 장 · 계측담당자</th><th>건설사업관리단 (담당 건설사업관리기술인)</th></tr></thead><tr><td>- 계측기 설치<br>- DATA 관리<br>- 계측결과 수집정리<br>- 현장 육안점검</td><td>- 계측계획서 작성 (관리기준치 작성)<br>- 계측결과 분석<br>- 보고서 작성</td></tr></table>
@@ -3172,8 +3172,8 @@ function vPlan(){const site=curSite();if(!site){$('#main').innerHTML='<div class
    <h3 style="margin:14px 0 6px;font-size:15px">계측 계획 수량 · 비고 <span class="muted" style="font-size:12px;font-weight:400">— 아래 칸은 표 2-4 비고 (▾ 로 수동/자동화를 고르거나 직접 입력) · 설치 전이라도 수량을 넣으면 계획서에 들어갑니다 · 0이나 빈칸(등록된 계측기도 없음)은 빠짐 · 비우면 등록된 계측기 수 (EL-BEAM은 X·Y 한 세트가 1개소)</span></h3>
    <div style="display:flex;flex-wrap:wrap;gap:8px">${allT.map(t=>`<label style="width:150px">${esc(t.name)}<input type="number" min="0" id="pq_${t.id}" value="${site.plan[t.id]!=null?esc(site.plan[t.id]):''}" placeholder="${nSpots(t,insts.filter(i=>i.typeId===t.id))}" style="width:100%;box-sizing:border-box" onchange="pSave()"><span style="display:flex;gap:4px;margin-top:4px"><input id="pn_${t.id}" value="${esc(pNote(P,t))}" title="비고 — ▾로 고르거나 직접 입력" style="font-size:13px;flex:1;min-width:0" onchange="pSave();pPreview()"><button class="btn sm" type="button" onclick="event.preventDefault();optPick('pn_${t.id}','nt')">▾</button></span></label>`).join('')||'<span class="muted">[계측기] 탭에서 계측기를 먼저 등록하세요.</span>'}</div>
    <div class="row" style="margin-top:14px"><button class="btn" onclick="pPreview()">↻ 미리보기</button><button class="btn pri" onclick="pOut('pdf')">📄 PDF 받기</button><button class="btn" onclick="pPrint()">🖨 인쇄</button><button class="btn" onclick="pOut('hwpx')">📝 한글(HWPX) 저장</button><button class="btn" onclick="pLibDlg()">✏ 계측기별 문구·사진</button><button class="btn" onclick="ptplPick()">📥 계획서 틀(HWP) 올리기</button></div>
-   ${pt&&pt.ph&&Object.keys(pt.ph).length?'':`<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#fef3f2;border:1px solid #fda29b;color:#912018"><b>⚠ 3장 계측기 상세에 넣을 장비 사진이 아직 없습니다.</b><br>회사 계획서 틀(.hwp) 파일을 <button class="btn sm" onclick="ptplPick()">📥 계획서 틀(HWP) 올리기</button> 로 한 번만 올리면, 그 안의 장비 사진을 꺼내 모든 현장·모든 기기(PC·휴대폰)에 씁니다. 사진을 하나씩 넣으려면 [✏ 계측기별 문구·사진]에서 넣을 수 있습니다.</div>`}
-   <p class="muted" style="margin:8px 0 0;font-size:12px">${pt&&pt.name?`계획서 틀: ${esc(pt.name)} (${esc(pt.at||'')}) — 계측기 장비 사진 ${Object.values(pt.ph||{}).reduce((a,x)=>a+x.length,0)}장${pt.flow?', 관리체계 그림 1장':''}`:'계측기 장비 사진이 아직 없습니다. 회사 계획서 틀(.hwp)을 한 번 올리면 「3장 계측기 설치 및 측정」의 장비 사진을 꺼내 모든 현장에 씁니다.'}</p></div>
+   ${pt&&pt.ph&&Object.values(pt.ph).some(a=>a.some(y=>y&&y.img))?'':`<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#fef3f2;border:1px solid #fda29b;color:#912018"><b>⚠ 3장 계측기 상세에 넣을 장비 사진이 아직 없습니다.</b><br>회사 계획서 틀(.hwp) 파일을 <button class="btn sm" onclick="ptplPick()">📥 계획서 틀(HWP) 올리기</button> 로 한 번만 올리면, 그 안의 장비 사진을 꺼내 모든 현장·모든 기기(PC·휴대폰)에 씁니다. 사진을 하나씩 넣으려면 [✏ 계측기별 문구·사진]에서 넣을 수 있습니다.</div>`}
+   <p class="muted" style="margin:8px 0 0;font-size:12px">${pt&&pt.name?`계획서 틀: ${esc(pt.name)} (${esc(pt.at||'')}) — 계측기 장비 사진 ${Object.values(pt.ph||{}).reduce((a,x)=>a+x.filter(y=>y&&y.img).length,0)}장${(()=>{const e=Object.values(pt.ph||{}).reduce((a,x)=>a+x.filter(y=>!y||!y.img).length,0);return e?` <b style="color:#b42318">· 비어 있는 사진 ${e}장 — [📥 계획서 틀 올리기]로 다시 올려 주세요</b>`:'';})()}${pt.flow?', 관리체계 그림 1장':''}`:'계측기 장비 사진이 아직 없습니다. 회사 계획서 틀(.hwp)을 한 번 올리면 「3장 계측기 설치 및 측정」의 장비 사진을 꺼내 모든 현장에 씁니다.'}</p></div>
    <div class="card"><iframe id="pFrame" style="width:100%;height:80vh;border:1px solid #d0d5dd;border-radius:8px;background:#e9edf2"></iframe></div>`;
   pPreview();}
 function pSave(){const site=curSite();if(!site||!$('#pTo'))return;const P=pdocOf(site);if($('#pCo'))P.co=$('#pCo').value;[['to','pTo'],['date','pDate'],['purpose','pPurpose'],['period','pPeriod']].forEach(([k,id])=>P[k]=$('#'+id).value.trim());
@@ -3365,13 +3365,14 @@ async function bigSet(id,str,at){const n=Math.max(1,Math.ceil(str.length/PART));
 async function bigGet(id){const m=await fsGet(id);if(!m)return null;let s=m.d||'';for(let k=1;k<(m.n||1);k++){const p=await fsGet(id+'_p'+k);s+=p?p.d:'';}
   if(m.h&&hs(s)!==m.h)throw new Error('클라우드 자료를 쓰는 중이라 잠시 후 다시 받습니다');return {at:m.at||0,data:JSON.parse(s)};}
 /* 엑셀 틀 파일은 커서 따로 저장: 공통 문서에는 이름·지문(h)만 */
-const xMeta=()=>{const X=S.settings.xtpl;if(!X)return S.settings;const m={};Object.keys(X).forEach(k=>{const x=X[k];m[k]={name:x.name,at:x.at,info:x.info,h:x.h||(x.h=hs(x.data||''))};});return Object.assign({},S.settings,{xtpl:m});};
+const ptH=()=>{const p=S.settings.ptpl;return p?hs(JSON.stringify(p)):'';};
+const xMeta=()=>{const base=S.settings.ptpl?Object.assign({},S.settings,{ptpl:{meta:1,name:S.settings.ptpl.name||'',at:S.settings.ptpl.at||'',h:ptH()}}):S.settings;const X=S.settings.xtpl;if(!X)return base;const m={};Object.keys(X).forEach(k=>{const x=X[k];m[k]={name:x.name,at:x.at,info:x.info,h:x.h||(x.h=hs(x.data||''))};});return Object.assign({},base,{xtpl:m});};
 function gDoc(){return {ver:S.ver,settings:xMeta(),types:S.types,texts:S.texts||{},layout:S.layout||{},order:S.sites.map(s=>s.id),del:S.delSites||[]};}
 function sFull(site){const ins=S.instruments.filter(i=>i.siteId===site.id),ids=new Set(ins.map(i=>i.id));return JSON.stringify({site,insts:ins,reads:S.readings.filter(r=>ids.has(r.instId))},noImg);}
 const gStr=()=>hs(JSON.stringify(gDoc(),noImg));const sStr=site=>hs(sFull(site));
 /* 사진(data:image) → Storage 업로드 후 주소로 바꿈 */
 async function upImages(){const w=fbw();if(!w||typeof w.fbUploadPhoto!=='function')return;const todo=[];
-  (function walk(o){if(!o||typeof o!=='object')return;Object.keys(o).forEach(k=>{const v=o[k];if(typeof v==='string'&&v.startsWith('data:image'))todo.push([o,k,v]);else if(v&&typeof v==='object')walk(v);});})({a:S.settings,b:S.sites,c:S.instruments});
+  (function walk(o){if(!o||typeof o!=='object')return;Object.keys(o).forEach(k=>{const v=o[k];if(typeof v==='string'&&v.startsWith('data:image'))todo.push([o,k,v]);else if(v&&typeof v==='object'&&!(o===S.settings&&k==='ptpl'))walk(v);});})({a:S.settings,b:S.sites,c:S.instruments});/* 계획서 장비 사진(ptpl)은 따로 저장 */
   for(const [o,k,v] of todo){const key=imgKey(v);let url=SY.img[key];if(!url){const r=await w.fbUploadPhoto(v);url=r.url;SY.img[key]=url;sySave();}if(o[k]===v)o[k]=url;}
   if(todo.length)saveLocal();}
 function dropSiteLocal(id){const ii=new Set(S.instruments.filter(i=>i.siteId===id).map(i=>i.id));S.sites=S.sites.filter(s=>s.id!==id);S.instruments=S.instruments.filter(i=>i.siteId!==id);S.readings=S.readings.filter(r=>!ii.has(r.instId));if(S.cur===id)S.cur=null;}
@@ -3388,7 +3389,8 @@ function applySite(d,merge){const id=d.site.id;
   mergeInto(id,d.insts,d.reads);}
 async function cloudPull(){
   const g=await bigGet(GID());if(!g)return false;let changed=false;const first=!SY.done;
-  if(g.at>(SY.at.g||0)&&(first||SY.h.g===gStr())){const d=g.data;const oldX=S.settings.xtpl||{};S.settings=Object.assign(S.settings,d.settings);
+  if(g.at>(SY.at.g||0)&&(first||SY.h.g===gStr())){const d=g.data;const oldX=S.settings.xtpl||{},oldP=S.settings.ptpl;S.settings=Object.assign(S.settings,d.settings);
+    {const m=d.settings&&d.settings.ptpl;if(m&&m.meta){if(oldP&&!oldP.meta&&hs(JSON.stringify(oldP))===m.h)S.settings.ptpl=oldP;else{try{const r=await bigGet(GID()+'_ptpl');S.settings.ptpl=r&&r.data&&typeof r.data==='object'?r.data:(oldP&&!oldP.meta?oldP:null);}catch(e){S.settings.ptpl=oldP&&!oldP.meta?oldP:null;}}}else if(!m&&oldP)S.settings.ptpl=oldP;else if(m&&oldP&&!oldP.meta){/* 예전 방식(사진이 비어 온 것): 이 기기 사진은 지킴 */if(!m.flow&&oldP.flow)m.flow=oldP.flow;Object.keys(oldP.ph||{}).forEach(c=>{m.ph=m.ph||{};const R=m.ph[c]||(m.ph[c]=[]);(oldP.ph[c]||[]).forEach((x,k)=>{if(!x||!x.img)return;if(!R[k])R[k]=x;else if(!R[k].img)R[k].img=x.img;});});}}
     if(d.settings&&d.settings.xtpl){const nx={};for(const k of Object.keys(d.settings.xtpl)){const m=d.settings.xtpl[k];if(oldX[k]&&oldX[k].data&&(oldX[k].h||hs(oldX[k].data))===m.h){nx[k]=Object.assign({},m,{data:oldX[k].data});continue;}
         try{const r=await bigGet(GID()+'_x_'+k);if(r&&typeof r.data==='string')nx[k]=Object.assign({},m,{data:r.data});}catch(e){if(oldX[k])nx[k]=oldX[k];}}S.settings.xtpl=nx;}else S.settings.xtpl=oldX;S.types=d.types||S.types;S.texts=d.texts||{};S.layout=d.layout||{};SY.at.g=g.at;SY.h.g=gStr();changed=true;}
   const del=g.data.del||[];del.forEach(id=>{if(siteById(id)){dropSiteLocal(id);changed=true;}});S.delSites=[...new Set([...(S.delSites||[]),...del])];
@@ -3407,6 +3409,7 @@ async function cloudPush(){const idx=Object.assign({},SY.idx||{});let changed=fa
   for(const s of S.sites){const full=sFull(s),str=hs(full);if(SY.h['s'+s.id]!==str||!idx[s.id]){const at=Date.now();await bigSet(SID(s.id),full,at);SY.h['s'+s.id]=str;SY.at['s'+s.id]=at;idx[s.id]=at;changed=true;}}
   (S.delSites||[]).forEach(id=>delete idx[id]);Object.keys(idx).forEach(id=>{if(!siteById(id))delete idx[id];});
   const X=S.settings.xtpl||{};for(const k of Object.keys(X)){const x=X[k];if(!x.data||String(x.data).startsWith('idb:'))continue;x.h=x.h||hs(x.data);if(SY.h['x'+k]!==x.h){await bigSet(GID()+'_x_'+k,JSON.stringify(x.data),Date.now());SY.h['x'+k]=x.h;}}
+  {const p=S.settings.ptpl;if(p&&!p.meta){const h=ptH();if(SY.h.ptpl!==h&&!JSON.stringify(p).includes('"idb:')){await bigSet(GID()+'_ptpl',JSON.stringify(p),Date.now());SY.h.ptpl=h;}}}
   const gs=gStr();if(changed||SY.h.g!==gs){const at=Date.now();await bigSet(GID(),JSON.stringify(Object.assign(gDoc(),{idx}),noImg),at);SY.h.g=gs;SY.at.g=at;}
   SY.idx=idx;sySave();}
 function syUI(st,msg){syState={st,msg,at:st==='ok'?new Date():syState.at};const el=$('#syncSt');if(!el)return;
