@@ -10468,7 +10468,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
       <!-- 품목 헤더 + 추가 버튼 -->
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;gap:6px;">
-        <div style="font-size:11px;font-weight:800;color:#0d1b2a;white-space:nowrap;">📦 품목 <span style="font-size:9px;color:#6b7280;font-weight:600;">(부가세 별도)</span></div>
+        <div style="font-size:11px;font-weight:800;color:#0d1b2a;white-space:nowrap;">📦 품목 <span id="mp-items-vat-hint" style="font-size:9px;color:#6b7280;font-weight:600;">(부가세 별도)</span></div>
         <button onclick="mpAddItemRow()" style="padding:9px 16px;background:#374151;color:#fff;border:none;border-radius:7px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;white-space:nowrap;">+ 추가</button>
       </div>
       <div id="mp-items-wrap" style="overflow-x:auto;max-height:140px;overflow-y:auto;border:1px solid #e5e7eb;border-radius:5px;">
@@ -13925,6 +13925,9 @@ function mpIsVatFree(x){
   const cat = (x && x.category) || '일반';
   return cat === '카드값' || cat === '차량할부' || cat === '기타경비';
 }
+// 부가세 배수: 카드값·차량할부·기타경비 = 1 (부가세 없음), 일반 = 1.1
+function lgVat(x){ return (x._vatTotal!=null) ? x._vatTotal : Math.round(x.amount*(x._raw?mpVatMul(x._raw):1.1)); }
+function mpVatMul(x){ return mpIsVatFree(x) ? 1 : 1.1; }
 // 매입 총액 (구분에 따라 부가세 포함/미포함)
 function mpTotalOf(x){
   const supply = mpToNum(x.amount);
@@ -13942,6 +13945,9 @@ function mpCategoryChanged(){
   const supplyLabel = document.querySelector('#mp-items-total')?.previousElementSibling;
   if(supplyLabel && vatFree) supplyLabel.textContent = '금액';
   else if(supplyLabel) supplyLabel.textContent = '공급가액';
+  // 품목 제목 옆 안내도 구분에 맞게 (부가세 없음 / 부가세 별도)
+  const itemHint = document.getElementById('mp-items-vat-hint');
+  if(itemHint) itemHint.textContent = vatFree ? '(부가세 없음)' : '(부가세 별도)';
 }
 
 function mpAddItemRow(){
@@ -14243,13 +14249,15 @@ function mpToggleList(mode){
   const byVendor = {};
   all.forEach(x => {
     const name = (x.vendor || '(거래처 미지정)').trim() || '(거래처 미지정)';
-    const amtVat = Math.round(mpToNum(x.amount) * 1.1);   // VAT 포함
-    const pdVat  = Math.round(mpToNum(x.paidAmount) * 1.1);
+    const mul = mpVatMul(x);                                // 기타경비·카드·차량은 부가세 없음
+    const amtVat = Math.round(mpToNum(x.amount) * mul);
+    const pdVat  = Math.round(mpToNum(x.paidAmount) * mul);
     const unpaid = Math.max(0, amtVat - pdVat);
     const paid   = Math.min(pdVat, amtVat);
-    if(!byVendor[name]) byVendor[name] = { name, unpaid:0, paid:0, cnt:0 };
+    if(!byVendor[name]) byVendor[name] = { name, unpaid:0, paid:0, cnt:0, unpaidS:0, paidS:0 };
     const g = byVendor[name];
     g.unpaid += unpaid; g.paid += paid; g.cnt += 1;
+    g.unpaidS += Math.max(0, mpToNum(x.amount) - mpToNum(x.paidAmount)); g.paidS += Math.min(mpToNum(x.paidAmount), mpToNum(x.amount));
   });
 
   const isUnpaid = (mode === 'unpaid');
@@ -14284,7 +14292,7 @@ function mpToggleList(mode){
         </div>
         <div style="text-align:right;white-space:nowrap;">
           <div style="font-size:15px;font-weight:800;color:${accent};">₩${mpFmt(val)}</div>
-          <div style="font-size:9px;color:#9ca3af;">공급가액 ₩${mpFmt(Math.round(val/1.1))}</div>
+          <div style="font-size:9px;color:#9ca3af;">공급가액 ₩${mpFmt(isUnpaid ? g.unpaidS : g.paidS)}</div>
         </div>
     </div>`;
   });
@@ -14300,15 +14308,17 @@ function mpRender(){
   const sum = {total:0, paid:0, unpaid:0};
   all.forEach(x => {
     const amt = mpToNum(x.amount);            // 공급가액
-    const amtVat = Math.round(amt * 1.1);     // VAT 포함
+    const mul = mpVatMul(x);                  // 기타경비·카드·차량은 부가세 없음
+    const amtVat = Math.round(amt * mul);     // VAT 포함 (부가세 없는 구분은 그대로)
     const paidAmt = mpToNum(x.paidAmount);    // 매입 지급액(공급가액 기준)
-    const paidVat = Math.round(paidAmt * 1.1);
+    const paidVat = Math.round(paidAmt * mul);
+    sum.totalVat = (sum.totalVat||0) + amtVat;
     sum.total += amt;                          // 총매입은 공급가액 기준
     sum.paid += Math.min(paidVat, amtVat);
     sum.unpaid += Math.max(0, amtVat - paidVat);
   });
   const elT = document.getElementById('mp-stat-total'); if(elT) elT.textContent = '₩'+mpFmt(sum.total);
-  const elTVat = document.getElementById('mp-stat-total-vat'); if(elTVat) elTVat.textContent = 'VAT포함 ₩'+mpFmt(Math.round(sum.total*1.1));
+  const elTVat = document.getElementById('mp-stat-total-vat'); if(elTVat) elTVat.textContent = 'VAT포함 ₩'+mpFmt(sum.totalVat||0);
   const elUnpaid = document.getElementById('mp-stat-unpaid'); if(elUnpaid) elUnpaid.textContent = '₩'+mpFmt(sum.unpaid);
   const elPaid = document.getElementById('mp-stat-paid'); if(elPaid) elPaid.textContent = '₩'+mpFmt(sum.paid);
 
@@ -14718,7 +14728,7 @@ function mpExportExcel(){
   let exUnpaid = 0;
   list.forEach(x => {
     const supply = mpToNum(x.amount);
-    const vat = Math.round(supply * 0.1);
+    const vat = mpIsVatFree(x) ? 0 : Math.round(supply * 0.1);   // 기타경비·카드·차량은 부가세 없음
     const totalVat = supply + vat;
     const paidAmt = mpToNum(x.paidAmount);
     const remain = Math.max(0, supply - paidAmt);
@@ -14727,8 +14737,8 @@ function mpExportExcel(){
     csv += `${x.date||''},"${(x.vendor||'').replace(/"/g,'""')}","${(x.item||'').replace(/"/g,'""')}",${supply},${vat},${totalVat},${st},${remain},"${(x.note||'').replace(/"/g,'""')}"\r\n`;
   });
   const total = list.reduce((s,x)=>s+mpToNum(x.amount),0);
-  const totalVatSum = Math.round(total * 1.1);
-  csv += `,,,합계: ${total},부가세: ${Math.round(total*0.1)},VAT포함: ${totalVatSum},,미지급계: ${exUnpaid},\r\n`;
+  const totalVatSum = list.reduce((s,x)=>s+mpTotalOf(x),0);
+  csv += `,,,합계: ${total},부가세: ${totalVatSum-total},VAT포함: ${totalVatSum},,미지급계: ${exUnpaid},\r\n`;
   const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
   const url = URL.createObjectURL(blob);
   const today = new Date();
@@ -14749,6 +14759,8 @@ function mpPrintPDF(){
 
   const total = list.reduce((s,x)=>s+mpToNum(x.amount),0);
 
+  // VAT포함 합계: 기타경비·카드·차량은 부가세 없음
+  const totalVatAll = list.reduce((s,x)=>s+mpTotalOf(x),0);
   // 지급/미지급 합계 (공급가액 기준 - 앱 통계와 동일)
   let totalPaid = 0, totalUnpaid = 0;
   list.forEach(x => {
@@ -14774,7 +14786,7 @@ function mpPrintPDF(){
       return `${it.name||'-'} (${it.qty||0} × ₩${mpFmt(it.price||0)} = ₩${mpFmt(itAmt)})`;
     }).join('<br>');
     const supply = mpToNum(x.amount);
-    const vat = Math.round(supply * 0.1);
+    const vat = mpIsVatFree(x) ? 0 : Math.round(supply * 0.1);   // 기타경비·카드·차량은 부가세 없음
     const totalVat = supply + vat;
 
     // 지급 상태 판정 (공급가액 기준)
@@ -14850,8 +14862,8 @@ tr.st-full td{background:#f0fdf4 !important;}
   <div class="sub">(주)신성이앤씨 · 출력일: ${dateStr} · 기간: ${periodStr} · 총 ${list.length}건</div>
 
   <div class="stats" style="grid-template-columns:repeat(4,1fr);">
-    <div class="stat" style="border-top:3px solid #0d1b2a;"><div class="l">총 매입 (공급가액)</div><div class="v" style="color:#0d1b2a;">₩${mpFmt(total)}</div><div style="font-size:10px;color:#0e7490;font-weight:700;margin-top:2px;">VAT포함 ₩${mpFmt(Math.round(total*1.1))}</div></div>
-    <div class="stat" style="border-top:3px solid #c9a84c;"><div class="l">부가세 (10%)</div><div class="v" style="color:#9a7b1f;">₩${mpFmt(Math.round(total*0.1))}</div></div>
+    <div class="stat" style="border-top:3px solid #0d1b2a;"><div class="l">총 매입 (공급가액)</div><div class="v" style="color:#0d1b2a;">₩${mpFmt(total)}</div><div style="font-size:10px;color:#0e7490;font-weight:700;margin-top:2px;">VAT포함 ₩${mpFmt(totalVatAll)}</div></div>
+    <div class="stat" style="border-top:3px solid #c9a84c;"><div class="l">부가세 (10%)</div><div class="v" style="color:#9a7b1f;">₩${mpFmt(totalVatAll-total)}</div></div>
     <div class="stat" style="border-top:3px solid #059669;"><div class="l">✓ 지급완료</div><div class="v" style="color:#059669;">₩${mpFmt(totalPaid)}</div></div>
     <div class="stat" style="border-top:3px solid #dc2626;background:#fef2f2;"><div class="l" style="color:#991b1b;font-weight:700;">⚠ 총 미지급금</div><div class="v" style="color:#dc2626;">₩${mpFmt(totalUnpaid)}</div></div>
   </div>
@@ -14873,8 +14885,8 @@ tr.st-full td{background:#f0fdf4 !important;}
       <tr class="total-row">
         <td colspan="4" style="text-align:center;letter-spacing:3px;">합 계</td>
         <td style="text-align:right;">₩${mpFmt(total)}</td>
-        <td style="text-align:right;">₩${mpFmt(Math.round(total*0.1))}</td>
-        <td style="text-align:right;">₩${mpFmt(Math.round(total*1.1))}</td>
+        <td style="text-align:right;">₩${mpFmt(totalVatAll-total)}</td>
+        <td style="text-align:right;">₩${mpFmt(totalVatAll)}</td>
         <td style="text-align:center;color:#ff9a9a;">미지급 ₩${mpFmt(totalUnpaid)}</td>
         <td></td>
       </tr>
@@ -15072,7 +15084,7 @@ function lgRender(){
   list.filter(x => x.type === '매입' && x._raw).forEach(x => {
     const su = Math.max(0, x.amount - mpToNum(x._raw.paidAmount));
     unpaidPurchase += su;
-    unpaidPurchaseVat += Math.round(su * 1.1);
+    unpaidPurchaseVat += Math.round(su * mpVatMul(x._raw));
   });
 
   // 매출 미수금 (VAT포함 기준으로 받을 돈 - 수금, 공급가액분은 비례 환산)
@@ -15087,7 +15099,7 @@ function lgRender(){
 
   // VAT포함 합계 (실제값)
   const salesVat    = list.filter(x=>x.type==='매출').reduce((s,x)=>s+(x._vatTotal!=null?x._vatTotal:Math.round(x.amount*1.1)),0);
-  const purchaseVat = Math.round(purchase*1.1);
+  const purchaseVat = list.filter(x=>x.type==='매입').reduce((s,x)=>s+Math.round(x.amount*(x._raw?mpVatMul(x._raw):1.1)),0);
 
   const elS = document.getElementById('lg-stat-sales'); if(elS) elS.textContent = '₩'+lgFmt(sales);
   const elSv= document.getElementById('lg-stat-sales-vat'); if(elSv) elSv.textContent = 'VAT포함 ₩'+lgFmt(salesVat);
@@ -15163,7 +15175,7 @@ function lgRender(){
         </div>
         <div style="text-align:right;flex-shrink:0;">
           <div style="font-size:14px;font-weight:800;color:${amtColor};white-space:nowrap;">${x.type==='매출'?'+':'-'}₩${lgFmt(x.amount)}</div>
-          <div style="font-size:9px;color:#9ca3af;margin-top:2px;white-space:nowrap;">VAT ₩${lgFmt(Math.round(x.amount*1.1))}</div>
+          <div style="font-size:9px;color:#9ca3af;margin-top:2px;white-space:nowrap;">VAT ₩${lgFmt(lgVat(x))}</div>
         </div>
       </div>`;
     return card;
@@ -15181,7 +15193,7 @@ function lgRender(){
       </div>
       <div style="text-align:right;">
         <div style="font-size:14px;font-weight:800;color:${color.text};">${title.includes('매출')?'+':'-'}₩${lgFmt(total)}</div>
-        <div style="font-size:9px;color:${color.text};opacity:0.7;margin-top:1px;">VAT ₩${lgFmt(Math.round(total*1.1))}</div>
+        <div style="font-size:9px;color:${color.text};opacity:0.7;margin-top:1px;">VAT ₩${lgFmt(items.reduce((s,x)=>s+lgVat(x),0))}</div>
       </div>`;
     container.appendChild(header);
     items.forEach((x, idx) => {
@@ -15217,7 +15229,7 @@ function lgExportExcel(){
   if(!list.length){ alert('내보낼 거래 내역이 없습니다.'); return; }
   let csv = '\uFEFF구분,날짜,현장,거래처,내역,공급가액,VAT포함,비고\r\n';
   list.forEach(x => {
-    const vatAmt = Math.round(x.amount*1.1);
+    const vatAmt = lgVat(x);
     csv += `${x.type},${x.date||''},"${(x.site||'').replace(/"/g,'""')}","${(x.partner||'').replace(/"/g,'""')}","${(x.desc||'').replace(/"/g,'""')}",${x.amount},${vatAmt},"${(x.note||'').replace(/"/g,'""')}"\r\n`;
   });
   const sales = list.filter(x=>x.type==='매출').reduce((s,x)=>s+x.amount,0);
@@ -15260,7 +15272,7 @@ function lgPrintPDF(){
   const makeRows = (items) => {
     let rows = '';
     items.forEach((x, i) => {
-      const vatAmt = Math.round(x.amount*1.1);
+      const vatAmt = lgVat(x);
       rows += `<tr>
         <td style="text-align:center;">${i+1}</td>
         <td><span style="font-size:10px;font-weight:700;color:#fff;background:${x._color};padding:2px 7px;border-radius:3px;">${x.type}${x._subtype?'·'+x._subtype:''}</span></td>
@@ -15333,7 +15345,7 @@ tr:nth-child(even) td{background:#f9fafb;}
     <div style="font-size:15px;font-weight:800;">💰 매출 내역 <span style="font-size:11px;opacity:0.7;margin-left:8px;">${salesList.length}건</span></div>
     <div style="text-align:right;">
       <span style="font-size:14px;font-weight:800;">+₩${lgFmt(sales)}</span>
-      <span style="font-size:10px;opacity:0.7;margin-left:8px;">VAT포함 ₩${lgFmt(Math.round(sales*1.1))}</span>
+      <span style="font-size:10px;opacity:0.7;margin-left:8px;">VAT포함 ₩${lgFmt(salesList.reduce((s,x)=>s+lgVat(x),0))}</span>
     </div>
   </div>
   <table style="margin-top:0;">
@@ -15352,7 +15364,7 @@ tr:nth-child(even) td{background:#f9fafb;}
       <tr style="background:#f0fdf4;font-weight:800;border-top:2px solid #059669;">
         <td colspan="6" style="text-align:right;padding:10px 12px;color:#166534;">매출 소계</td>
         <td style="text-align:right;color:#059669;font-weight:900;padding:10px 12px;">+₩${lgFmt(sales)}</td>
-        <td style="text-align:right;color:#6b7280;padding:10px 12px;">₩${lgFmt(Math.round(sales*1.1))}</td>
+        <td style="text-align:right;color:#6b7280;padding:10px 12px;">₩${lgFmt(salesList.reduce((s,x)=>s+lgVat(x),0))}</td>
       </tr>
     </tfoot>
   </table>
@@ -15363,7 +15375,7 @@ tr:nth-child(even) td{background:#f9fafb;}
     <div style="font-size:15px;font-weight:800;">💸 매입 내역 <span style="font-size:11px;opacity:0.7;margin-left:8px;">${purchaseList.length}건</span></div>
     <div style="text-align:right;">
       <span style="font-size:14px;font-weight:800;">-₩${lgFmt(purchase)}</span>
-      <span style="font-size:10px;opacity:0.7;margin-left:8px;">VAT포함 ₩${lgFmt(Math.round(purchase*1.1))}</span>
+      <span style="font-size:10px;opacity:0.7;margin-left:8px;">VAT포함 ₩${lgFmt(purchaseList.reduce((s,x)=>s+lgVat(x),0))}</span>
     </div>
   </div>
   <table style="margin-top:0;">
@@ -15382,7 +15394,7 @@ tr:nth-child(even) td{background:#f9fafb;}
       <tr style="background:#fef2f2;font-weight:800;border-top:2px solid #dc2626;">
         <td colspan="6" style="text-align:right;padding:10px 12px;color:#991b1b;">매입 소계</td>
         <td style="text-align:right;color:#dc2626;font-weight:900;padding:10px 12px;">-₩${lgFmt(purchase)}</td>
-        <td style="text-align:right;color:#6b7280;padding:10px 12px;">₩${lgFmt(Math.round(purchase*1.1))}</td>
+        <td style="text-align:right;color:#6b7280;padding:10px 12px;">₩${lgFmt(purchaseList.reduce((s,x)=>s+lgVat(x),0))}</td>
       </tr>
     </tfoot>
   </table>
@@ -20018,9 +20030,10 @@ function homeRender(){
     let mPurch = 0, unpaidPurch = 0;
     purch.forEach(p => {
       const amt = num(p.amount);
-      const totalVat = Math.round(amt * 1.1);
+      const vm = mpVatMul(p);
+      const totalVat = Math.round(amt * vm);
       if((p.date||'').slice(0,7) === ym) mPurch += totalVat;
-      unpaidPurch += Math.round(Math.max(0, amt - num(p.paidAmount)) * 1.1);  // 줘야 할 돈(VAT포함)
+      unpaidPurch += Math.round(Math.max(0, amt - num(p.paidAmount)) * vm);  // 줘야 할 돈(VAT포함)
     });
 
     const profit = mSales - mPurch;
@@ -20190,11 +20203,12 @@ function dashFullRender(targetId){
   const monthPurch = {}, byVendor = {}, vendorName = {};
   purch.forEach(p => {
     const sup = num(p.amount);
-    const tot = Math.round(sup * 1.1);
+    const vm = mpVatMul(p);
+    const tot = Math.round(sup * vm);
     const m = (p.date||'').slice(0,7);
     if(m){ monthPurch[m] = (monthPurch[m]||0) + tot; }
     if(m === ym) mPurch += tot;
-    const u = Math.round(Math.max(0, sup - num(p.paidAmount)) * 1.1);
+    const u = Math.round(Math.max(0, sup - num(p.paidAmount)) * vm);
     if(u > 0){
       unpaidOut += u; unpaidOutCnt++;
       const vRaw = p.vendor || '기타';
