@@ -784,32 +784,32 @@ function vInput(){
 }
 /* ---------- 지표침하 레벨 입력: 날짜 하나 · BM 후시 한 번 · 측점마다 전시 → 표고·침하량 자동 ---------- */
 function levInsts(site){return instsOf(site.id).filter(i=>(typeById(i.typeId)||{}).code==='SE'&&(!i.state||i.state==='정상'||i.state==='부재')).sort((a,b)=>String(a.no).localeCompare(String(b.no),undefined,{numeric:true}));}
+/* 묶음: 「SE 1-1, SE 1-2」처럼 앞 번호가 같으면 BM 하나를 같이 씀 · 「SE 1」, 「SE 2」처럼 번호 하나면 측점마다 BM 따로 */
+const levGrp=i=>{const m=String(i.no||'').match(/^[^\d]*?(\d+)\s*-\s*\d+/);return m?'g'+m[1]:'i'+i.id;};
 function levHtml(site){const L=levInsts(site);if(!L.length)return '<div class="card empty">입력할 지표침하계가 없습니다.</div>';const K=inKey(),bm=seBM(site.id),t=typeById(L[0].typeId);
-  const ex=L.map(i=>readsOf(i.id).find(r=>r.date===K));const bs0=(ex.find(r=>rawGet(r,'#BS')!=null)||null);const BS=bs0?rawGet(bs0,'#BS'):'';
+  const G=[];L.forEach(i=>{const g=levGrp(i);let o=G.find(x=>x.g===g);if(!o)G.push(o={g,l:[]});o.l.push(i);});
   return `<div class="card"><div class="row" style="align-items:flex-end;gap:10px"><label>측정일<input type="date" id="inDate" value="${inDate}" onchange="inDate=this.value;vInput()"></label>
-   <button class="btn" onclick="inDate=addDays(inDate,-1);vInput()">‹ 전날</button><button class="btn" onclick="inDate=addDays(inDate,1);vInput()">다음날 ›</button><span style="flex:1"></span><button class="btn pri" onclick="levSave()">💾 저장</button></div>
-   <div class="row" style="align-items:flex-end;gap:10px;margin-top:10px;padding:10px 12px;background:#f6f8fb;border-radius:8px">
-    <label class="mini"><span><b>기준값</b> (보통 5,000)</span><input id="levBM" type="number" step="any" inputmode="decimal" value="${bm}" style="width:110px" onchange="levBMSet(this.value)"></label>
-    <label class="mini"><span><b>BM 값</b> (mm)</span><input id="levBS" type="number" step="any" inputmode="decimal" value="${BS}" style="width:130px" oninput="levCalc()"></label>
-    <div style="font-size:13px;padding-bottom:6px">기준값 + BM 값 = <b id="levIH">-</b></div></div>
-   <p class="muted" style="margin:8px 0 0">측정치 = <b>${fmt(bm,0)} + BM 값 − 측정값</b> · 침하량 = 측정치 − 초기치 (− 는 침하, + 는 융기). BM을 다시 잰 측점(기계를 옮긴 경우)은 그 줄 「BM 값(다르면)」 칸에 적으세요. 빈 줄은 저장하지 않습니다.</p></div>
-   <div class="card"><div class="tw"><table class="t tin" id="levT"><tr><th>측점</th><th class="n">초기치<br>(mm)</th><th class="n">직전 측정치</th><th>BM 값<br>(다르면)</th><th>측정값</th><th class="n">측정치<br>(5,000+BM−측정)</th><th class="n">초기 대비<br>침하량</th><th class="n">직전 대비</th></tr>
-   ${L.map((i,k)=>{const r=ex[k],prev=readsOf(i.id).filter(q=>q.date<K).pop();const fs=r?rawGet(r,'#FS'):null,bs=r?rawGet(r,'#BS'):null;const own=bs!=null&&BS!==''&&+bs!==+BS;
-     return `<tr data-i="${i.id}"><td class="no"><b>${esc(i.no)}</b>${i.location?`<div class="sub">${esc(i.location)}</div>`:''}</td><td class="n">${i.initial===''||i.initial==null?'<span class="muted">첫 측정값</span>':fmt(+i.initial,vdec(t))}</td><td class="n">${prev?fmt(prev.value,vdec(t))+`<div class="sub">${dshow(prev.date).slice(5)}</div>`:'-'}</td>
-     <td class="inp"><input class="lbs" type="number" step="any" inputmode="decimal" value="${own?bs:''}" placeholder="공통" oninput="levCalc()" style="width:90px"></td>
-     <td class="inp"><input class="lfs" type="number" step="any" inputmode="decimal" value="${fs!=null?fs:''}" placeholder="${r&&fs==null?'값 '+fmt(r.value,vdec(t)):''}" oninput="levCalc()"></td><td class="n lv"></td><td class="n lc"></td><td class="n lp"></td></tr>`;}).join('')}</table></div>
+   <button class="btn" onclick="inDate=addDays(inDate,-1);vInput()">‹ 전날</button><button class="btn" onclick="inDate=addDays(inDate,1);vInput()">다음날 ›</button><span style="flex:1"></span>
+   <label class="mini"><span><b>기준값</b> (보통 5,000)</span><input id="levBM" type="number" step="any" inputmode="decimal" value="${bm}" style="width:100px" onchange="levBMSet(this.value)"></label><button class="btn pri" onclick="levSave()">💾 저장</button></div>
+   <p class="muted" style="margin:8px 0 0">측점마다 <b>BM 값</b>과 <b>측정값</b>을 적으면 측정치 = <b>${fmt(bm,0)} + BM 값 − 측정값</b>으로 계산됩니다. 침하량 = 측정치 − 초기치 (− 는 침하, + 는 융기).<br>번호가 「1-1, 1-2」처럼 묶인 측점은 BM 값을 한 칸에 같이 적고, 「1, 2」처럼 따로인 측점은 각자 적습니다. 빈 줄은 저장하지 않습니다.</p></div>
+   <div class="card"><div class="tw"><table class="t tin" id="levT"><tr><th>측점</th><th class="n">초기치<br>(mm)</th><th class="n">직전 측정치</th><th>BM 값</th><th>측정값</th><th class="n">측정치<br>(${fmt(bm,0)}+BM−측정)</th><th class="n">초기 대비<br>침하량</th><th class="n">직전 대비</th></tr>
+   ${G.map(o=>o.l.map((i,k)=>{const r=readsOf(i.id).find(q=>q.date===K),prev=readsOf(i.id).filter(q=>q.date<K).pop();const fs=r?rawGet(r,'#FS'):null;
+     const bsv=k?null:(()=>{for(const ii of o.l){const rr=readsOf(ii.id).find(q=>q.date===K);const v=rr?rawGet(rr,'#BS'):null;if(v!=null)return v;}return '';})();
+     return `<tr data-i="${i.id}" data-g="${o.g}"${k?'':' class="g0"'}><td class="no"><b>${esc(i.no)}</b>${i.location?`<div class="sub">${esc(i.location)}</div>`:''}</td><td class="n">${i.initial===''||i.initial==null?'<span class="muted">첫 측정값</span>':fmt(+i.initial,vdec(t))}</td><td class="n">${prev?fmt(prev.value,vdec(t))+`<div class="sub">${dshow(prev.date).slice(5)}</div>`:'-'}</td>
+     ${k?'':`<td class="inp" rowspan="${o.l.length}" style="vertical-align:middle${o.l.length>1?';background:#f6f8fb':''}"><input class="lbs" data-g="${o.g}" type="number" step="any" inputmode="decimal" value="${bsv}" oninput="levCalc()" style="width:100px"${o.l.length>1?` title="${esc(o.l.map(x=>x.no).join(', '))} 공통"`:''}>${o.l.length>1?`<div class="sub">${o.l.length}개 공통</div>`:''}</td>`}
+     <td class="inp"><input class="lfs" type="number" step="any" inputmode="decimal" value="${fs!=null?fs:''}" placeholder="${r&&fs==null?'값 '+fmt(r.value,vdec(t)):''}" oninput="levCalc()"></td><td class="n lv"></td><td class="n lc"></td><td class="n lp"></td></tr>`;}).join('')).join('')}</table></div>
    <div class="row" style="margin-top:8px"><span class="muted" style="font-size:12.5px">이미 측정치만 저장된 날(BM 값·측정값 없음)은 측정값 칸에 「값 …」으로 보입니다 — 다시 적으면 BM 값·측정값 기준으로 바뀝니다.</span><span style="flex:1"></span><button class="btn pri" onclick="levSave()">💾 저장</button></div></div>`;}
-function levBMSet(v){const site=curSite();const n=num(v);if(n==null){delete site.seBM;}else site.seBM=n;save();levCalc();}
-function levCalc(){const T=$('#levT');if(!T)return;const site=curSite(),bm=seBM(site.id),BS=num($('#levBS').value),t=S.types.find(x=>x.code==='SE');const d=vdec(t),K=inKey();
-  $('#levIH').textContent=BS==null?'-':fmt(bm+BS,3).replace(/\.?0+$/,'')+' mm';
-  T.querySelectorAll('tr[data-i]').forEach(tr=>{const i=S.instruments.find(x=>x.id===tr.dataset.i);const bs=num(tr.querySelector('.lbs').value)??BS,fs=num(tr.querySelector('.lfs').value);
+function levBMSet(v){const site=curSite();const n=num(v);if(n==null){delete site.seBM;}else site.seBM=n;save();vInput();}
+const levBS=g=>{const el=document.querySelector(`#levT .lbs[data-g="${g}"]`);return el?num(el.value):null;};
+function levCalc(){const T=$('#levT');if(!T)return;const site=curSite(),bm=seBM(site.id),t=S.types.find(x=>x.code==='SE');const d=vdec(t),K=inKey();
+  T.querySelectorAll('tr[data-i]').forEach(tr=>{const i=S.instruments.find(x=>x.id===tr.dataset.i);const bs=levBS(tr.dataset.g),fs=num(tr.querySelector('.lfs').value);
     const v=bs!=null&&fs!=null?bm+bs-fs:null;const prev=readsOf(i.id).filter(q=>q.date<K).pop();const rs=readsOf(i.id);const b0=i.initial!==''&&i.initial!=null&&isFinite(+i.initial)?+i.initial:(rs[0]&&rs[0].date<K?rs[0].value:v);
     tr.querySelector('.lv').textContent=v==null?'':fmt(v,3).replace(/\.?0+$/,'');
     const c=v==null||b0==null?null:v-b0;const cr=critOf(i,t);const lv=c==null?null:levelOf(c,cr);
     tr.querySelector('.lc').innerHTML=c==null?'':`${sgn(c,d)} ${pill(lv)}`;tr.querySelector('.lp').textContent=v==null||!prev?'':sgn(v-prev.value,d);
     const far=v!=null&&b0!=null&&Math.abs(v-b0)>500;tr.querySelector('.lc').title=far?'초기치와 500mm 넘게 차이 — 초기치(예전 0 기준 값 등)를 확인하세요':'';tr.querySelector('.lc').style.color=far?'#b42318':'';});}
-function levSave(){const site=curSite(),bm=seBM(site.id),BS=num($('#levBS').value),K=inKey();let n=0;const bad=[];
-  document.querySelectorAll('#levT tr[data-i]').forEach(tr=>{const i=S.instruments.find(x=>x.id===tr.dataset.i);const own=num(tr.querySelector('.lbs').value),bs=own??BS,fs=num(tr.querySelector('.lfs').value);if(fs==null)return;
+function levSave(){const site=curSite(),bm=seBM(site.id),K=inKey();let n=0;const bad=[];
+  document.querySelectorAll('#levT tr[data-i]').forEach(tr=>{const i=S.instruments.find(x=>x.id===tr.dataset.i);const bs=levBS(tr.dataset.g),fs=num(tr.querySelector('.lfs').value);if(fs==null)return;
     if(bs==null){bad.push(i.no);return;}const x={'#BS':bs,'#FS':fs};const old=readsOf(i.id).find(r=>r.date===K);if(old&&old.x){Object.keys(old.x).forEach(k=>{if(k[0]!=='#'&&k!=='@0')x[k]=old.x[k];});}
     upsert(i.id,K,+(bm+bs-fs).toFixed(3),null,x);if(!i.installDate)i.installDate=K;n++;});
   if(bad.length){alert('BM 값이 없어 저장하지 못한 측점: '+bad.join(', '));}
