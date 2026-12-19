@@ -2959,7 +2959,9 @@ function buildReport0(site){
      return `<tr data-n="${Math.max(1,Object.keys(bad).length)}">${j?'':`<td class="c" rowspan="${qTypes.length}">계 측</td>`}<td class="c">${esc(t.name)}</td><td class="c">${plan}</td><td class="c">${inst}</td><td class="c">${Math.max(0,plan-inst)}</td><td class="c"><small>${Object.keys(bad).map(k=>`${k} : ${bad[k].join(', ')}`).join('<br>')||'-'}</small></td></tr>`;}).join(''))+
    `</table><p class="note">${cellH(T(FIN?'qtyNoteF':'qtyNote'))}</p>`;
   if(LY('inst312'))m+=`${SEC(n3+'.1.2','계측기 현황')}<table class="g sm"><thead><tr><th>계측항목</th><th>관리번호</th><th>설치위치</th><th>설치일</th><th>상태</th></tr></thead>`+
-   types.map(t=>{const li=insts.filter(i=>i.typeId===t.id);return li.map((i,j)=>`<tr>${j?'':`<td class="c" rowspan="${li.length}">${esc(t.name)}</td>`}<td class="c">${esc(i.no)}</td><td class="c">도면 참조</td><td class="c">${esc(i.installDate||'-')}</td><td class="c">${esc(stAt(i,r.end)||'정상')}</td></tr>`).join('');}).join('')+'</table>';
+   /* 등록 계측기 + 번호만 적은 설치 협의중(ngoX)도 같이 */
+   [...types,...S.types.filter(t=>!types.includes(t)&&negoX(site,t).length)].map(t=>{const li=insts.filter(i=>i.typeId===t.id).map(i=>{const st=stAt(i,r.end);return {no:i.no,d:i.installDate||'-',st:st===NEGO?'설치 협의 중':st||'정상'};}).concat(negoX(site,t).map(no=>({no,d:'-',st:'설치 협의 중'})));
+     return li.map((i,j)=>`<tr>${j?'':`<td class="c" rowspan="${li.length}">${esc(t.name)}</td>`}<td class="c">${esc(i.no)}</td><td class="c">도면 참조</td><td class="c">${esc(i.d)}</td><td class="c">${esc(i.st)}</td></tr>`).join('');}).join('')+'</table>';
   m+='</section>';
   /* 제4장 */
   if(CN.ch4){
