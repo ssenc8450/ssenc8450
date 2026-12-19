@@ -1376,7 +1376,7 @@ function vInst(){
   const used=S.types.filter(t=>insts.some(i=>i.typeId===t.id)||site.plan[t.id]);
   const tId=used.some(t=>t.id===sel.type)?sel.type:'all';
   let h=`<div class="tchips"><button class="${tId==='all'?'on':''}" onclick="instNav('all')">전체 <b>${insts.length}</b></button>`+
-    used.map(t=>{const li=insts.filter(i=>i.typeId===t.id),lv=maxLv(li);return `<button class="${tId===t.id?'on':''}" onclick="instNav('${t.id}')">${lv>=1?`<i class="dot" style="background:${STC[lv]}"></i>`:''}${esc(t.name)} <b>${li.length}</b></button>`;}).join('')+
+    used.map(t=>{const li=insts.filter(i=>i.typeId===t.id),lv=maxLv(li);return `<button class="${tId===t.id?'on':''}" onclick="instNav('${t.id}')">${lv>=1?`<i class="dot" style="background:${STC[lv]}"></i>`:''}${esc(t.name)} <b>${nSpots(t,li)}</b></button>`;}).join('')+
     `<button class="add" onclick="addTypeToSite()">+ 계측 항목 추가</button></div>`;
   if(tId==='all'){
     h+=`<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">계측 항목별 현황 — ${esc(site.name)}</h2><div class="row"><button class="btn" onclick="editPlan()">계획수량</button><button class="btn" onclick="instPrint(instsOf(S.cur).map(i=>i.id))">🖨 계측기별 개별표 전체</button><button class="btn pri" onclick="addTypeToSite()">+ 계측 항목 추가</button></div></div>
@@ -1385,7 +1385,7 @@ function vInst(){
     else h+=`<div class="card tw"><table class="t"><tr><th>계측 항목</th><th class="hm">단위</th><th>관리기준 (1·2·3차)</th><th class="n hm">계획</th><th class="n">설치</th><th class="n hm">정상</th><th class="hm">비정상</th><th>판정</th><th class="hm">최근 측정</th></tr>`+
       used.map(t=>{const li=insts.filter(i=>i.typeId===t.id),sts=li.map(i=>statusOf(i)),lv=maxLv(li),bad={};li.forEach(i=>{if(i.state&&i.state!=='정상')bad[i.state]=(bad[i.state]||0)+1;});
         const last=sts.map(s=>s.cur&&s.cur.date).filter(Boolean).sort().pop();
-        return `<tr class="clk" onclick="instNav('${t.id}')"><td class="no"><b>${esc(t.name)}</b><div class="sub">${esc(t.code)} · ${esc(t.unit)}</div></td><td class="hm">${esc(t.unit)}</td><td style="min-width:120px">${esc(critText(t))}</td><td class="n hm">${site.plan[t.id]??'-'}</td><td class="n">${li.filter(i=>i.state!=='미설치').length}${Object.keys(bad).length?`<div class="sub sm-only" style="white-space:nowrap">${Object.keys(bad).map(k=>`${k} ${bad[k]}`).join(', ')}</div>`:''}</td><td class="n hm">${li.filter(i=>!i.state||i.state==='정상').length}</td><td class="hm">${Object.keys(bad).map(k=>`${k} ${bad[k]}`).join(', ')||'-'}</td><td>${lv>=0?pill(lv):pill(9)}</td><td class="hm nw">${last||'-'}</td></tr>`;}).join('')+'</table></div>';
+        return `<tr class="clk" onclick="instNav('${t.id}')"><td class="no"><b>${esc(t.name)}</b><div class="sub">${esc(t.code)} · ${esc(t.unit)}</div></td><td class="hm">${esc(t.unit)}</td><td style="min-width:120px">${esc(critText(t))}</td><td class="n hm">${site.plan[t.id]??'-'}</td><td class="n">${nSpots(t,li.filter(i=>i.state!=='미설치'&&!isNego(i)))}${Object.keys(bad).length?`<div class="sub sm-only" style="white-space:nowrap">${Object.keys(bad).map(k=>`${k} ${bad[k]}`).join(', ')}</div>`:''}</td><td class="n hm">${nSpots(t,li.filter(i=>!i.state||i.state==='정상'))}</td><td class="hm">${Object.keys(bad).map(k=>`${k} ${bad[k]}`).join(', ')||'-'}</td><td>${lv>=0?pill(lv):pill(9)}</td><td class="hm nw">${last||'-'}</td></tr>`;}).join('')+'</table></div>';
   }else h+=typePanel(typeById(tId),insts.filter(i=>i.typeId===tId),site);
   $('#main').innerHTML=h;
 }
