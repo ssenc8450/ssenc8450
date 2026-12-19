@@ -185,7 +185,12 @@ function elPatchAll(){if(!S||!S.types)return;
   /* 주간보고서 제목 칸에 최종보고서 제목을 넣은 경우 바로잡음 (최종은 titleF) */if(S.settings&&/최종/.test(S.settings.title||''))S.settings.title='계측주간보고서';
   /* 건물경사계 2차 기준 1/750(0.076°) → 1/850(0.067°): 예전 기본값 그대로인 항목·계측기만 한 번 바꿈 */
   if(S.settings&&!S.settings.t850){const old=a=>full3(a)&&a.map(Number).join()==='0.057,0.076,0.114';S.types.forEach(t=>{if(t.code==='T'&&old(t.levels))t.levels=[0.057,0.067,0.114];});
-    const tid=new Set(S.types.filter(t=>t.code==='T').map(t=>t.id));(S.instruments||[]).forEach(i=>{if(tid.has(i.typeId)&&old(i.crit))i.crit=[0.057,0.067,0.114];});S.settings.t850=1;}if(!S.types.some(t=>t.code==='EL'))S.types.push(Object.assign({id:uid()},DEFAULT_TYPES.find(x=>x.code==='EL')));S.types.forEach(elPatch);}
+    const tid=new Set(S.types.filter(t=>t.code==='T').map(t=>t.id));(S.instruments||[]).forEach(i=>{if(tid.has(i.typeId)&&old(i.crit))i.crit=[0.057,0.067,0.114];});S.settings.t850=1;}if(!S.types.some(t=>t.code==='EL'))S.types.push(Object.assign({id:uid()},DEFAULT_TYPES.find(x=>x.code==='EL')));
+  /* 기본 계측항목(변형률계 등)의 설명·목적·비고가 비어 있으면 기본 문구로 채움. 직접 만든 '변형률계'처럼 이름은 같은데 코드가 다르면 기본 코드로 맞춤 */
+  S.types.forEach(t=>{let d=DEFAULT_TYPES.find(x=>x.code===t.code);
+    if(!d){const n=String(t.name||'').replace(/\s+/g,'');d=DEFAULT_TYPES.find(x=>x.name.replace(/\s+/g,'')===n);if(d&&!S.types.some(o=>o!==t&&o.code===d.code))t.code=d.code;else d=null;}
+    if(d)['desc','goal','note'].forEach(k=>{if(!String(t[k]||'').trim()&&d[k])t[k]=d[k];});});
+  S.types.forEach(elPatch);}
 function elDeg0(i){if(i.deg0!==''&&i.deg0!=null&&isFinite(+i.deg0))return +i.deg0;const r=readsOf(i.id).find(q=>rawGet(q,'#DEG')!=null);return r?rawGet(r,'#DEG'):null;}
 function elRecalc(i){const t=typeById(i.typeId);if(!t||t.code!=='EL')return;const d0=elDeg0(i);i.initial=0;if(d0==null)return;
   readsOf(i.id).forEach(r=>{const g=rawGet(r,'#DEG');if(g!=null&&!(r.x&&r.x['#v']!=null))r.value=kMul(rawCalc(t,i,{'#DEG':g},d0),kOf(r));});}
