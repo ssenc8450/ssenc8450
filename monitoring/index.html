@@ -321,7 +321,8 @@ function rateVal(inst,type,rs){
 function statusOf(inst,until){
   const type=typeById(inst.typeId);const rs=readsOf(inst.id,until);
   const cur=rs[rs.length-1]||null;let prev=null;const sM=siteById(inst.siteId),cut=sM&&isMon(sM)?rcfgW(sM).start:null;
-  if(cut){/* 월간: 전월 마지막 측정 = 계측 기간 시작일 전의 마지막 측정 */for(let k=rs.length-1;k>=0;k--)if(dday(rs[k].date)<cut&&cur&&dday(rs[k].date)<dday(cur.date)){prev=rs[k];break;}}
+  if(cut){/* 월간: 전월 마지막 측정 = 계측 기간 시작일 전의 마지막 측정 */for(let k=rs.length-1;k>=0;k--)if(dday(rs[k].date)<cut&&cur&&dday(rs[k].date)<dday(cur.date)){prev=rs[k];break;}
+    /* 첫 달(전월 측정 없음): 초기치와 비교 */if(!prev&&cur)prev=type&&type.mode==='profile'?{date:rs[0]?rs[0].date:cur.date,value:0,depth:cur.depth,init:true}:{date:rs[0]?rs[0].date:cur.date,value:base0(inst),init:true};}
   else /* 직전 값: 전날 이전의 마지막 측정 (하루 여러 번 측정해도 같은 날 값끼리 비교하지 않음) */for(let k=rs.length-2;k>=0;k--)if(dday(rs[k].date)<dday(cur.date)){prev=rs[k];break;}
   const m=metricOf(inst,type,cur);const c=critOf(inst,type);const rc=rateOf(type);
   const rv=rc?rateVal(inst,type,rs):null;
@@ -1529,7 +1530,7 @@ function vSite(){
   if(!S.sites.length)h+='<div class="card empty"><p>등록된 현장이 없습니다.</p><p><button class="btn pri" onclick="editSite()">+ 새 현장</button> <button class="btn" onclick="loadSample()">예시 데이터 불러오기</button></p></div>';
   h+=`<div class="scards">${list.sort((a,b)=>(a.closed?1:0)-(b.closed?1:0)||info[a.id].due-info[b.id].due).map(s=>{const f=info[s.id],r=f.r;
     return `<div class="scard${s.id===S.cur?' cur':''}${s.closed?' closed':''}"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><div><div class="sname">${esc(s.name)}</div>${s.title&&s.title!==s.name?`<div class="stitle">${esc(s.title)}</div>`:`<a class="stitle miss" onclick="event.stopPropagation();editSite('${s.id}')">✎ 보고서 공사명(정식 명칭) 입력</a>`}<div class="muted">${s.link?`<span style="color:#257de0">🔗 현장관리 앱 연결</span>${s.location?' · ':''}`:''}${esc(s.location||'')}${s.builder?' · '+esc(s.builder):''}</div></div>${s.closed?'<span class="st st9">종료</span>':f.lv>=0?pill(f.lv):pill(9)}</div>
-     <div class="sgrid"><div><span>보고</span><b>제${r.round}회</b></div><div><span>계측 기간</span>${r.start.slice(5)} ~ ${r.end.slice(5)}</div><div><span>보고일</span>${r.date.slice(5)} ${s.closed?'':'('+dueTxt(f.due)+')'}</div>
+     <div class="sgrid"><div><span>보고</span><b>${isMon(s)?monLab(r):`제${r.round}회`}</b></div><div><span>계측 기간</span>${r.start.slice(5)} ~ ${r.end.slice(5)}</div><div><span>보고일</span>${r.date.slice(5)} ${s.closed?'':'('+dueTxt(f.due)+')'}</div>
       <div><span>계측기</span>${f.insts.length}개</div><div><span>이번 회차 측정</span>${f.meas}/${f.act}</div><div><span>최근 측정</span>${f.last?f.last.slice(5):'-'}</div></div>
      ${f.over?`<div class="sover">⚠ 관리기준 초과 ${f.over}개소</div>`:''}${(m=>m.length?`<div class="sover" style="background:#fff7e0;color:#93370d;border-color:#f3c86b;cursor:pointer" onclick="event.stopPropagation();openSite('${s.id}','dash')">⏰ 측정 누락 ${m.length}개소 · ${esc(m.slice(0,4).map(x=>x.name).join(', '))}${m.length>4?' 외':''}</div>`:'')(missOf(s))}
      ${(r.hist||[]).length?`<div class="muted" style="font-size:12px">최근 발행: 제${r.hist[r.hist.length-1].round}회 (${r.hist[r.hist.length-1].date})</div>`:''}
@@ -1574,7 +1575,7 @@ function printDoc(html){let f=$('#bFrame');if(!f){f=document.createElement('ifra
 function summaryHtml(ss){const co=esc(S.settings.company||'');
   const rows=ss.map((s,k)=>{const f=siteInfo(s),r=f.r;const types=S.types.filter(t=>f.insts.some(i=>i.typeId===t.id));
     const bad=f.insts.map(i=>statusOf(i,r.end)).filter(x=>x.level>=1&&x.level<9).map(x=>`${x.inst.no}(${ST[x.level].k})`);
-    return `<tr><td>${k+1}</td><td style="text-align:left">${esc(ttl(s))}</td><td>제${r.round}회</td><td>${r.start} ~ ${r.end}</td><td>${f.insts.length}</td><td>${f.meas}/${f.act}</td><td style="text-align:left">${types.map(t=>esc(t.name)).join(', ')}</td><td><span style="color:${f.lv>=0?STC[f.lv]:'#888'};font-weight:700">${f.lv>=0?ST[f.lv].k:'미측정'}</span></td><td style="text-align:left">${bad.join(', ')||'-'}</td><td>${esc(s.manager||'')}</td></tr>`;}).join('');
+    return `<tr><td>${k+1}</td><td style="text-align:left">${esc(ttl(s))}</td><td>${isMon(s)?monLab(r):`제${r.round}회`}</td><td>${r.start} ~ ${r.end}</td><td>${f.insts.length}</td><td>${f.meas}/${f.act}</td><td style="text-align:left">${types.map(t=>esc(t.name)).join(', ')}</td><td><span style="color:${f.lv>=0?STC[f.lv]:'#888'};font-weight:700">${f.lv>=0?ST[f.lv].k:'미측정'}</span></td><td style="text-align:left">${bad.join(', ')||'-'}</td><td>${esc(s.manager||'')}</td></tr>`;}).join('');
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>전 현장 계측 현황</title><style>@page{size:A4 landscape;margin:14mm}body{font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;color:#191919;-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{font-size:20px;margin:0 0 4px}.m{color:#555;font-size:12px;margin-bottom:12px}table{border-collapse:collapse;width:100%;font-size:11.5px}th,td{border:1px solid #9aa3ad;padding:5px 6px;text-align:center}th{background:#e9edf2;white-space:nowrap}</style></head><body><h1>전 현장 계측 현황</h1><div class="m">${co} · 기준일 ${today()} · ${ss.length}개 현장</div><table><tr><th>No</th><th>공사명</th><th>회차</th><th>계측 기간</th><th>계측기</th><th>회차 측정</th><th>계측 항목</th><th>종합 판정</th><th>관리기준 초과</th><th>담당</th></tr>${rows}</table></body></html>`;}
 function batchSummary(){const ss=bSel().length?bSel():S.sites.filter(s=>!s.closed);printDoc(summaryHtml(ss));}
 function batchNext(){const ss=bSel();if(!ss.length){alert('현장을 고르세요');return;}if(!confirm(`${ss.length}개 현장을 각각 다음 회차로 넘깁니다. 현재 회차는 발행 이력(보관함)에 소견·사진과 함께 기록되고, 새 회차는 소견·현장 사진이 비워집니다.`))return;ss.forEach(advRound);save();closeDlg();render();toast('다음 회차로 넘겼습니다');}
@@ -1793,7 +1794,7 @@ function rCheck(site){const r=rcfg(site),out=[],E=m=>out.push(['err',m]),W=m=>ou
   if(!r.start||!r.end)E('계측 기간이 비어 있습니다.');else if(r.start>r.end)E(`계측 기간 시작(${kdot(r.start)})이 종료(${kdot(r.end)})보다 늦습니다.`);
   if(!r.date)E('보고일이 비어 있습니다.');else if(r.end&&r.date<r.end)W(`보고일(${kdot(r.date)})이 계측 기간 종료(${kdot(r.end)})보다 빠릅니다.`);
   if(r.end&&r.end>today())W(`계측 기간 종료(${kdot(r.end)})가 오늘보다 뒤입니다.`);
-  if(!fin){const h=(r.hist||[]).find(x=>x.round===r.round&&(x.start!==r.start||x.end!==r.end));if(h)W(`${r.round}회는 이미 다른 기간(${kdot(h.start)} ~ ${kdot(h.end)})으로 발행한 회차 번호입니다.`);
+  if(!fin&&!isMon(site)){const h=(r.hist||[]).find(x=>x.round===r.round&&(x.start!==r.start||x.end!==r.end));if(h)W(`${r.round}회는 이미 다른 기간(${kdot(h.start)} ~ ${kdot(h.end)})으로 발행한 회차 번호입니다.`);
     const mx=Math.max(0,...(r.hist||[]).map(x=>+x.round||0));if(mx&&r.round>mx+1)W(`지난 발행이 ${mx}회인데 이번이 ${r.round}회입니다 (회차가 건너뜀).`);}
   if(!ttl(site))E('공사명이 비어 있습니다.');
   if(!site.client)W('발주처가 비어 있어 제출문 표에서 빠집니다.');if(!site.builder)W('시공사가 비어 있어 제출문 표에서 빠집니다.');
@@ -1874,7 +1875,7 @@ function typeBullets0(t,ss,site){if(isFin(site))return finBullets(t,ss,site);
     const vals=meas.map(s=>shownOf(s.inst,t,s.cur));V['범위']=rg(vals,vdec(t));
     {/* 전회 대비 변화량 (금회 − 전회) */const pr=meas.filter(s=>s.prev).map(s=>({d:dday(s.prev.date),v:shownOf(s.inst,t,s.cur)-shownOf(s.inst,t,s.prev)})).filter(x=>isFinite(x.v));
      if(pr.length){const lo=Math.min(...pr.map(x=>x.v)),hi=Math.max(...pr.map(x=>x.v)),ds=[...new Set(pr.map(x=>x.d))];
-       V['전회']=`, ${isMon(site)?'전월':'전회'}${ds.length===1?`(${(+ds[0].slice(5,7))}.${ds[0].slice(8,10)}.)`:''} 대비 변화량은 ${lo===hi?sgn(lo,vdec(t))+u:`${sgn(lo,vdec(t))}${u} ~ ${sgn(hi,vdec(t))}${u}`}`;}else V['전회']='';}V['측정범위']=rg(meas.map(s=>mval(t,+s.cur.value)),vdec(t));
+       V['전회']=`, ${isMon(site)&&meas.every(s=>!s.prev||s.prev.init)?'초기치':`${isMon(site)?'전월':'전회'}${ds.length===1?`(${(+ds[0].slice(5,7))}.${ds[0].slice(8,10)}.)`:''}`} 대비 변화량은 ${lo===hi?sgn(lo,vdec(t))+u:`${sgn(lo,vdec(t))}${u} ~ ${sgn(hi,vdec(t))}${u}`}`;}else V['전회']='';}V['측정범위']=rg(meas.map(s=>mval(t,+s.cur.value)),vdec(t));
     const mx=meas.reduce((p,s)=>Math.abs(shownOf(s.inst,t,s.cur))>Math.abs(shownOf(p.inst,t,p.cur))?s:p);
     V['최대']=`${fmt(shownOf(mx.inst,t,mx.cur),vdec(t))}${u}(${mx.inst.no})`;
     const mr=meas.reduce((p,s)=>Math.abs(s.m||0)>Math.abs(p.m||0)?s:p);V['허용비']=t.basis==='ratio'&&mr.m!=null?`허용치 대비 최대 ${fmt(Math.abs(mr.m),1)}%(${mr.inst.no})`:'';
@@ -2077,7 +2078,7 @@ function ch5Table(t,ss,site){if(isFin(site))return ch5Final(t,ss,site);
     return h;}
   const nc=1+(useH?1:0)+(init?1:0)+(prof?4:2)+1+3+1;
   let h=`<table class="g r5">${r5Cols(nc)}<thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${init?`<th rowspan="2">초기치<br>(${u})</th>`:''}
-   <th colspan="${prof?2:1}">${w.p} ${vh}</th><th colspan="${prof?2:1}">${w.c} ${vh}</th><th rowspan="2">${w.w}<br>변화량<br>(${u})</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr>
+   <th colspan="${prof?2:1}">${isMon(site)&&ss.some(s=>s.prev)&&ss.every(s=>!s.prev||s.prev.init)?'초기치':w.p} ${vh}</th><th colspan="${prof?2:1}">${w.c} ${vh}</th><th rowspan="2">${w.w}<br>변화량<br>(${u})</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr>
    <tr>${prof?`<th>변위<br>(${u})</th><th>깊이</th><th>변위<br>(${u})</th><th>깊이</th>`:`<th>(${u})</th><th>(${u})</th>`}<th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
   ss.forEach((s,j)=>{const i=s.inst;
     const pv=s.prev?shownOf(i,t,s.prev):null,cv=s.cur?shownOf(i,t,s.cur):null;
@@ -2840,7 +2841,7 @@ function buildReport0(site){
     if(LY('roles'))RO.forEach((cells,k)=>{const lv=k+1;m+=`<section class="${(k%2===0)?'pg':''} role">${first&&k===0?CH(CN.ch4,esc(T('ch4'))):''}<div class="role-h lv${Math.min(lv,3)}">${lv}차 관리기준치 초과시 <small>(${lv}단계 : ${['주의','경고','위험'][k]||''}단계)</small></div><table class="g roles"><tr><th>계 측 사</th><th>시 공 사</th></tr><tr><td>${cellH(cells[0])}</td><td>${cellH(cells[1])}</td></tr><tr><th>건설사업관리단</th><th>발 주 처</th></tr><tr><td>${cellH(cells[2])}</td><td>${cellH(cells[3])}</td></tr></table></section>`;});
   }
   /* 제5장 */
-  m+=`<section class="pg">${CH(c5,esc(T('ch5')))}<p class="period">■ 계측기간 : ${kdot(r.start)} ~ ${kdot(r.end)} ${FIN?'(최종)':`(제 ${r.round} 회)`}</p>`;
+  m+=`<section class="pg">${CH(c5,esc(T('ch5')))}<p class="period">■ 계측기간 : ${kdot(r.start)} ~ ${kdot(r.end)} ${FIN?'(최종)':isMon(site)?`(${monLab(r)})`:`(제 ${r.round} 회)`}</p>`;
   types.forEach((t,k)=>{const ss=sts.filter(s=>s.type.id===t.id);const li=insts.filter(i=>i.typeId===t.id&&(!stAt(i,r.end)||stAt(i,r.end)==='부재'));
     m+=`<div class="t5">${SEC(c5+'.'+(k+1),esc(t.name))}${(x=>ss.length<=24?`<div class="kp">${x}</div>`:x)(ch5Table(t,ss,site)+BOX(BUL(opLines(site,t).map(esc))))}${LY('charts5')&&li.length?typeCharts(t,li,r.end,{W:680,H:220,per:8,last:FIN?0:12}).map(c=>`<div class="fig">${c.html}</div>`).join(''):''}</div>`;});
   m+=`<div class="t5">${SEC(c5+'.'+(types.length+1),'종합 분석 소견')}<div class="op">${esc(opinion)}</div></div></section>`;
