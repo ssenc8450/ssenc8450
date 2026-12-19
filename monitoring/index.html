@@ -1560,14 +1560,14 @@ function delInst(id){const i0=S.instruments.find(x=>x.id===id),el=i0&&(typeById(
 function bulkInst(typeId){const t0=typeById(typeId)||S.types[0];
   openDlg('계측기 여러 개 한번에 추가',`<div class="grid2"><label>계측항목<select id="bType" onchange="bulkPrev()">${typeOpts(t0.id)}</select></label><label>번호 앞부분<input id="bP" value="${esc(t0.code)}-" oninput="bulkPrev()"></label>
    <label>시작 번호<input type="number" id="bS" value="${instsOf(S.cur).filter(x=>x.typeId===t0.id).length+1}" oninput="bulkPrev()"></label><label>개수<input type="number" id="bN" value="3" min="1" max="100" oninput="bulkPrev()"></label>
-   <label>설치일<input type="date" id="bD" value="${today()}"></label><label>설치 위치 (모두 같게, 선택)<input id="bL" placeholder="예: 북측 흙막이"></label></div>
+   <label>설치일 <span class="muted" style="font-size:12px">(비우면 미설치)</span><input type="date" id="bD" value=""></label><label>설치 위치 (모두 같게, 선택)<input id="bL" placeholder="예: 북측 흙막이"></label></div>
    <p class="muted">만들어질 번호: <b id="bPrev"></b><br>번호 앞부분을 "SG1-"처럼 바꾸면 SG1-1, SG1-2… 로 만들어집니다. 이미 있는 번호는 건너뜁니다.</p>
    <div class="row" style="justify-content:flex-end"><button class="btn pri" onclick="doBulk()">추가</button></div>`);bulkPrev();}
 function bulkNos(){const n=Math.min(100,+$('#bN').value||0),s=+$('#bS').value||1,p=$('#bP').value;return Array.from({length:n},(_,j)=>p+(s+j));}
 function bulkPrev(){const t=typeById($('#bType').value);if(document.activeElement===$('#bType'))$('#bP').value=t.code+'-';const a=bulkNos();$('#bPrev').textContent=a.length?(a.length>4?a.slice(0,3).join(', ')+' … '+a[a.length-1]:a.join(', ')):'-';}
-function doBulk(){const t=typeById($('#bType').value);let k=0;
-  bulkNos().forEach(no=>{if(S.instruments.some(x=>x.siteId===S.cur&&normKey(x.no)===normKey(no)))return;S.instruments.push({id:uid(),siteId:S.cur,typeId:t.id,no,location:$('#bL').value.trim(),installDate:$('#bD').value,state:'정상',initial:'',design:'',excav:'',depth:t.mode==='profile'?20:'',interval:0.5,crit:null,memo:'',log:[]});k++;});
-  S.sub=S.sub||{};S.sub.inst={type:t.id,id:null};save();closeDlg();render();toast(k+'개 추가됨');}
+function doBulk(){const t=typeById($('#bType').value),bd=$('#bD').value;let k=0;
+  bulkNos().forEach(no=>{if(S.instruments.some(x=>x.siteId===S.cur&&normKey(x.no)===normKey(no)))return;S.instruments.push({id:uid(),siteId:S.cur,typeId:t.id,no,location:$('#bL').value.trim(),installDate:bd,state:bd?'정상':'미설치',initial:'',design:'',excav:'',depth:t.mode==='profile'?20:'',interval:0.5,crit:null,memo:'',log:[]});k++;});
+  S.sub=S.sub||{};S.sub.inst={type:t.id,id:null};save();closeDlg();render();toast(k+'개 추가됨'+(bd?'':' (설치일 없음 → 미설치)'));}
 /* ---------- 현장 ---------- */
 const ttl=st=>(st&&(st.title||st.name))||'';
 const SITE_F=[['name','현장 약칭 * (목록·현장관리 앱에 보이는 짧은 이름)'],['title','공사명 (보고서에 들어가는 정식 명칭)'],['location','공사 위치'],['client','발주처'],['builder','시공사'],['cm','건설사업관리단(감리)'],['excav','굴착 깊이'],['wall','흙막이 공법'],['water','차수 공법'],['support','버팀 공법'],['period','과업 기간'],['manager','계측 담당자'],['freq','보고 주기(일)']];
