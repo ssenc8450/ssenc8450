@@ -2805,6 +2805,10 @@ function dsChart(s,t,until,H){const L=s.insts||(s.inst?[s.inst]:[]);if(!L.length
   if(t.code==='SG'){const U=sgChartU(t),cv=v=>U==='kN'?sgKN(t,v):v;const series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:readsOf(i.id,until).map(r=>[r.date,cv(r.value-base0(i))]).filter(p=>p[1]!=null&&isFinite(p[1]))}));
     const ds=L.map(i=>+i.design||0),lv=full3(t.levels)?t.levels.map(Number):null;const M=sgRange(L,t,U);const crit=ds[0]&&ds.every(d=>d===ds[0])&&lv?lv.map(v=>{const x=sgConv(t,ds[0]*v/100,U);if(x==null)return null;const y=+x.toFixed(2);return Math.abs(y)>M?x:y;}):null;
     return `<div class="dsp-c">${L.length>1?legend(series,null):''}${timeChart({series,crit:crit&&crit.every(x=>x!=null)?crit:null,signed:true,fix:[-M,M,sgStep(U,M)],yTitle:U==='kN'?'축력 (kN)':`응력 (${t.unit})`,unit:U,dec:vdec(t),W:700,H})}</div>`;}
+  /* 지하수위계: 날짜별 수위(측정치) 그대로, 축은 0 ~ −20 m 고정 (양수로 적은 깊이는 지표 아래로 보고 −로 그림) */
+  if(t.code==='W'){const lv=v=>v==null||v===''||!isFinite(+v)?null:(+v>0?-v:+v);const series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:readsOf(i.id,until).map(r=>[r.date,lv(r.value)]).filter(p=>p[1]!=null)}));
+    const mn=Math.min(-20,...series.flatMap(x=>x.pts.map(p=>Math.floor(p[1]/2)*2)));
+    return `<div class="dsp-c">${L.length>1?legend(series,null):''}${timeChart({series,signed:true,fix:[mn,0,2],yTitle:'수위 (m)',unit:'m',dec:2,W:700,H})}</div>`;}
   let series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:readsOf(i.id,until).map(r=>[r.date,metricOf(i,t,r)]).filter(p=>p[1]!=null)}));
   /* 허용치(설계값)가 없어 비율을 못 내면 측정값 그대로 그림 */
   if(!series.some(x=>x.pts.length)){series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:readsOf(i.id,until).map(r=>[r.date,r.value])}));
