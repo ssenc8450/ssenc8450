@@ -559,18 +559,19 @@ export function fillPages(doc) {
     if (els.some(skip)) return;
     const used = p.E - p.S + (p.pre || 0), left = pageH - used;
     log.push([pi + 1, Math.round(used / MMPX), Math.round(left / MMPX)]);
-    if (left < 20 * MMPX || used < pageH * 0.3) return;
+    if (left < 15 * MMPX || used < pageH * 0.45) return;
     let F = left * 0.9 - 8 * MMPX;
     const sec = els[0].closest('section') || doc.body;
     const blockOf = el => { let b = el; while (b.parentElement && b.parentElement !== sec && b.parentElement !== doc.body) b = b.parentElement; return b; };
     const blocks = []; els.forEach(e => { const b = blockOf(e); if (!blocks.includes(b)) blocks.push(b); });
     const rows = []; els.forEach(e => { (e.tagName === 'TR' ? [e] : e.tagName === 'THEAD' ? [] : [...e.querySelectorAll('tbody tr')]).forEach(r => { if (!r.closest('svg') && !skip(r) && !rows.includes(r)) rows.push(r); }); });
     const adds = [];
-    const grow = rows.filter(r => r.querySelector('td'));
+    const grow = rows.filter(r => r.querySelector('td') && !r.querySelector('img,svg,canvas'));
     const gaps = blocks.slice(1);
-    const gp = gaps.length ? Math.min(F * (grow.length ? 0.3 : 1) / gaps.length, 15 * MMPX) : 0;
+    const gp = gaps.length ? Math.min(F * (grow.length ? 0.4 : 1) / gaps.length, 8 * MMPX) : 0;
     gaps.forEach(b => adds.push([b, 'm', gp])); F -= gp * gaps.length;
-    if (grow.length && F > 0) { const per = Math.min(F / grow.length, 45 * MMPX); grow.forEach(r => adds.push([r, 'h', per])); }
+    /* 줄은 조금만(원래 높이의 35%, 최대 5mm) — 그 이상 늘리면 칸이 텅 비어 보여 오히려 안 예쁨 */
+    if (grow.length && F > 0) { const per = Math.min(F / grow.length, 5 * MMPX); grow.forEach(r => adds.push([r, 'h', Math.min(per, r.getBoundingClientRect().height * 0.35)])); }
     const win = doc.defaultView;
     const base = adds.map(([el, k]) => k === 'h' ? el.getBoundingClientRect().height : (() => { const prev = el.previousElementSibling; return Math.max(parseFloat(win.getComputedStyle(el).marginTop) || 0, prev ? parseFloat(win.getComputedStyle(prev).marginBottom) || 0 : 0); })());
     adds.forEach(([el, k, v], i) => { if (k === 'h') el.style.height = (base[i] + v).toFixed(2) + 'px'; else el.style.marginTop = (base[i] + v).toFixed(2) + 'px'; });
