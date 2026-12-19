@@ -2933,7 +2933,7 @@ function buildReport0(site){
    ${SEC(n2+'.1.2','계측항목 선정')}<p class="dash">- 계측배치 위치의 선정기준</p>${BOX(BUL(lines(T('posIntro')).map(esc))+'<ol class="ol">'+lines(T('posList')).map(x=>`<li>${esc(x)}</li>`).join('')+'</ol>')}
    <p class="dash">- 계측항목 선정</p><table class="g sel2"><thead><tr><th style="width:18%">계측기명</th><th>설치목적 및 기대효과</th></tr></thead>${types.map(t=>`<tr><td class="c">${esc(t.name)}</td><td>${esc(t.desc)}</td></tr>`).join('')}</table>
    ${LY('schem')?SCHEM+'<div class="fcap">흙막이 구조물 시공시의 각종 계측기의 설치위치 [예]</div>':''}
-   </section><section class="pg">${SEC(n2+'.1.3','계측기간 및 계측빈도')}${BOX(`<p class="bul"><b>▪ 계측기간</b></p><p class="para">${kdot(r.start)} ~ ${kdot(r.end)}${FIN?' (최종)':isMon(site)?` (${monLab(r)})`:` (제 ${r.round} 회)`}</p><p class="bul"><b>▪ 계측빈도</b></p><p class="para">${cellH(T('freqDesc'))}</p>`)}
+   </section><section class="pg">${SEC(n2+'.1.3','계측빈도')}${BOX(`<p class="para">${cellH(T('freqDesc'))}</p>`)}
    <p class="dash">- 현장적용 계측빈도</p>${(()=>{const rows=String(site.freqText==null?DEF_FREQ:site.freqText).split(/\n/).map(l=>l.split('|').map(x=>x.trim())).filter(a=>a[0]);const grp=[];rows.forEach(a=>{const g=grp.find(x=>x[0]===a[0]);if(g)g[1].push(a[1]||'');else grp.push([a[0],[a[1]||'']]);});
      return `<table class="g half"><thead><tr><th>계 측 항 목</th><th>측 정 빈 도</th></tr></thead>${grp.map(([k,v])=>v.map((x,j)=>`<tr>${j?'':`<td class="c" rowspan="${v.length}">${esc(k)}</td>`}<td class="c">${esc(x)}</td></tr>`).join('')).join('')}</table>`;})()}
    <p class="note">${cellH(T('freqNote'))}</p>
