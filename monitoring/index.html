@@ -201,6 +201,9 @@ function elPairFix(){if(!S||!S.instruments)return false;const T=new Set(S.types.
 const BASIS={change:'초기치 대비 변위량',value:'측정값',ratio:'허용치(설계값) 대비'};
 const STATES=['정상','종료','망실','협의중','부재','미설치'];
 /* 계측기 상태(보고 기준일 until 기준): 종료일이 아직 안 된 보고서에서는 정상으로 봄 */
+/* 설치 협의중 (시공사·건물주 등과 설치 협의) — 설치수량에서 빼고, 소견에 번호와 함께 문장으로 */
+const NEGO='협의중',isNego=i=>i&&i.state===NEGO;
+const negoLine=(nos,memo)=>`${nos.join(', ')} 계측기는 설치 협의 중${memo?`(${memo})`:''}으로, 협의 완료 후 설치하여 측정할 예정이다.`;
 const stAt=(i,until)=>{const st=i.state&&i.state!=='정상'?i.state:null;if(st==='종료'&&i.endDate&&until&&until<i.endDate)return null;return st;};
 const ST=[{k:'안전',i:'●'},{k:'주의',i:'▲'},{k:'경고',i:'◆'},{k:'위험',i:'✖'}];
 const CAT=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'];
@@ -227,7 +230,7 @@ const addDays=(d,n)=>ymd(dt(d)+n*86400000);
 const daysBetween=(a,b)=>Math.round((dt(dday(b))-dt(dday(a)))/864e5);
 const num=v=>{if(v===''||v==null)return null;const n=parseFloat(String(v).replace(/,/g,''));return isFinite(n)?n:null;};
 function fmt(v,d){if(v==null||!isFinite(v))return '-';return Number(v).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});}
-function sgn(v,d){if(v==null||!isFinite(v))return '-';return (v>0?'+':'')+fmt(v,d);}
+function sgn(v,d){if(v==null||!isFinite(v))return '-';const x=fmt(v,d);/* 반올림하면 0인 값은 부호 없이 (-0, +0 방지) */if(/^[-+]?0(\.0+)?$/.test(String(x)))return String(x).replace(/^[-+]/,'');return (v>0?'+':'')+x;}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),1800);}
 const full3=a=>Array.isArray(a)&&a.length===3&&a.every(v=>v!=null&&v!==''&&isFinite(v));
 
@@ -1340,7 +1343,7 @@ function vInst(){
 }
 function typePanel(t,li,site){
   let h=`<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="margin:0 0 4px">${esc(t.name)} <span class="muted">${esc(t.code)} · ${esc(t.unit)}</span></h2>
-    <div class="muted">${esc(t.desc||'')}</div><div style="font-size:13px;margin-top:6px">관리기준: <b>${esc(critText(t))}</b> <span class="muted">(${BASIS[t.basis]})</span> · 계획 ${site.plan[t.id]??'-'} / 설치 ${li.filter(i=>i.state!=='미설치').length}</div>${t.code==='EL'?`<div class="row" style="gap:8px;align-items:center;margin-top:6px;font-size:13px"><span>관리기준 방식 (이 현장)</span><select onchange="elCmSet(this.value)" style="width:auto"><option value="H"${elCm(site.id)==='H'?' selected':''}>옹벽 높이 기준 (H/500·H/250)</option><option value="T"${elCm(site.id)==='T'?' selected':''}>건물경사계와 같게 (1/1,000·1/850·1/500)</option></select></div>${elCm(site.id)==='H'&&elCritMiss(t,site.id)?`<div style="font-size:12.5px;margin-top:6px;color:#b42318">⚠ 관리기준이 없는 계측기는 판정이 「안전」으로만 나옵니다. 계측기 [정보 수정]에서 옹벽 높이 H로 1·2·3차 관리기준을 넣거나, 방식을 「건물경사계와 같게」로 바꾸세요.</div>`:''}`:''}</div>
+    <div class="muted">${esc(t.desc||'')}</div><div style="font-size:13px;margin-top:6px">관리기준: <b>${esc(critText(t))}</b> <span class="muted">(${BASIS[t.basis]})</span> · 계획 ${site.plan[t.id]??'-'} / 설치 ${li.filter(i=>i.state!=='미설치'&&!isNego(i)).length}</div>${t.code==='EL'?`<div class="row" style="gap:8px;align-items:center;margin-top:6px;font-size:13px"><span>관리기준 방식 (이 현장)</span><select onchange="elCmSet(this.value)" style="width:auto"><option value="H"${elCm(site.id)==='H'?' selected':''}>옹벽 높이 기준 (H/500·H/250)</option><option value="T"${elCm(site.id)==='T'?' selected':''}>건물경사계와 같게 (1/1,000·1/850·1/500)</option></select></div>${elCm(site.id)==='H'&&elCritMiss(t,site.id)?`<div style="font-size:12.5px;margin-top:6px;color:#b42318">⚠ 관리기준이 없는 계측기는 판정이 「안전」으로만 나옵니다. 계측기 [정보 수정]에서 옹벽 높이 H로 1·2·3차 관리기준을 넣거나, 방식을 「건물경사계와 같게」로 바꾸세요.</div>`:''}`:''}</div>
     <div class="row" style="justify-content:flex-end"><button class="btn" onclick="editType('${t.id}')">기준 수정</button>${t.mode!=='profile'?`<button class="btn" onclick="gridType='${t.id}';S.sub.input='grid';go('input')">표로 측정값 입력</button>`:''}<button class="btn" onclick="instPrint(${JSON.stringify(li.map(i=>i.id)).replace(/"/g,"'")})">🖨 개별표 출력</button><button class="btn" onclick="bulkInst('${t.id}')">여러 개 추가</button><button class="btn pri" onclick="editInst('','${t.id}')">+ ${esc(t.name)} 추가</button></div></div></div>`;
   if(!li.length)return h+`<div class="card empty">등록된 ${esc(t.name)}가 없습니다. <button class="btn sm pri" onclick="editInst('','${t.id}')">+ 추가</button></div>`;
   h+=`<div class="icards">${li.map(i=>{const s=statusOf(i),v=s.cur?shownOf(i,t,s.cur):null;
@@ -1722,6 +1725,15 @@ function resetAll(){if(!confirm('모든 현장·계측기·측정기록을 삭�
 /* 현장관리 앱 안에서 열렸으면 창을 띄우는 동안 앱의 아래 메뉴(bottomNav)를 숨김 — 저장·삭제 버튼이 가려지지 않게 */
 function appNav(show){try{if(window.parent!==window){const bn=window.parent.document.getElementById('bottomNav');if(bn)bn.style.visibility=show?'visible':'hidden';}}catch(e){}}
 function openDlg(t,h){$('#dlgT').textContent=t;$('#dlgB').innerHTML=h;const d=$('#dlg');if(!d.open)d.showModal();appNav(false);}
+function negoDlg(){const site=curSite();const insts=instsOf(site.id);
+  const h=S.types.filter(t=>insts.some(i=>i.typeId===t.id)).map(t=>`<div style="margin-bottom:10px"><b>${esc(t.name)}</b><div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px">${insts.filter(i=>i.typeId===t.id).map(i=>{const dis=i.state&&i.state!=='정상'&&!isNego(i);return `<label style="display:inline-flex;flex-direction:row;align-items:center;gap:4px;white-space:nowrap${dis?';opacity:.5':''}" title="${dis?'현재 상태: '+esc(i.state):''}"><input type="checkbox" class="ngo" value="${i.id}" style="width:auto;margin:0"${isNego(i)?' checked':''}${dis?' disabled':''}>${esc(i.no)}${dis?` <small>(${esc(i.state)})</small>`:''}</label>`;}).join('')}</div></div>`).join('');
+  openDlg('설치 협의중 계측기 지정',`<p class="muted">시공사·건물주 등과 설치를 협의 중인 계측기를 체크하세요. 체크한 계측기는 설치수량에서 빠지고, 결과표에 「설치 협의 중」, 항목별·종합 소견에 「○○ 계측기는 설치 협의 중으로, 협의 완료 후 설치하여 측정할 예정이다.」가 들어갑니다. 협의가 끝나면 체크를 풀면 됩니다.</p>
+   <label>협의 내용 (선택, 소견 괄호 안에 들어감 · 예: 시공사 측 요청)<input id="ngoM" value="${esc((insts.find(isNego)||{}).ngoM||'')}" placeholder="비우면 넣지 않음"></label><div style="margin-top:10px;max-height:52vh;overflow:auto">${h}</div>
+   <div class="row" style="margin-top:12px"><button class="btn pri" onclick="negoSave()">저장</button><button class="btn" onclick="closeDlg()">취소</button></div>`);}
+function negoSave(){const site=curSite();const on=new Set([...document.querySelectorAll('.ngo:checked:not(:disabled)')].map(x=>x.value)),m=$('#ngoM').value.trim();
+  instsOf(site.id).forEach(i=>{if(on.has(i.id)){if(!isNego(i)){i.state=NEGO;(i.log=i.log||[]).push({id:uid(),date:today(),text:'설치 협의중'+(m?` (${m})`:'')});}if(m){i.memo=m;i.ngoM=m;}}
+    else if(isNego(i)){i.state='정상';if(i.ngoM&&i.memo===i.ngoM)i.memo='';delete i.ngoM;(i.log=i.log||[]).push({id:uid(),date:today(),text:'설치 협의 완료'});}});
+  save();closeDlg();render();toast(on.size?`설치 협의중 ${on.size}개 — 소견에 반영됩니다`:'설치 협의중 계측기 없음');}
 function closeDlg(){$('#dlg').close();}
 {const hook=()=>{const d=$('#dlg');if(d&&!d._nav){d._nav=1;d.addEventListener('close',()=>appNav(!document.querySelector('dialog[open]')));}};hook();document.addEventListener('DOMContentLoaded',hook);}
 function download(name,data,type){const b=new Blob([data],{type:type||'text/plain'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
@@ -1760,6 +1772,7 @@ function vReport(){stampFix();setTimeout(mapFix,50);{const s0=curSite(),a=s0&&(s
     ${[0,1,2,3].map(k=>{const p=r.photos[k]||{};return slot(p.img,p.cap,`pickImage(d=>{rSave();const r=rcfg(curSite());r.photos[${k}]=Object.assign(r.photos[${k}]||{},{img:d});save();vReport();})`,`rSave();rcfg(curSite()).photos[${k}]=null;save();vReport()`,'rCap'+k);}).join('')}</div></div>
    <div class="card"><h2>제5장 계측 결과 소견</h2><p class="muted">항목별 분석 소견(▪ 한 줄에 한 항목)은 <b>기본 문구</b>에 이번 측정값을 넣어 자동으로 채워집니다. 이번 회차만 고치려면 아래에서 바로 고치세요. 매번 쓰는 문구 자체를 바꾸려면 <a href="#" onclick="event.preventDefault();rSave();S.sub=S.sub||{};S.sub.admin='types';go('admin')">⚙ 관리자 › 계측항목·관리기준</a>에서 항목별로 고치고 저장하세요.</p>
     ${types.map(t=>{const g=opGen(site,t),o=r.ops&&r.ops[t.id],ed=o!=null&&o.trim();return `<label style="display:block;margin-bottom:10px"><span class="row" style="justify-content:space-between"><b>${esc(t.name)} 분석 소견</b>${t.code==='EL'?` <select style="width:auto;display:inline-block;padding:2px 6px;margin-left:6px;font-size:13px" title="소견의 대상" onchange="elTgSet(this.value)">${EL_TG.map(v=>`<option${elTg(site.id)===v?' selected':''}>${v}</option>`).join('')}</select> <select style="width:auto;display:inline-block;padding:2px 6px;font-size:13px" title="공사 종류" onchange="elWkSet(this.value)">${EL_WK.map(v=>`<option value="${v}"${elWk(site.id)===v?' selected':''}>${v||'공사 종류 없음'}</option>`).join('')}</select>`:''}<span class="muted" id="opst_${t.id}">${ed?'✎ 이번 회차 직접 수정함':'기본 문구 자동'}</span></span><textarea data-op="${t.id}" data-gen="${esc(g)}" style="min-height:110px">${esc(ed?sgFix(t,o):g)}</textarea>${ed?`<button class="btn sm" style="margin-top:4px" onclick="event.preventDefault();delete rcfg(curSite()).ops['${t.id}'];save();vReport()">↺ 기본 문구로 되돌리기</button>`:''}</label>`;}).join('')}
+    <div class="row" style="align-items:center;margin:4px 0 12px"><button class="btn" onclick="rSave();negoDlg()">🤝 설치 협의중 계측기 지정</button><span class="muted" style="font-size:12.5px">${(()=>{const n=instsOf(site.id).filter(isNego);return n.length?'협의중: '+esc(n.map(i=>i.no).join(', ')):'시공사·건물주 등과 설치 협의 중인 계측기를 고르면 항목별 소견과 종합 소견에 번호와 함께 들어갑니다.';})()}</span></div>
     <h3>종합 분석 소견</h3><textarea id="rOp" style="min-height:140px" placeholder="비워두면 자동 작성된 소견이 들어갑니다">${esc(opClean(r.opinion,site))}</textarea>
     <div class="row" style="margin-top:8px"><button class="btn" onclick="rSave();$('#rOp').value=autoOpinion(curSite());rSave();rPreview()">✨ 종합 소견 자동 작성</button></div></div>
    ${roundCard(site)}<div class="card"><div id="rChk"></div><div class="row"><button class="btn" onclick="rPreview()">↻ 미리보기</button><button class="btn pri" onclick="rPdf()">📄 PDF 받기</button><button class="btn" onclick="rPrint()">🖨 인쇄</button><button class="btn" onclick="rHtml()">HTML 저장</button><button class="btn" onclick="rHwpx()">📝 한글(HWPX) 저장</button><button class="btn pri" onclick="rAll()">📦 이번 회차 전부 받기 (한글+엑셀)</button><button class="btn" onclick="dsDialog()">📊 엑셀 데이터시트 (회사 양식)</button><button class="btn" onclick="rCsv()">엑셀(CSV) 저장</button><span style="flex:1"></span>${isFin(site)?'':`<button class="btn" onclick="rNext()">${isMon(site)?'다음 달로 ›':'다음 회차로 ›'}</button>`}</div>
@@ -1869,7 +1882,8 @@ function typeBullets0(t,ss,site){if(isFin(site))return finBullets(t,ss,site);
     const v=ss.filter(s=>s.cur).map(s=>shownOf(s.inst,t,s.cur)).filter(x=>x!=null&&isFinite(x));
     return [`${t.name} ${nSpots(t,ss.map(s=>s.inst))}개소는 계측이 모두 종료되었으며, ${t.basis==='value'?'최종 측정 '+nm:'초기치 대비 최종 '+nm}은 ${v.length?rg(v,vdec(t)):'-'}로 나타났다.`,
       `계측 종료 : ${ss.map(s=>s.inst.no+(s.inst.endDate?`(${s.inst.endDate})`:'')).join(', ')}`];}
-  const nA=nSpots(t,ss.map(s=>s.inst)),nL=nSpots(t,ss.filter(s=>s.state!=='종료').map(s=>s.inst));
+  const ngo=ss.filter(s=>isNego(s.inst));if(ss.length&&ngo.length===ss.length){const g={};ngo.forEach(s=>(g[s.inst.memo||'']=g[s.inst.memo||'']||[]).push(s.inst.no));return Object.keys(g).map(m=>negoLine(g[m],m));}
+  const nA=nSpots(t,ss.filter(s=>!isNego(s.inst)).map(s=>s.inst)),nL=nSpots(t,ss.filter(s=>s.state!=='종료'&&!isNego(s.inst)).map(s=>s.inst));
   const V={'대상':elTg(site&&site.id),'공사':elWkS(site&&site.id),'항목':t.name,'개소':ended.length?`${nA}개소 중 ${nL}`:nA,'측정개소':meas.length,'금주':w.c,'주간':w.w,'목적':t.goal||'계측 대상의 거동을'};
   if(meas.length){
     const vals=meas.map(s=>shownOf(s.inst,t,s.cur));V['범위']=rg(vals,vdec(t));
@@ -1888,7 +1902,7 @@ function typeBullets0(t,ss,site){if(isFin(site))return finBullets(t,ss,site);
     if(!meas.length&&NEED.test(x)){if(!noData){noData=true;L.push('금회 계측 기간 중 측정된 자료가 없다.');}return;}
     L.push(x.replace(/\{([^{}]+)\}/g,(m0,k)=>k in V?String(V[k]):m0).replace(/\(\s*\)/g,'').replace(/\s{2,}/g,' ').replace(/\s+([,.])/g,'$1'));});
   const byState={};ss.filter(s=>s.state).forEach(s=>{(byState[s.state+'|'+(s.inst.memo||'')]=byState[s.state+'|'+(s.inst.memo||'')]||[]).push(s.inst.no);});
-  Object.keys(byState).forEach(k=>{const [st,memo]=k.split('|');if(st==='종료'){L.push(`계측 종료 : ${byState[k].map(no=>{const i=ss.find(s=>s.inst.no===no).inst;return no+(i.endDate?`(${i.endDate})`:'');}).join(', ')}${memo?` — ${memo}`:''}`);return;}L.push(`${byState[k].join(', ')} ${memo?memo:st}${memo&&!memo.includes(st)?` (${st})`:''}`);});
+  Object.keys(byState).forEach(k=>{const [st,memo]=k.split('|');if(st===NEGO){L.push(negoLine(byState[k],memo));return;}if(st==='종료'){L.push(`계측 종료 : ${byState[k].map(no=>{const i=ss.find(s=>s.inst.no===no).inst;return no+(i.endDate?`(${i.endDate})`:'');}).join(', ')}${memo?` — ${memo}`:''}`);return;}L.push(`${byState[k].join(', ')} ${memo?memo:st}${memo&&!memo.includes(st)?` (${st})`:''}`);});
   return L;
 }
 /* 이번 회차 보고서에 들어갈 항목 소견(직접 고친 것이 있으면 그것) */
@@ -1915,7 +1929,8 @@ function autoOpinion(site){if(isFin(site))return finOpinion(site);
     const v=a.map(s=>shownOf(s.inst,t,s.cur)).filter(x=>x!=null&&isFinite(x));if(!v.length)return;const lo=Math.min(...v),hi=Math.max(...v);
     L.push(`   - ${t.name} : ${lo===hi?fmt(lo,vdec(t))+vunit(t):`${fmt(lo,vdec(t))}${vunit(t)} ~ ${fmt(hi,vdec(t))}${vunit(t)}`}`);});
   const fin=sts.filter(s=>s.state==='종료');if(fin.length){L.push(`${k++}. 계측 종료 계측기 : ${spotNames(fin.map(s=>s.inst)).map(n=>{const i=fin.find(s=>s.inst.no===n||elBase(s.inst.no)===n&&typeById(s.inst.typeId).code==='EL').inst;const d=i.endDate;return n+(d?'('+d+')':'');}).join(', ')}`);}
-  const lost=sts.filter(s=>s.state&&s.state!=='종료');if(lost.length)L.push(`${k++}. 망실·협의중 등 측정 불가 계측기 : ${spotNames(lost.map(s=>s.inst)).map(n=>{const s=lost.find(x=>x.inst.no===n||elBase(x.inst.no)===n&&typeById(x.inst.typeId).code==='EL');return n+'('+s.state+')';}).join(', ')}`);
+  const ngo=sts.filter(s=>s.state===NEGO);if(ngo.length){const ms=[...new Set(ngo.map(s=>s.inst.memo||''))];L.push(`${k++}. ${negoLine(spotNames(ngo.map(s=>s.inst)),ms.length===1?ms[0]:'')}`);}
+  const lost=sts.filter(s=>s.state&&s.state!=='종료'&&s.state!==NEGO);if(lost.length)L.push(`${k++}. 망실 등 측정 불가 계측기 : ${spotNames(lost.map(s=>s.inst)).map(n=>{const s=lost.find(x=>x.inst.no===n||elBase(x.inst.no)===n&&typeById(x.inst.typeId).code==='EL');return n+'('+s.state+')';}).join(', ')}`);
   if(T('opEnd').trim())L.push(`${k++}. ${T('opEnd').trim()}`);
   return L.join('\n');
 }
@@ -2084,7 +2099,7 @@ function ch5Table(t,ss,site){if(isFin(site))return ch5Final(t,ss,site);
     const pv=s.prev?shownOf(i,t,s.prev):null,cv=s.cur?shownOf(i,t,s.cur):null;
     h+=`<tr${s.level>=1&&s.level<9?' class="hl"':''}><td class="c"><b>${esc(i.no)}</b></td>${useH?`<td class="c">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}${init?`<td class="n">${i.initial===''||i.initial==null?'-':fmt(+i.initial,d)}</td>`:''}`;
     if(s.state==='종료'){const lv=s.cur?shownOf(i,t,s.cur):null;h+=prof?`<td class="n">${fmt(lv,d)}</td><td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td><td></td><td></td><td class="c">-</td>`:`<td class="n">${fmt(lv,d)}</td><td></td><td class="c">-</td>`;}
-    else if(s.state)h+=`<td class="c st-cell" colspan="${prof?5:3}">${esc(s.state)}</td>`;
+    else if(s.state)h+=`<td class="c st-cell" colspan="${prof?5:3}">${esc(s.state===NEGO?'설치 협의 중':s.state)}</td>`;
     else h+=prof?`<td class="n">${fmt(pv,d)}</td><td class="c">${s.prev?'-'+s.prev.depth+'m':'-'}</td><td class="n">${fmt(cv,d)}</td><td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td><td class="n">${s.cur&&s.prev?sgn(cv-pv,d):'-'}</td>`
       :`<td class="n">${fmt(pv,d)}</td><td class="n">${fmt(cv,d)}${s.cur&&s.cur.date<rcfg(site).start?'*':''}</td><td class="n">${s.cur&&s.prev?sgn(cv-pv,d):'-'}</td>`;
     if(!merge)h+=critStr(s).map(x=>`<td class="c">${x}</td>`).join('');
@@ -2828,8 +2843,8 @@ function buildReport0(site){
   let tp=0,ti=0;
   m+=`<section class="pg">${CH(n3,esc(T('ch3')))}${H2(n3+'.1 계측기 계획수량 및 설치현황')}${SEC(n3+'.1.1','계측기 설치수량')}
    <table class="g qty"><thead><tr><th>구 분</th><th>계 측 항 목</th><th>계 획 수 량<br>(개소)</th><th>설 치 수 량<br>(개소)</th><th>잔 여 수 량<br>(개소)</th><th>운 용 현 황</th></tr></thead>`+
-   qTypes.map((t,j)=>{const li=insts.filter(i=>i.typeId===t.id);const inst=nSpots(t,li.filter(i=>i.state!=='미설치'));const plan=site.plan[t.id]!=null?+site.plan[t.id]:nSpots(t,li);tp+=plan;ti+=inst;
-     const bad={};li.forEach(i=>{const st=stAt(i,r.end);if(st&&st!=='미설치')(bad[st]=bad[st]||[]).push(i.no);});
+   qTypes.map((t,j)=>{const li=insts.filter(i=>i.typeId===t.id);const inst=nSpots(t,li.filter(i=>i.state!=='미설치'&&!isNego(i)));const plan=site.plan[t.id]!=null?+site.plan[t.id]:nSpots(t,li);tp+=plan;ti+=inst;
+     const bad={};li.forEach(i=>{const st=stAt(i,r.end);if(st&&st!=='미설치')(bad[st===NEGO?'설치 협의 중':st]=bad[st===NEGO?'설치 협의 중':st]||[]).push(i.no);});
      return `<tr>${j?'':`<td class="c" rowspan="${qTypes.length+1}">계 측</td>`}<td class="c">${esc(t.name)}</td><td class="c">${plan}</td><td class="c">${inst}</td><td class="c">${Math.max(0,plan-inst)}</td><td class="c"><small>${Object.keys(bad).map(k=>`${k} : ${bad[k].join(', ')}`).join('<br>')||'-'}</small></td></tr>`;}).join('')+
    `<tr class="tot"><td class="c">합 계</td><td class="c">${tp}</td><td class="c">${ti}</td><td class="c">${Math.max(0,tp-ti)}</td><td></td></tr></table><p class="note">${cellH(T(FIN?'qtyNoteF':'qtyNote'))}</p>`;
   if(LY('inst312'))m+=`${SEC(n3+'.1.2','계측기 현황')}<table class="g sm"><thead><tr><th>계측항목</th><th>관리번호</th><th>설치위치</th><th>설치일</th><th>상태</th></tr></thead>`+
@@ -3250,7 +3265,7 @@ function pSave(){const site=curSite();if(!site||!$('#pTo'))return;const P=pdocOf
   P.freqs=[0,1,2].map(k=>[($('#pPh'+k)||{value:''}).value.trim(),($('#pFq'+k)||{value:''}).value.trim()]);
   site.plan=site.plan||{};document.querySelectorAll('[id^="pq_"]').forEach(el=>{const id=el.id.slice(3),v=el.value.trim();if(v==='')delete site.plan[id];else site.plan[id]=Math.max(0,+v||0);});save();}
 /* 고르기 목록 — 휴대폰(특히 앱 안 화면)에서 datalist가 눌리지 않아 직접 만든 선택 창 */
-const OPTS={ph:['굴착 공사 중','굴착 완료 후','해체 공사 중','해체 완료 후','구조물 공사 중','되메움 후','공사 전 기간'],fq:['주 1회','주 2회','주 3회','매일 1회','월 1회','자동화 (실시간)','자동화 (1시간 간격)'],nt:['수동 계측','자동화 계측','수동 + 자동화 계측']};
+const OPTS={ph:['굴착 공사 중','굴착 완료 후','해체 공사 중','해체 완료 후','구조물 공사 중','되메움 후','공사 전 기간'],fq:['주 1회','주 2회','주 3회','매일 1회','월 1회','자동화 (실시간)','자동화 (1시간 간격)'],nt:['수동 계측','자동화 계측','수동 + 자동화 계측','설치 협의 중']};
 function optPick(id,key){const el=$('#'+id);if(!el)return;if(document.activeElement)document.activeElement.blur();let o=$('#optP');if(o)o.remove();
   o=document.createElement('div');o.id='optP';o.style.cssText='position:fixed;inset:0;z-index:40;background:rgba(15,23,42,.35);display:flex;align-items:center;justify-content:center;padding:16px';
   o.innerHTML=`<div style="background:#fff;border-radius:14px;min-width:240px;max-width:360px;width:100%;max-height:80vh;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.25)">${OPTS[key].map(v=>`<button type="button" data-v="${esc(v)}" style="display:block;width:100%;text-align:left;padding:14px 18px;border:0;border-bottom:1px solid #eef0f3;background:${el.value===v?'#eef4ff':'#fff'};font-size:16px;cursor:pointer">${esc(v)}</button>`).join('')}<button type="button" data-x="1" style="display:block;width:100%;padding:12px;border:0;background:#f9fafb;color:#475467;font-size:14px;cursor:pointer">닫기 (직접 입력은 칸에 쓰세요)</button></div>`;
