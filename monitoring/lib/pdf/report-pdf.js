@@ -86,7 +86,7 @@ function paginate(doc, g, mode) {
   let cur = null;
   const open = (S, pre) => { cur = { S, pre: pre || 0, preEl: null, items: [] }; pages.push(cur); };
   for (const it of items) {
-    if (it.brk) { cur = null; continue; }
+    if (it.brk) { if (cur) cur.endSec = true; cur = null; continue; }
     if (it.land != null) { pages.push({ land: it.land }); cur = null; continue; }
     if (!cur) open(it.top);
     const cap = pageH - cur.pre;
@@ -104,6 +104,7 @@ function paginate(doc, g, mode) {
     }
     cur.items.push(it);
   }
+  if (cur) cur.endSec = true;
   // 쪽마다 흐름 범위
   pages.forEach(p => { if (p.items) { p.E = Math.max(...p.items.map(i => i.bottom)); p.decos = decos.filter(d => { const r = d.getBoundingClientRect(); return r.bottom > p.S + 0.5 && r.top < p.E - 0.5; }); } });
   if (mode === 'land') {
@@ -532,4 +533,47 @@ function alignGlyf(u8) {
     out.set(d, off); off = pad4(off + d.length);
   });
   return out;
+}
+
+/* ───────── 쪽 채우기 ─────────
+   1) 표마다 줄 높이를 같게 (가장 높은 줄에 맞춤 — 너무 차이 나는 표는 그대로)
+   2) 장(구역)의 마지막 쪽에 빈 곳이 많이 남으면 그 쪽의 표 줄을 조금 높이고 덩어리 사이를 넓혀 쪽을 채움
+   인쇄 규칙(@media print → all)이 적용된, 인쇄 본문 폭(178mm)의 문서에서 불러야 함 */
+export function fillPages(doc) {
+  const g = { W: 210, H: 297, t: 26, r: 16, b: 16, l: 16 }, pageH = (g.H - g.t - g.b) * MMPX;
+  const skip = el => el.closest('.cover,.dsp,.toc,.submit,.apx-cover,.plan-pg.land,.nofill');
+  const bodyRows = t => [...t.tBodies].flatMap(b => [...b.rows]);
+  [...doc.querySelectorAll('table')].forEach(t => {
+    if (skip(t) || t.closest('svg') || t.querySelector('table')) return;
+    const rs = bodyRows(t).filter(r => !r.querySelector('[rowspan]:not([rowspan="1"])') && r.cells.length);
+    if (rs.length < 2) return;
+    const hs = rs.map(r => r.getBoundingClientRect().height), mx = Math.max(...hs), mn = Math.min(...hs);
+    if (mx - mn < 1 || mx > mn * 2.6 || mx > 22 * MMPX) return;
+    rs.forEach(r => { r.style.height = mx.toFixed(2) + 'px'; });
+  });
+  const pages = paginate(doc, g, 'main');
+  const log = [];
+  pages.forEach((p, pi) => {
+    if (!p.items || !p.items.length || (p === pages[pages.length - 1] && !p.endSec)) return;
+    const els = p.items.map(i => i.el).filter(Boolean);
+    if (els.some(skip)) return;
+    const used = p.E - p.S + (p.pre || 0), left = pageH - used;
+    log.push([pi + 1, Math.round(used / MMPX), Math.round(left / MMPX)]);
+    if (left < 20 * MMPX || used < pageH * 0.3) return;
+    let F = left * 0.9 - 8 * MMPX;
+    const sec = els[0].closest('section') || doc.body;
+    const blockOf = el => { let b = el; while (b.parentElement && b.parentElement !== sec && b.parentElement !== doc.body) b = b.parentElement; return b; };
+    const blocks = []; els.forEach(e => { const b = blockOf(e); if (!blocks.includes(b)) blocks.push(b); });
+    const rows = []; els.forEach(e => { (e.tagName === 'TR' ? [e] : e.tagName === 'THEAD' ? [] : [...e.querySelectorAll('tbody tr')]).forEach(r => { if (!r.closest('svg') && !skip(r) && !rows.includes(r)) rows.push(r); }); });
+    const adds = [];
+    const grow = rows.filter(r => r.querySelector('td'));
+    const gaps = blocks.slice(1);
+    const gp = gaps.length ? Math.min(F * (grow.length ? 0.3 : 1) / gaps.length, 15 * MMPX) : 0;
+    gaps.forEach(b => adds.push([b, 'm', gp])); F -= gp * gaps.length;
+    if (grow.length && F > 0) { const per = Math.min(F / grow.length, 45 * MMPX); grow.forEach(r => adds.push([r, 'h', per])); }
+    const win = doc.defaultView;
+    const base = adds.map(([el, k]) => k === 'h' ? el.getBoundingClientRect().height : (() => { const prev = el.previousElementSibling; return Math.max(parseFloat(win.getComputedStyle(el).marginTop) || 0, prev ? parseFloat(win.getComputedStyle(prev).marginBottom) || 0 : 0); })());
+    adds.forEach(([el, k, v], i) => { if (k === 'h') el.style.height = (base[i] + v).toFixed(2) + 'px'; else el.style.marginTop = (base[i] + v).toFixed(2) + 'px'; });
+  });
+  return log;
 }

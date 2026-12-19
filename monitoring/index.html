@@ -1849,7 +1849,7 @@ function drawCard(site){return `   <h3>1.2.2 과업대상 구간 (위치도) · 
 function rSave(){const r=rcfg(curSite());if(!$('#rRound'))return;if($('#rAddr')){const v=$('#rAddr').value.trim(),old=curSite().location||'';if(v)curSite().location=v;else delete curSite().location;if(v&&v!==old)setTimeout(addrComplete,0);}if($('#frqEd'))frqSave(true);if($('#rTitle')){const v=$('#rTitle').value.trim();if(v)curSite().title=v;else delete curSite().title;}r.round=+$('#rRound').value||1;r.start=$('#rStart').value;r.end=$('#rEnd').value;r.date=$('#rDate').value;if($('#rPeOn')){r.peOn=$('#rPeOn').checked;const pn=$('#rPeName').value.trim();if(pn)r.peName=pn;else delete r.peName;}r.opinion=$('#rOp').value;
   r.ops=r.ops||{};document.querySelectorAll('[data-op]').forEach(el=>{const id=el.dataset.op;if(el.value.trim()===el.dataset.gen.trim()){delete r.ops[id];}else if(!el.value.trim()){delete r.ops[id];}else{r.ops[id]=el.value;}if(!(id in r.ops))delete r.notes[id];});
   [0,1,2,3].forEach(k=>{const el=$('#rCap'+k);if(el&&r.photos[k])r.photos[k].cap=el.value;else if(el&&el.value){r.photos[k]={cap:el.value};}});save();}
-function rPreview(){rSave();const site=curSite(),r=rcfg(site);document.querySelectorAll('[data-op]').forEach(el=>{const id=el.dataset.op;if(r.ops&&r.ops[id]!=null){const st=$('#opst_'+id);if(st)st.textContent='✎ 이번 회차 직접 수정함';return;}const t=typeById(id);if(!t)return;const g=opGen(site,t);el.dataset.gen=g;el.value=g;});$('#rFrame').srcdoc=buildReport(site);const c=$('#rChk');if(c)c.innerHTML=rChkHtml(site);}
+function rPreview(){rSave();const site=curSite(),r=rcfg(site);document.querySelectorAll('[data-op]').forEach(el=>{const id=el.dataset.op;if(r.ops&&r.ops[id]!=null){const st=$('#opst_'+id);if(st)st.textContent='✎ 이번 회차 직접 수정함';return;}const t=typeById(id);if(!t)return;const g=opGen(site,t);el.dataset.gen=g;el.value=g;});{const h=buildReport(site),tok=++RFT;$('#rFrame').srcdoc=h;RFILL=fillHtml(h).then(x=>{if(tok===RFT&&x!==h)$('#rFrame').srcdoc=x;});}const c=$('#rChk');if(c)c.innerHTML=rChkHtml(site);}
 /* 제출 전 점검: 보고서를 만들기 전에 빠뜨리기 쉬운 것 (err = 꼭 고칠 것, warn = 확인할 것) */
 function rCheck(site){const r=rcfg(site),out=[],E=m=>out.push(['err',m]),W=m=>out.push(['warn',m]),fin=isFin(site);
   if(!r.start||!r.end)E('계측 기간이 비어 있습니다.');else if(r.start>r.end)E(`계측 기간 시작(${kdot(r.start)})이 종료(${kdot(r.end)})보다 늦습니다.`);
@@ -1876,7 +1876,17 @@ function rChkHtml(site){const L=rCheck(site);if(!L.length)return '<div class="ch
 /* 파일을 만들기 전에: 고칠 것·확인할 것이 있으면 목록을 보여주고 계속할지 묻기 */
 function rGate(){const site=curSite(),L=rCheck(site),c=$('#rChk');if(c)c.innerHTML=rChkHtml(site);if(!L.length)return true;
   return confirm('제출 전 점검\n\n'+L.map(([k,m])=>(k==='err'?'⛔ ':'⚠ ')+m).join('\n')+'\n\n그래도 만들까요?');}
-function rPrint(){rPreview();if(!rGate())return;const f=$('#rFrame');setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print();},500);}
+async function rPrint(){rPreview();if(!rGate())return;const f=$('#rFrame');await RFILL;await new Promise(ok=>{let d=0;const go=()=>{if(d)return;d=1;ok();};f.onload=()=>{f.onload=null;go();};setTimeout(go,1500);});setTimeout(()=>{f.contentWindow.focus();f.contentWindow.print();},300);}
+/* 쪽 채우기: 인쇄 폭으로 몰래 배치해 재고(표 줄 높이 같게 · 장 마지막 쪽의 빈 곳을 채움) 그 결과(인라인 높이·간격)를 붙인 HTML을 돌려줌 */
+let RFT=0,RFILL=Promise.resolve(),FILLMOD=null;
+const fillMod=()=>FILLMOD||(FILLMOD=import(new URL('lib/pdf/report-pdf.js',location.href).href).catch(e=>{FILLMOD=null;throw e;}));
+async function fillHtml(html){try{const mod=await fillMod();if(!mod.fillPages)return html;
+  const h=html.replace(/@media print\{/g,'@media all{').replace(/@media screen\{/g,'@media not all{').replace('</head>','<style>html,body{margin:0!important;padding:0!important;background:#fff!important;width:178mm}section{margin:0!important;box-shadow:none!important}</style></head>');
+  const f=document.createElement('iframe');f.style.cssText='position:fixed;left:-14000px;top:0;width:178mm;height:1200px;border:0;visibility:visible';document.body.appendChild(f);
+  try{await new Promise(ok=>{f.onload=ok;f.srcdoc=h;});const doc=f.contentDocument;try{await doc.fonts.ready;}catch(e){}
+    await Promise.all([...doc.images].map(im=>im.complete?0:new Promise(ok=>{im.onload=im.onerror=ok;})));await new Promise(ok=>setTimeout(ok,80));
+    mod.fillPages(doc);const b=doc.body.innerHTML;return html.replace(/<body>[\s\S]*<\/body>/,()=>'<body>'+b+'</body>');}finally{f.remove();}}
+  catch(e){console.warn('쪽 채우기 실패',e);return html;}}
 /* 파일 이름: (N회차)현장명-(주)신성이앤씨  ·  최종보고서는 (최종)현장명-(주)신성이앤씨 */
 function rName(site,ext){const r=rcfg(site),bad=/[\\/:*?"<>|]/g,co=(S.settings.company||'(주)신성이앤씨').replace(/㈜/g,'(주)').trim(),nm=(site.name||ttl(site)||'현장').trim();
   if(PLANMODE)return `(계측관리계획서)${nm}-${(planCo(site).name||co).replace(/㈜/g,'(주)').trim()}`.replace(bad,'_')+'.'+ext;
@@ -2718,7 +2728,7 @@ async function reportPdf(site,onProgress){const K=await pdfKit();
     await new Promise(ok=>{f.onload=ok;f.srcdoc=h;});const doc=f.contentDocument;
     if(land)[...doc.querySelectorAll('section')].forEach(x=>{if(!x.matches('.plan-pg.land'))x.remove();});
     try{await doc.fonts.load('400 12px PdfF');await doc.fonts.load('700 12px PdfF');await doc.fonts.ready;}catch(e){}
-    await Promise.all([...doc.images].map(im=>im.complete?0:new Promise(ok=>{im.onload=im.onerror=ok;})));await new Promise(ok=>setTimeout(ok,300));return f;};
+    await Promise.all([...doc.images].map(im=>im.complete?0:new Promise(ok=>{im.onload=im.onerror=ok;})));await new Promise(ok=>setTimeout(ok,300));if(!land&&K.mod.fillPages)try{K.mod.fillPages(doc);}catch(e){console.warn(e);}return f;};
   const f1=await mk(178,false);let f2=null;
   try{if(f1.contentDocument.querySelector('.plan-pg.land'))f2=await mk(269,true);
     return await K.mod.reportToPdf(f1.contentDocument,{PDFLib:window.PDFLib,fontkit:window.fontkit,fonts:{r:K.r,b:K.b},landDoc:f2&&f2.contentDocument,head,foot,title:rName(site,'').slice(0,-1),creator:S.settings.company||'',onProgress});}
@@ -3320,7 +3330,7 @@ function optPick(id,key){const el=$('#'+id);if(!el)return;if(document.activeElem
   o.addEventListener('click',e=>{const b=e.target.closest('button');if(e.target===o||(b&&b.dataset.x)){o.remove();return;}if(b&&b.dataset.v!=null){el.value=b.dataset.v;o.remove();el.dispatchEvent(new Event('change'));}});
   document.body.appendChild(o);}
 async function pPrint(){pSave();await ptLocal();const f=$('#pFrame');if(!f)return;f.onload=()=>{f.onload=null;setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print();}catch(e){alert('인쇄 창을 열지 못했습니다. [PDF 받기]로 받아 인쇄해 주세요.');}},600);};pPreview();}
-async function pPreview(){const site=curSite(),f=$('#pFrame');if(!site||!f)return;await planRot(site);f.srcdoc=withPlan(()=>buildReport(site));}
+async function pPreview(){const site=curSite(),f=$('#pFrame');if(!site||!f)return;await planRot(site);f.srcdoc=await fillHtml(withPlan(()=>buildReport(site)));}
 async function pOut(kind){pSave();const site=curSite();if(!site)return;await ptLocal();await planRot(site);progShow('계측관리계획서',kind==='pdf'?'PDF 만드는 중…':'한글 파일 만드는 중…',null);
   try{await withPlan(async()=>{if(kind==='pdf'){const u8=await pdfMake(site);download(rName(site,'pdf'),u8,'application/pdf');}else{const u8=await reportHwpx(site);download(rName(site,'hwpx'),u8,'application/hwp+zip');}});toast('저장했습니다');}
   catch(e){console.error(e);alert('계획서를 만들지 못했습니다: '+(e&&e.message||e));}finally{progHide();}}
