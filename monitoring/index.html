@@ -2912,8 +2912,8 @@ function buildReport0(site){
   if(CN.ch4){
     const A=T('act4'),RO=T('roles');let first=true;
     if(LY('ch4')){m+=`<section class="pg">${CH(CN.ch4,esc(T('ch4')))}<table class="g act4"><thead><tr>${TX.find(x=>x.k==='act4').cols.map((c,k)=>`<th${k===0?' style="width:12%"':k===1?' style="width:20%"':k===2?' style="width:30%"':''}>${c}</th>`).join('')}</tr></thead>${A.map((a,k)=>`<tr><td class="c lv${Math.min(k,3)}"><b>${cellH(a[0])}</b></td><td class="c">${cellH(a[1])}</td><td>${cellH(a[2])}</td><td>${cellH(a[3])}</td></tr>`).join('')}</table></section>`;first=false;}
-    if(LY('roles'))RO.forEach((cells,k)=>{const lv=k+1;/* 쪽 배치: [대응방안 표 + 1차] [2차 + 3차] — 각 쪽이 고르게 차도록 (대응방안 표가 없으면 [1차 + 2차] [3차]) */
-      const brk=first?(k%2===0):(k%2===1);m+=`<section class="${brk?'pg':''} role">${first&&k===0?CH(CN.ch4,esc(T('ch4'))):''}<div class="role-h lv${Math.min(lv,3)}">${lv}차 관리기준치 초과시 <small>(${lv}단계 : ${['주의','경고','위험'][k]||''}단계)</small></div><table class="g roles"><tr><th>계 측 사</th><th>시 공 사</th></tr><tr><td>${cellH(cells[0])}</td><td>${cellH(cells[1])}</td></tr><tr><th>건설사업관리단</th><th>발 주 처</th></tr><tr><td>${cellH(cells[2])}</td><td>${cellH(cells[3])}</td></tr></table></section>`;});
+    if(LY('roles'))RO.forEach((cells,k)=>{const lv=k+1;/* 쪽 배치: [대응방안 표] [1차 + 2차] [3차] — 대응방안 표는 따로, 1·2차는 한 쪽, 3차는 따로 */
+      const brk=k%2===0;m+=`<section class="${brk?'pg':''} role">${first&&k===0?CH(CN.ch4,esc(T('ch4'))):''}<div class="role-h lv${Math.min(lv,3)}">${lv}차 관리기준치 초과시 <small>(${lv}단계 : ${['주의','경고','위험'][k]||''}단계)</small></div><table class="g roles"><tr><th>계 측 사</th><th>시 공 사</th></tr><tr><td>${cellH(cells[0])}</td><td>${cellH(cells[1])}</td></tr><tr><th>건설사업관리단</th><th>발 주 처</th></tr><tr><td>${cellH(cells[2])}</td><td>${cellH(cells[3])}</td></tr></table></section>`;});
   }
   /* 제5장 */
   m+=`<section class="pg">${CH(c5,esc(T('ch5')))}<p class="period">■ 계측기간 : ${kdot(r.start)} ~ ${kdot(r.end)} ${FIN?'(최종)':isMon(site)?`(${monLab(r)})`:`(제 ${r.round} 회)`}</p>`;
@@ -2999,8 +2999,8 @@ table.crit td{font-size:9pt}table.r5{font-size:8.8pt;table-layout:fixed;width:10
 .st-cell{color:#a11d1e;font-weight:700;background:#f7f7f7}.r5 .lb{display:block;font-size:6.4pt;line-height:1.1;color:#666;font-weight:400}.r5 td.ed{white-space:nowrap;font-size:7.6pt;letter-spacing:-.2px}
 .jd{font-weight:800}.jd0{color:#0a7d1a}.jd1{color:#a86f00}.jd2{color:#c2541d}.jd3{color:#c0282a}
 table.act4 td{font-size:8.8pt;vertical-align:top}table.act4 td.c{vertical-align:middle}
-.role{margin-top:10px}.role-h{font-weight:800;font-size:11pt;padding:6px 12px;border:1.5px solid #333;border-bottom:0;margin-top:14px}
-table.roles{table-layout:fixed;margin-top:0}table.roles th{letter-spacing:2px}table.roles td{font-size:9.2pt;vertical-align:top;line-height:1.7;padding:5px 10px}
+.role{margin-top:10px}.role-h{font-weight:800;font-size:12pt;padding:8px 14px;border:1.5px solid #333;border-bottom:0;margin-top:14px}
+table.roles{table-layout:fixed;margin-top:0}table.roles th{letter-spacing:2px}table.roles td{font-size:10pt;vertical-align:top;line-height:1.8;padding:7px 12px}.roles th{font-size:10pt;padding:5px}
 .note{font-size:8.6pt;color:#444;margin:2px 0 8px;break-before:avoid}
 .fcap{text-align:center;font-size:9pt;font-weight:600;margin:2px 0 10px}
 .period{font-weight:700;margin:12px 0 4px}
