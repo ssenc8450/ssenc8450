@@ -173,7 +173,11 @@ const elCm=sid=>{const s=siteById(sid||_SGSID||S.cur);return s&&s.el&&s.el.cm===
 const EL_TG=['옹벽','구조물'];const EL_WK=['','굴착공사','해체공사'];const elWk=sid=>{const s=siteById(sid||_SGSID||S.cur),v=s&&s.el&&s.el.wk;return v||'';};const elWkS=sid=>elWk(sid)?elWk(sid)+' 시 ':'';const elTg=sid=>{const s=siteById(sid||_SGSID||S.cur),v=s&&s.el&&s.el.tg;return v||'옹벽';};
 /* 빔 개수: EL-1X·EL-1Y처럼 끝의 X/Y(축)만 다른 계측기는 빔 하나 */
 const elBeamKey=no=>String(no||'').replace(/\s+/g,'').replace(/[-_]?\(?[XYxy](축)?\)?$/,'').toUpperCase();
-const nSpots=(t,insts)=>t&&t.code==='EL'?new Set(insts.map(i=>elBeamKey(i.no))).size:insts.length;
+/* 건물경사계: T-1A · T-1B (A·B 방향)는 한 개소 */
+const abKey=no=>String(no||'').replace(/\s+/g,'').replace(/(\d)[-_]?\(?[ABab]\)?$/,'$1').toUpperCase();
+const abSfx=no=>{const m=String(no||'').trim().match(/\d\s*[-_]?\(?([ABab])\)?$/);return m?m[1].toUpperCase():'';};
+const spotKey=(t,no)=>t&&t.code==='EL'?elBeamKey(no):t&&t.code==='T'?abKey(no):null;
+const nSpots=(t,insts)=>t&&(t.code==='EL'||t.code==='T')?new Set(insts.map(i=>spotKey(t,i.no))).size:insts.length;
 const elTLv=()=>{const t=S.types.find(x=>x.code==='T');return t&&full3(t.levels)?t.levels.map(Number):[0.057,0.067,0.114];};
 function elPatch(t){if(!t||t.code!=='EL')return;const d=Object.getOwnPropertyDescriptor(t,'unit');if(d&&d.get)return;
   Object.defineProperty(t,'unit',{get(){return elDeg(this.__sid)?'°':'mm';},set(v){},enumerable:true,configurable:true});}
@@ -1387,7 +1391,7 @@ function vInst(){
 }
 function typePanel(t,li,site){
   let h=`<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="margin:0 0 4px">${esc(t.name)} <span class="muted">${esc(t.code)} · ${esc(t.unit)}</span></h2>
-    <div class="muted">${esc(t.desc||'')}</div><div style="font-size:13px;margin-top:6px">관리기준: <b>${esc(critText(t))}</b> <span class="muted">(${BASIS[t.basis]})</span> · 계획 ${site.plan[t.id]??'-'} / 설치 ${li.filter(i=>i.state!=='미설치'&&!isNego(i)).length}</div>${t.code==='EL'?`<div class="row" style="gap:8px;align-items:center;margin-top:6px;font-size:13px"><span>관리기준 방식 (이 현장)</span><select onchange="elCmSet(this.value)" style="width:auto"><option value="H"${elCm(site.id)==='H'?' selected':''}>옹벽 높이 기준 (H/500·H/250)</option><option value="T"${elCm(site.id)==='T'?' selected':''}>건물경사계와 같게 (1/1,000·1/850·1/500)</option></select></div>${elCm(site.id)==='H'&&elCritMiss(t,site.id)?`<div style="font-size:12.5px;margin-top:6px;color:#b42318">⚠ 관리기준이 없는 계측기는 판정이 「안전」으로만 나옵니다. 계측기 [정보 수정]에서 옹벽 높이 H로 1·2·3차 관리기준을 넣거나, 방식을 「건물경사계와 같게」로 바꾸세요.</div>`:''}`:''}</div>
+    <div class="muted">${esc(t.desc||'')}</div><div style="font-size:13px;margin-top:6px">관리기준: <b>${esc(critText(t))}</b> <span class="muted">(${BASIS[t.basis]})</span> · 계획 ${site.plan[t.id]??'-'} / 설치 ${nSpots(t,li.filter(i=>i.state!=='미설치'&&!isNego(i)))}</div>${t.code==='EL'?`<div class="row" style="gap:8px;align-items:center;margin-top:6px;font-size:13px"><span>관리기준 방식 (이 현장)</span><select onchange="elCmSet(this.value)" style="width:auto"><option value="H"${elCm(site.id)==='H'?' selected':''}>옹벽 높이 기준 (H/500·H/250)</option><option value="T"${elCm(site.id)==='T'?' selected':''}>건물경사계와 같게 (1/1,000·1/850·1/500)</option></select></div>${elCm(site.id)==='H'&&elCritMiss(t,site.id)?`<div style="font-size:12.5px;margin-top:6px;color:#b42318">⚠ 관리기준이 없는 계측기는 판정이 「안전」으로만 나옵니다. 계측기 [정보 수정]에서 옹벽 높이 H로 1·2·3차 관리기준을 넣거나, 방식을 「건물경사계와 같게」로 바꾸세요.</div>`:''}`:''}</div>
     <div class="row" style="justify-content:flex-end"><button class="btn" onclick="editType('${t.id}')">기준 수정</button>${t.mode!=='profile'?`<button class="btn" onclick="gridType='${t.id}';S.sub.input='grid';go('input')">표로 측정값 입력</button>`:''}<button class="btn" onclick="instPrint(${JSON.stringify(li.map(i=>i.id)).replace(/"/g,"'")})">🖨 개별표 출력</button><button class="btn" onclick="bulkInst('${t.id}')">여러 개 추가</button><button class="btn pri" onclick="editInst('','${t.id}')">+ ${esc(t.name)} 추가</button></div></div></div>`;
   if(!li.length)return h+`<div class="card empty">등록된 ${esc(t.name)}가 없습니다. <button class="btn sm pri" onclick="editInst('','${t.id}')">+ 추가</button></div>`;
   h+=`<div class="icards">${li.map(i=>{const s=statusOf(i),v=s.cur?shownOf(i,t,s.cur):null;
@@ -1957,9 +1961,9 @@ const opLines=(site,t)=>{const r=rcfg(site),o=r.ops&&r.ops[t.id];return (o!=null
 function opClean(t,site){t=String(t||'');if(site){const nw={};autoOpinion(site).split('\n').forEach(l=>{const m=l.match(/^\s*-\s*(.+?)\s*:/);if(m)nw[m[1]]=l;});t=t.split('\n').map(l=>{const m=l.match(/^\s*-\s*(.+?)\s*:\s*최대/);return m&&nw[m[1]]?nw[m[1]]:l;}).join('\n');}t=t.replace(/\s*—\s*1차 관리기준\([^)\n]*\)의\s*[\d.,]+%\s*(?:수준|로 초과)/g,'');if(!/금회\(제\s*\d+\s*회\)\s*계측은[^\n]*실시하였다\./.test(t))return t;let k=1;
   return t.split('\n').filter(l=>!/^\s*\d+\.\s*금회\(제\s*\d+\s*회\)\s*계측은[^\n]*실시하였다\.\s*$/.test(l)).map(l=>l.replace(/^(\s*)\d+\.\s/,(m,sp)=>`${sp}${k++}. `)).join('\n');}
 /* 소견에 쓰는 계측기 이름·개수: EL-BEAM은 X축·Y축 한 세트가 1개소 (둘 다 있으면 EL-1, 한 축만이면 EL-1X) */
-function spotNames(list){const out=[],seen={};list.forEach(i=>{const t=typeById(i.typeId);if(t&&t.code==='EL'){const k=i.siteId+'|'+elBeamKey(i.no);if(seen[k]){seen[k].both=1;return;}const o={i};seen[k]=o;out.push(o);}else out.push({i});});
-  return out.map(o=>o.both?elBase(o.i.no):o.i.no);}
-const beamKeyOf=i=>{const t=typeById(i.typeId);return t&&t.code==='EL'?'EL|'+i.siteId+'|'+elBeamKey(i.no):'I|'+i.id;};
+function spotNames(list){const out=[],seen={};list.forEach(i=>{const t=typeById(i.typeId);if(t&&(t.code==='EL'||t.code==='T'&&abSfx(i.no))){const k=i.siteId+'|'+t.code+'|'+spotKey(t,i.no);if(seen[k]){seen[k].both=1;return;}const o={i};seen[k]=o;out.push(o);}else out.push({i});});
+  return out.map(o=>o.both?((typeById(o.i.typeId)||{}).code==='T'?String(o.i.no).trim().replace(/[-_ ]?\(?[ABab]\)?$/,''):elBase(o.i.no)):o.i.no);}
+const beamKeyOf=i=>{const t=typeById(i.typeId);return t&&t.code==='EL'?'EL|'+i.siteId+'|'+elBeamKey(i.no):t&&t.code==='T'&&abSfx(i.no)?'T|'+i.siteId+'|'+abKey(i.no):'I|'+i.id;};
 function autoOpinion(site){if(isFin(site))return finOpinion(site);
   const r=rcfg(site),insts=instsOf(site.id),sts=insts.map(i=>statusOf(i,r.end)),w=PW(site);
   const act=sts.filter(s=>!s.state),inPer=act.filter(s=>s.cur&&s.cur.date>=r.start);
