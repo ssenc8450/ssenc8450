@@ -2933,7 +2933,7 @@ function buildReport0(site){
    ${SEC(n2+'.1.2','계측항목 선정')}<p class="dash">- 계측배치 위치의 선정기준</p>${BOX(BUL(lines(T('posIntro')).map(esc))+'<ol class="ol">'+lines(T('posList')).map(x=>`<li>${esc(x)}</li>`).join('')+'</ol>')}
    <p class="dash">- 계측항목 선정</p><table class="g sel2"><thead><tr><th style="width:18%">계측기명</th><th>설치목적 및 기대효과</th></tr></thead>${types.map(t=>`<tr><td class="c">${esc(t.name)}</td><td>${esc(t.desc)}</td></tr>`).join('')}</table>
    ${LY('schem')?SCHEM+'<div class="fcap">흙막이 구조물 시공시의 각종 계측기의 설치위치 [예]</div>':''}
-   ${SEC(n2+'.1.3','계측기간 및 계측빈도')}${BOX(`<p class="bul"><b>▪ 계측기간</b></p><p class="para">${kdot(r.start)} ~ ${kdot(r.end)}${FIN?' (최종)':isMon(site)?` (${monLab(r)})`:` (제 ${r.round} 회)`}</p><p class="bul"><b>▪ 계측빈도</b></p><p class="para">${cellH(T('freqDesc'))}</p>`)}
+   </section><section class="pg">${SEC(n2+'.1.3','계측기간 및 계측빈도')}${BOX(`<p class="bul"><b>▪ 계측기간</b></p><p class="para">${kdot(r.start)} ~ ${kdot(r.end)}${FIN?' (최종)':isMon(site)?` (${monLab(r)})`:` (제 ${r.round} 회)`}</p><p class="bul"><b>▪ 계측빈도</b></p><p class="para">${cellH(T('freqDesc'))}</p>`)}
    <p class="dash">- 현장적용 계측빈도</p>${(()=>{const rows=String(site.freqText==null?DEF_FREQ:site.freqText).split(/\n/).map(l=>l.split('|').map(x=>x.trim())).filter(a=>a[0]);const grp=[];rows.forEach(a=>{const g=grp.find(x=>x[0]===a[0]);if(g)g[1].push(a[1]||'');else grp.push([a[0],[a[1]||'']]);});
      return `<table class="g half"><thead><tr><th>계 측 항 목</th><th>측 정 빈 도</th></tr></thead>${grp.map(([k,v])=>v.map((x,j)=>`<tr>${j?'':`<td class="c" rowspan="${v.length}">${esc(k)}</td>`}<td class="c">${esc(x)}</td></tr>`).join('')).join('')}</table>`;})()}
    <p class="note">${cellH(T('freqNote'))}</p>
@@ -2951,8 +2951,8 @@ function buildReport0(site){
    <table class="g qty"><thead><tr><th>구 분</th><th>계 측 항 목</th><th>계 획 수 량<br>(개소)</th><th>설 치 수 량<br>(개소)</th><th>잔 여 수 량<br>(개소)</th><th>운 용 현 황</th></tr></thead>`+
    qTypes.map((t,j)=>{const li=insts.filter(i=>i.typeId===t.id);const inst=nSpots(t,li.filter(i=>i.state!=='미설치'&&!isNego(i)));const ngx=negoX(site,t);const plan=site.plan[t.id]!=null?+site.plan[t.id]:nSpots(t,li)+ngx.length;tp+=plan;ti+=inst;
      const bad={};li.forEach(i=>{const st=stAt(i,r.end);if(st&&st!=='미설치')(bad[st===NEGO?'설치 협의 중':st]=bad[st===NEGO?'설치 협의 중':st]||[]).push(i.no);});if(ngx.length)(bad['설치 협의 중']=bad['설치 협의 중']||[]).push(...ngx);
-     return `<tr>${j?'':`<td class="c" rowspan="${qTypes.length+1}">계 측</td>`}<td class="c">${esc(t.name)}</td><td class="c">${plan}</td><td class="c">${inst}</td><td class="c">${Math.max(0,plan-inst)}</td><td class="c"><small>${Object.keys(bad).map(k=>`${k} : ${bad[k].join(', ')}`).join('<br>')||'-'}</small></td></tr>`;}).join('')+
-   `<tr class="tot"><td class="c">합 계</td><td class="c">${tp}</td><td class="c">${ti}</td><td class="c">${Math.max(0,tp-ti)}</td><td></td></tr></table><p class="note">${cellH(T(FIN?'qtyNoteF':'qtyNote'))}</p>`;
+     return `<tr>${j?'':`<td class="c" rowspan="${qTypes.length}">계 측</td>`}<td class="c">${esc(t.name)}</td><td class="c">${plan}</td><td class="c">${inst}</td><td class="c">${Math.max(0,plan-inst)}</td><td class="c"><small>${Object.keys(bad).map(k=>`${k} : ${bad[k].join(', ')}`).join('<br>')||'-'}</small></td></tr>`;}).join('')+
+   `</table><p class="note">${cellH(T(FIN?'qtyNoteF':'qtyNote'))}</p>`;
   if(LY('inst312'))m+=`${SEC(n3+'.1.2','계측기 현황')}<table class="g sm"><thead><tr><th>계측항목</th><th>관리번호</th><th>설치위치</th><th>설치일</th><th>상태</th></tr></thead>`+
    types.map(t=>{const li=insts.filter(i=>i.typeId===t.id);return li.map((i,j)=>`<tr>${j?'':`<td class="c" rowspan="${li.length}">${esc(t.name)}</td>`}<td class="c">${esc(i.no)}</td><td class="c">도면 참조</td><td class="c">${esc(i.installDate||'-')}</td><td class="c">${esc(stAt(i,r.end)||'정상')}</td></tr>`).join('');}).join('')+'</table>';
   m+='</section>';
