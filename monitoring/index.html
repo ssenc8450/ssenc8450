@@ -2180,7 +2180,7 @@ function ch5Table(t,ss,site){if(isFin(site))return ch5Final(t,ss,site);
    <tr>${prof?`<th>변위<br>(${u})</th><th>깊이</th><th>변위<br>(${u})</th><th>깊이</th>`:`<th>(${u})</th><th>(${u})</th>`}<th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
   ss.forEach((s,j)=>{const i=s.inst;
     const pv=s.prev?shownOf(i,t,s.prev):null,cv=s.cur?shownOf(i,t,s.cur):null;
-    h+=`<tr${s.level>=1&&s.level<9?' class="hl"':''}><td class="c"><b>${esc(i.no)}</b></td>${useH?`<td class="c">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}${init?`<td class="n">${i.initial===''||i.initial==null?'-':fmt(+i.initial,d)}</td>`:''}`;
+    h+=`<tr${s.level>=1&&s.level<9?' class="hl"':''}><td class="c"><b>${esc(i.no)}</b></td>${useH?`<td class="c">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}${init?`<td class="n">${/* 지표침하계·건물경사계·균열측정계: 초기치도 초기치 대비 변위량(=0)으로 */['SE','T','C'].includes(t.code)?(s.state&&s.state!=='종료'||!s.count&&(i.initial===''||i.initial==null)?'-':fmt(0,d)):i.initial===''||i.initial==null?'-':fmt(+i.initial,d)}</td>`:''}`;
     if(s.state==='종료'){const lv=s.cur?shownOf(i,t,s.cur):null;h+=prof?`<td class="n">${fmt(lv,d)}</td><td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td><td></td><td></td><td class="c">-</td>`:`<td class="n">${fmt(lv,d)}</td><td></td><td class="c">-</td>`;}
     else if(s.state)h+=`<td class="c st-cell" colspan="${prof?5:3}">${esc(s.state===NEGO?'설치 협의 중':s.state)}</td>`;
     else h+=prof?`<td class="n">${fmt(pv,d)}</td><td class="c">${s.prev?'-'+s.prev.depth+'m':'-'}</td><td class="n">${fmt(cv,d)}</td><td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td><td class="n">${s.cur&&s.prev?sgn(cv-pv,d):'-'}</td>`
