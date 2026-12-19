@@ -217,6 +217,8 @@ const STATES=['정상','종료','망실','협의중','부재','미설치'];
 const NEGO='협의중',isNego=i=>i&&i.state===NEGO;
 /* 계측기로 등록하지 않고 번호만 적은 협의중 (site.ngoX = {계측항목 id: ['T-3', …]}) */
 const negoX=(site,t)=>((site&&site.ngoX)||{})[t.id]||[];
+/* 미설치: 망실이 아니라 아직 그 공정 전이라 설치하지 않은 계측기 */
+const misLine=nos=>`${nos.join(', ')} 계측기는 해당 공정 진행 전으로 아직 설치되지 않았으며, 공정 진행 시 설치하여 측정할 예정이다.`;
 const negoLine=(nos,memo)=>`${nos.join(', ')} 계측기는 설치 협의 중${memo?`(${memo})`:''}으로, 협의 완료 후 설치하여 측정할 예정이다.`;
 const stAt=(i,until)=>{const st=i.state&&i.state!=='정상'?i.state:null;if(st==='종료'&&i.endDate&&until&&until<i.endDate)return null;return st;};
 const ST=[{k:'안전',i:'●'},{k:'주의',i:'▲'},{k:'경고',i:'◆'},{k:'위험',i:'✖'}];
@@ -1954,8 +1956,9 @@ function typeBullets0(t,ss,site){if(isFin(site))return finBullets(t,ss,site);
     const v=ss.filter(s=>s.cur).map(s=>shownOf(s.inst,t,s.cur)).filter(x=>x!=null&&isFinite(x));
     return [`${t.name} ${nSpots(t,ss.map(s=>s.inst))}개소는 계측이 모두 종료되었으며, ${t.basis==='value'?'최종 측정 '+nm:'초기치 대비 최종 '+nm}은 ${v.length?rg(v,vdec(t)):'-'}로 나타났다.`,
       `계측 종료 : ${ss.map(s=>s.inst.no+(s.inst.endDate?`(${s.inst.endDate})`:'')).join(', ')}`];}
+  {const mi=ss.filter(s=>s.state==='미설치');if(ss.length&&mi.length&&ss.every(s=>s.state==='미설치'||isNego(s.inst))){const ng=ss.filter(s=>isNego(s.inst)).map(s=>s.inst.no).concat(negoX(site,t));return [misLine(spotNames(mi.map(s=>s.inst)))].concat(ng.length?[negoLine(ng,site.ngoM||'')]:[]);}}
   const ngo=ss.filter(s=>isNego(s.inst)),ngx=negoX(site,t);if(ss.length&&ngo.length===ss.length){const g={};ngo.forEach(s=>(g[s.inst.memo||'']=g[s.inst.memo||'']||[]).push(s.inst.no));if(ngx.length){const m0=Object.keys(g)[0]??(site.ngoM||'');(g[m0]=g[m0]||[]).push(...ngx);}return Object.keys(g).map(m=>negoLine(g[m],m));}
-  const nA=nSpots(t,ss.filter(s=>!isNego(s.inst)).map(s=>s.inst)),nL=nSpots(t,ss.filter(s=>s.state!=='종료'&&!isNego(s.inst)).map(s=>s.inst));
+  const nA=nSpots(t,ss.filter(s=>!isNego(s.inst)&&s.state!=='미설치').map(s=>s.inst)),nL=nSpots(t,ss.filter(s=>s.state!=='종료'&&!isNego(s.inst)&&s.state!=='미설치').map(s=>s.inst));
   const V={'대상':elTg(site&&site.id),'공사':elWkS(site&&site.id),'항목':t.name,'개소':ended.length?`${nA}개소 중 ${nL}`:nA,'측정개소':meas.length,'금주':w.c,'주간':w.w,'목적':t.goal||'계측 대상의 거동을'};
   if(meas.length){
     const vals=meas.map(s=>shownOf(s.inst,t,s.cur));V['범위']=rg(vals,vdec(t));
@@ -1974,7 +1977,7 @@ function typeBullets0(t,ss,site){if(isFin(site))return finBullets(t,ss,site);
     if(!meas.length&&NEED.test(x)){if(!noData){noData=true;L.push('금회 계측 기간 중 측정된 자료가 없다.');}return;}
     L.push(x.replace(/\{([^{}]+)\}/g,(m0,k)=>k in V?String(V[k]):m0).replace(/\(\s*\)/g,'').replace(/\s{2,}/g,' ').replace(/\s+([,.])/g,'$1'));});
   const byState={};ss.filter(s=>s.state).forEach(s=>{(byState[s.state+'|'+(s.inst.memo||'')]=byState[s.state+'|'+(s.inst.memo||'')]||[]).push(s.inst.no);});
-  let xUsed=0;Object.keys(byState).forEach(k=>{const [st,memo]=k.split('|');if(st===NEGO){L.push(negoLine(byState[k].concat(xUsed?[]:ngx),memo));xUsed=1;return;}if(st==='종료'){L.push(`계측 종료 : ${byState[k].map(no=>{const i=ss.find(s=>s.inst.no===no).inst;return no+(i.endDate?`(${i.endDate})`:'');}).join(', ')}${memo?` — ${memo}`:''}`);return;}L.push(`${byState[k].join(', ')} ${memo?memo:st}${memo&&!memo.includes(st)?` (${st})`:''}`);});
+  let xUsed=0;Object.keys(byState).forEach(k=>{const [st,memo]=k.split('|');if(st===NEGO){L.push(negoLine(byState[k].concat(xUsed?[]:ngx),memo));xUsed=1;return;}if(st==='미설치'){L.push(misLine(byState[k]));return;}if(st==='종료'){L.push(`계측 종료 : ${byState[k].map(no=>{const i=ss.find(s=>s.inst.no===no).inst;return no+(i.endDate?`(${i.endDate})`:'');}).join(', ')}${memo?` — ${memo}`:''}`);return;}L.push(`${byState[k].join(', ')} ${memo?memo:st}${memo&&!memo.includes(st)?` (${st})`:''}`);});
   if(!xUsed&&ngx.length)L.push(negoLine(ngx,site.ngoM||''));
   return L;
 }
@@ -2021,7 +2024,8 @@ function autoOpinion(site){if(isFin(site))return finOpinion(site);
     L.push(`   - ${t.name} : ${fmt(lo,vdec(t))===fmt(hi,vdec(t))?fmt(lo,vdec(t))+vunit(t):`${fmt(lo,vdec(t))}${vunit(t)} ~ ${fmt(hi,vdec(t))}${vunit(t)}`}${lvT(a)}`);});
   const fin=sts.filter(s=>s.state==='종료');if(fin.length){L.push(`${k++}. 계측 종료 계측기 : ${spotNames(fin.map(s=>s.inst)).map(n=>{const i=fin.find(s=>s.inst.no===n||elBase(s.inst.no)===n&&typeById(s.inst.typeId).code==='EL').inst;const d=i.endDate;return n+(d?'('+d+')':'');}).join(', ')}`);}
   const ngo=sts.filter(s=>s.state===NEGO),ngx=S.types.flatMap(t=>negoX(site,t));if(ngo.length||ngx.length){const ms=[...new Set(ngo.map(s=>s.inst.memo||'').concat(ngx.length?[site.ngoM||'']:[]))];L.push(`${k++}. ${negoLine(spotNames(ngo.map(s=>s.inst)).concat(ngx),ms.length===1?ms[0]:'')}`);}
-  const lost=sts.filter(s=>s.state&&s.state!=='종료'&&s.state!==NEGO);if(lost.length)L.push(`${k++}. 망실 등 측정 불가 계측기 : ${spotNames(lost.map(s=>s.inst)).map(n=>{const s=lost.find(x=>x.inst.no===n||elBase(x.inst.no)===n&&typeById(x.inst.typeId).code==='EL');return n+'('+s.state+')';}).join(', ')}`);
+  {const mi=sts.filter(s=>s.state==='미설치');if(mi.length)L.push(`${k++}. ${misLine(spotNames(mi.map(s=>s.inst)))}`);}
+  const lost=sts.filter(s=>s.state&&s.state!=='종료'&&s.state!==NEGO&&s.state!=='미설치');if(lost.length)L.push(`${k++}. 망실 등 측정 불가 계측기 : ${spotNames(lost.map(s=>s.inst)).map(n=>{const s=lost.find(x=>x.inst.no===n||elBase(x.inst.no)===n&&typeById(x.inst.typeId).code==='EL');return n+'('+s.state+')';}).join(', ')}`);
   if(T('opEnd').trim())L.push(`${k++}. ${T('opEnd').trim()}`);
   return L.join('\n');
 }
