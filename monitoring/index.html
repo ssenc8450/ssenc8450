@@ -2883,7 +2883,7 @@ function buildReport0(site){
    <table class="g dir">${T('dir').map(([a,bb])=>`<tr><th>${cellH(a)}</th><td>${cellH(bb)}</td></tr>`).join('')}</table>
    <p class="dash">- 계측 효과</p>${BOX(BUL(lines(T('effect')).map(esc)))}
    ${SEC(n2+'.1.2','계측항목 선정')}<p class="dash">- 계측배치 위치의 선정기준</p>${BOX(BUL(lines(T('posIntro')).map(esc))+'<ol class="ol">'+lines(T('posList')).map(x=>`<li>${esc(x)}</li>`).join('')+'</ol>')}
-   <p class="dash">- 계측항목 선정</p><table class="g"><thead><tr><th style="width:18%">계측기명</th><th>설치목적 및 기대효과</th></tr></thead>${types.map(t=>`<tr><td class="c">${esc(t.name)}</td><td>${esc(t.desc)}</td></tr>`).join('')}</table>
+   <p class="dash">- 계측항목 선정</p><table class="g sel2"><thead><tr><th style="width:18%">계측기명</th><th>설치목적 및 기대효과</th></tr></thead>${types.map(t=>`<tr><td class="c">${esc(t.name)}</td><td>${esc(t.desc)}</td></tr>`).join('')}</table>
    ${LY('schem')?SCHEM+'<div class="fcap">흙막이 구조물 시공시의 각종 계측기의 설치위치 [예]</div>':''}
    ${SEC(n2+'.1.3','계측기간 및 계측빈도')}${BOX(`<p class="bul"><b>▪ 계측기간</b></p><p class="para">${kdot(r.start)} ~ ${kdot(r.end)}${FIN?' (최종)':isMon(site)?` (${monLab(r)})`:` (제 ${r.round} 회)`}</p><p class="bul"><b>▪ 계측빈도</b></p><p class="para">${cellH(T('freqDesc'))}</p>`)}
    <p class="dash">- 현장적용 계측빈도</p>${(()=>{const rows=String(site.freqText==null?DEF_FREQ:site.freqText).split(/\n/).map(l=>l.split('|').map(x=>x.trim())).filter(a=>a[0]);const grp=[];rows.forEach(a=>{const g=grp.find(x=>x[0]===a[0]);if(g)g[1].push(a[1]||'');else grp.push([a[0],[a[1]||'']]);});
@@ -2982,7 +2982,7 @@ table.sinfo{margin:14mm auto 0;border-collapse:collapse;font-size:11pt;min-width
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0}.steps div{border:1px solid #b9c0c9;border-radius:6px;padding:6px 8px;font-size:9.2pt;display:flex;gap:7px;align-items:center;background:#f6f8fa}
 .steps span{background:#5b6470;color:#fff;border-radius:50%;width:19px;height:19px;flex:0 0 19px;display:flex;align-items:center;justify-content:center;font-size:8.5pt;font-weight:700}
 .map{text-align:center;margin:6px 0}.map img{max-height:120mm;border:1px solid #ccc}
-.plan{text-align:center}.plan.prot{margin-top:2mm}.plan.prot img,.plan.pdf.prot img{width:auto;max-width:100%;height:232mm;max-height:232mm;object-fit:contain;border:0}.plan img{max-height:225mm;border:1px solid #ccc}.plan.pdf img{width:100%;max-height:232mm;object-fit:contain;border:0}.plan-pg.land{page:planL}.plan-pg.land .plan.pdf img{max-height:160mm}
+.sel2 td{height:12.6mm}.plan{text-align:center}.plan.prot{margin-top:2mm}.plan.prot img,.plan.pdf.prot img{width:auto;max-width:100%;height:232mm;max-height:232mm;object-fit:contain;border:0}.plan img{max-height:225mm;border:1px solid #ccc}.plan.pdf img{width:100%;max-height:232mm;object-fit:contain;border:0}.plan-pg.land{page:planL}.plan-pg.land .plan.pdf img{max-height:160mm}
 .noimg{border:1.5px dashed #b9c0c9;color:#999;text-align:center;padding:40px 10px;margin:6px 0;border-radius:6px}.noimg.tall{padding:110px 10px}
 table.pg2{width:100%;border-collapse:separate;border-spacing:6px;table-layout:fixed}table.pg2 td{vertical-align:top;border:1px solid #b9c0c9;padding:4px}
 .pimg{height:58mm;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#f3f3f3}.pimg img{width:100%;height:100%;object-fit:cover}.pc{text-align:center;font-size:9pt;padding:3px 0 1px}
