@@ -2175,22 +2175,25 @@ function ch5Table(t,ss,site){if(isFin(site))return ch5Final(t,ss,site);
     h+='</table>'+(t.basis==='value'?'':'<p class="note">※ 계측 종료 : 최종 '+nm+' = 최종값 − 초기치</p>');
     if(t.basis==='ratio')h+=`<p class="note">※ 관리기준치 = 허용치 × ${full3(t.levels)?t.levels.map(v=>+(v/100).toFixed(2)).join(' / '):'-'} (1차/2차/3차, 3차 = 허용치) — 초기치 대비 변화량에 적용</p>`;
     return h;}
-  const nc=1+(useH?1:0)+(init?1:0)+(prof?4:2)+1+3+1;
+  /* 지중경사계·지하수위계: 주간 변화량 옆에 초기치 대비 변위량 칸 */
+  const IX=t.code==='INC'||t.code==='W',ixv=(i,s)=>{if(!s.cur)return null;if(WL){const f=x=>x==null||x===''||!isFinite(+x)?null:(+x>0?-x:+x),c=f(s.cur.value),b=f(base0(i));return c==null||b==null?null:c-b;}return shownOf(i,t,s.cur);};
+  const nc=1+(useH?1:0)+(init?1:0)+(prof?4:2)+1+(IX?1:0)+3+1;
   let h=`<table class="g r5">${r5Cols(nc)}<thead><tr><th rowspan="2">관리번호</th>${useH?'<th rowspan="2">굴착고<br>(mm)</th>':''}${init?`<th rowspan="2">초기치<br>(${u})</th>`:''}
-   <th colspan="${prof?2:1}">${isMon(site)&&ss.some(s=>s.prev)&&ss.every(s=>!s.prev||s.prev.init)?'초기치':w.p} ${vh}</th><th colspan="${prof?2:1}">${w.c} ${vh}</th><th rowspan="2">${w.w}<br>변화량<br>(${u})</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr>
+   <th colspan="${prof?2:1}">${isMon(site)&&ss.some(s=>s.prev)&&ss.every(s=>!s.prev||s.prev.init)?'초기치':w.p} ${vh}</th><th colspan="${prof?2:1}">${w.c} ${vh}</th><th rowspan="2">${w.w}<br>변화량<br>(${u})</th>${IX?`<th rowspan="2" style="word-break:keep-all">초기 대비<br>변위량<br>(${u})</th>`:''}<th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr>
    <tr>${prof?`<th>변위<br>(${u})</th><th>깊이</th><th>변위<br>(${u})</th><th>깊이</th>`:`<th>(${u})</th><th>(${u})</th>`}<th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
   ss.forEach((s,j)=>{const i=s.inst;
     const pv=s.prev?(WL?wlv(s.prev):shownOf(i,t,s.prev)):null,cv=s.cur?(WL?wlv(s.cur):shownOf(i,t,s.cur)):null;
     h+=`<tr${s.level>=1&&s.level<9?' class="hl"':''}><td class="c"><b>${esc(i.no)}</b></td>${useH?`<td class="c">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}${init?`<td class="n">${/* 지표침하계·건물경사계·균열측정계: 초기치도 초기치 대비 변위량(=0)으로 */['SE','T','C'].includes(t.code)?(s.state&&s.state!=='종료'||!s.count&&(i.initial===''||i.initial==null)?'-':fmt(0,d)):i.initial===''||i.initial==null?'-':fmt(+i.initial,d)}</td>`:''}`;
-    if(s.state==='종료'){const lv=s.cur?(WL?wlv(s.cur):shownOf(i,t,s.cur)):null;h+=prof?`<td class="n">${fmt(lv,d)}</td><td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td><td></td><td></td><td class="c">-</td>`:`<td class="n">${fmt(lv,d)}</td><td></td><td class="c">-</td>`;}
-    else if(s.state)h+=`<td class="c st-cell" colspan="${prof?5:3}">${esc(s.state===NEGO?'설치 협의 중':s.state)}</td>`;
+    if(s.state==='종료'){const lv=s.cur?(WL?wlv(s.cur):shownOf(i,t,s.cur)):null;h+=prof?`<td class="n">${fmt(lv,d)}</td><td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td><td></td><td></td><td class="c">-</td>`:`<td class="n">${fmt(lv,d)}</td><td></td><td class="c">-</td>`;if(IX){const x=ixv(i,s);h+=`<td class="n">${x==null?'-':sgn(x,d)}</td>`;}}
+    else if(s.state)h+=`<td class="c st-cell" colspan="${(prof?5:3)+(IX?1:0)}">${esc(s.state===NEGO?'설치 협의 중':s.state)}</td>`;
     else h+=prof?`<td class="n">${fmt(pv,d)}</td><td class="c">${s.prev?'-'+s.prev.depth+'m':'-'}</td><td class="n">${fmt(cv,d)}</td><td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td><td class="n">${s.cur&&s.prev?sgn(cv-pv,d):'-'}</td>`
       :`<td class="n">${fmt(pv,d)}</td><td class="n">${fmt(cv,d)}${s.cur&&s.cur.date<rcfg(site).start?'*':''}</td><td class="n">${s.cur&&s.prev?sgn(cv-pv,d):'-'}</td>`;
+    if(!s.state&&IX){const x=ixv(i,s);h+=`<td class="n">${x==null?'-':sgn(x,d)}</td>`;}
     if(!merge)h+=critStr(s).map(x=>`<td class="c">${x}</td>`).join('');
     else if(j===0)h+=critStr(s).map(x=>`<td class="c" rowspan="${ss.length+ngx.length}">${x}</td>`).join('');
     h+=`<td class="c">${s.state==='종료'?'<b>종료</b>':s.state?'-':s.level===9?'미측정':`<b class="jd jd${s.level}">${ST[s.level].k}</b>`}</td></tr>`;});
   /* 계측기로 등록하지 않고 번호만 적은 설치 협의중 */
-  ngx.forEach(no=>{h+=`<tr><td class="c"><b>${esc(no)}</b></td>${useH?'<td class="c">-</td>':''}${init?'<td class="n">-</td>':''}<td class="c st-cell" colspan="${prof?5:3}">설치 협의 중</td>${merge&&ss.length?'':'<td class="c">-</td>'.repeat(3)}<td class="c">-</td></tr>`;});
+  ngx.forEach(no=>{h+=`<tr><td class="c"><b>${esc(no)}</b></td>${useH?'<td class="c">-</td>':''}${init?'<td class="n">-</td>':''}<td class="c st-cell" colspan="${(prof?5:3)+(IX?1:0)}">설치 협의 중</td>${merge&&ss.length?'':'<td class="c">-</td>'.repeat(3)}<td class="c">-</td></tr>`;});
   h+='</table>';
   if(!prof&&ss.some(s=>!s.state&&s.cur&&s.cur.date<rcfg(site).start))h+='<p class="note">※ * 표시는 금회 계측 기간 이전의 마지막 측정값</p>';
   if(t.basis==='ratio')h+=`<p class="note">※ 관리기준치 = 허용치 × ${full3(t.levels)?t.levels.map(v=>+(v/100).toFixed(2)).join(' / '):'-'} (1차/2차/3차, 3차 = 허용치) — 초기치 대비 변화량에 적용</p>`;
