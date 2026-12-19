@@ -320,7 +320,9 @@ function rateVal(inst,type,rs){
 /* 계측기 1개 상태 요약 (until 이전 데이터 기준) */
 function statusOf(inst,until){
   const type=typeById(inst.typeId);const rs=readsOf(inst.id,until);
-  const cur=rs[rs.length-1]||null;let prev=null;/* 직전 값: 전날 이전의 마지막 측정 (하루 여러 번 측정해도 같은 날 값끼리 비교하지 않음) */for(let k=rs.length-2;k>=0;k--)if(dday(rs[k].date)<dday(cur.date)){prev=rs[k];break;}
+  const cur=rs[rs.length-1]||null;let prev=null;const sM=siteById(inst.siteId),cut=sM&&isMon(sM)?rcfgW(sM).start:null;
+  if(cut){/* 월간: 전월 마지막 측정 = 계측 기간 시작일 전의 마지막 측정 */for(let k=rs.length-1;k>=0;k--)if(dday(rs[k].date)<cut&&cur&&dday(rs[k].date)<dday(cur.date)){prev=rs[k];break;}}
+  else /* 직전 값: 전날 이전의 마지막 측정 (하루 여러 번 측정해도 같은 날 값끼리 비교하지 않음) */for(let k=rs.length-2;k>=0;k--)if(dday(rs[k].date)<dday(cur.date)){prev=rs[k];break;}
   const m=metricOf(inst,type,cur);const c=critOf(inst,type);const rc=rateOf(type);
   const rv=rc?rateVal(inst,type,rs):null;
   const state=stAt(inst,until);
@@ -686,7 +688,7 @@ async function kmapSave(){if(!KM)return;const btn=$('#kmSave');btn.disabled=true
 /* ================= 화면 ================= */
 const TABS=[['site','전체 현장'],['dash','대시보드'],['inst','계측기'],['input','측정값 입력'],['report','보고서'],['plan','📋 계획서'],['arch','📚 보관함'],['admin','⚙ 관리자']];
 function go(t){S.tab=t;save();render();window.scrollTo(0,0);}
-function render(){elPatchAll();if(elPairFix())save();if(S.tab!=='report'){let ch=0;S.sites.forEach(x=>{if(x.report&&x.report.edit){editEnd(x);ch=1;}});if(ch){save();toast('지난 회차 수정 내용을 저장했습니다');}}
+function render(){elPatchAll();if(elPairFix())save();if(S.tab!=='report'){let ch=0;S.sites.forEach(x=>{[['report',''],['reportM','month']].forEach(([K,k])=>{if(x[K]&&x[K].edit){withKindSync(x,k,()=>editEnd(x));ch=1;}});});if(ch){save();toast('지난 회차 수정 내용을 저장했습니다');}}
   const sel=$('#siteSel');
   if(S.cur&&!curSite())S.cur=null;
   if(!S.cur&&S.sites.length)S.cur=S.sites[0].id;
@@ -1576,8 +1578,10 @@ function summaryHtml(ss){const co=esc(S.settings.company||'');
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>전 현장 계측 현황</title><style>@page{size:A4 landscape;margin:14mm}body{font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;color:#191919;-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{font-size:20px;margin:0 0 4px}.m{color:#555;font-size:12px;margin-bottom:12px}table{border-collapse:collapse;width:100%;font-size:11.5px}th,td{border:1px solid #9aa3ad;padding:5px 6px;text-align:center}th{background:#e9edf2;white-space:nowrap}</style></head><body><h1>전 현장 계측 현황</h1><div class="m">${co} · 기준일 ${today()} · ${ss.length}개 현장</div><table><tr><th>No</th><th>공사명</th><th>회차</th><th>계측 기간</th><th>계측기</th><th>회차 측정</th><th>계측 항목</th><th>종합 판정</th><th>관리기준 초과</th><th>담당</th></tr>${rows}</table></body></html>`;}
 function batchSummary(){const ss=bSel().length?bSel():S.sites.filter(s=>!s.closed);printDoc(summaryHtml(ss));}
 function batchNext(){const ss=bSel();if(!ss.length){alert('현장을 고르세요');return;}if(!confirm(`${ss.length}개 현장을 각각 다음 회차로 넘깁니다. 현재 회차는 발행 이력(보관함)에 소견·사진과 함께 기록되고, 새 회차는 소견·현장 사진이 비워집니다.`))return;ss.forEach(advRound);save();closeDlg();render();toast('다음 회차로 넘겼습니다');}
-function advRound(site){if(site.report&&site.report.edit)editEnd(site);const r=rcfgW(site),f=+site.freq||7,lv=siteInfo(site).lv;r.hist=r.hist||[];r.hist=r.hist.filter(h=>h.round!==r.round);r.hist.push({round:r.round,start:r.start,end:r.end,date:r.date,lv,at:today(),opinion:r.opinion||'',ops:JSON.parse(JSON.stringify(r.ops||{})),notes:JSON.parse(JSON.stringify(r.notes||{})),photos:JSON.parse(JSON.stringify(r.photos||[]))});
-  r.round++;r.start=addDays(r.end,1);r.end=addDays(r.end,f);r.date=r.end;r.opinion='';r.notes={};r.ops={};r.photos=[];/* 현장 사진은 회차마다 새로 — 지난 사진은 그 회차 기록(보관함)에 */delete r.peOn;delete r.peName;}
+function advRound(site,o){if(rcfgW(site).edit)editEnd(site);const r=rcfgW(site),f=+site.freq||7,lv=siteInfo(site).lv;r.hist=r.hist||[];r.hist=r.hist.filter(h=>h.round!==r.round);r.hist.push({round:r.round,start:r.start,end:r.end,date:r.date,lv,at:today(),opinion:r.opinion||'',ops:JSON.parse(JSON.stringify(r.ops||{})),notes:JSON.parse(JSON.stringify(r.notes||{})),photos:JSON.parse(JSON.stringify(r.photos||[]))});
+  r.round++;const nx=nextSpan(site,r);r.start=o&&o.start||nx.start;r.end=o&&o.end||nx.end;r.date=o&&o.date||r.end;r.opinion='';r.notes={};r.ops={};r.photos=[];/* 현장 사진은 회차마다 새로 — 지난 사진은 그 회차 기록(보관함)에 */delete r.peOn;delete r.peName;}
+/* 다음 회차 기간 제안 (사람이 날짜를 고쳐서 정함): 주간 = 보고 주기, 월간 = 다음 달 1일 ~ 말일 */
+function nextSpan(site,r){const s=addDays(r.end,1);return isMon(site)?{start:s,end:monEnd(s)}:{start:s,end:addDays(r.end,+site.freq||7)};}
 function editSite(id){
   const s=id?siteById(id):{freq:7};
   openDlg(id?'현장 수정':'현장 추가','<div class="grid2">'+SITE_F.map(([k,l])=>`<label${k==='name'||k==='title'||k==='location'?' class="full"':''}>${l}<input id="s_${k}" ${k==='freq'?'type="number"':''} value="${esc(s[k])}"${k==='excav'?' placeholder="예: 5.20m ~ 19.85m"':k==='wall'?' placeholder="예: C.I.P(C.T.C 530) 공법 + 흙막이판 공법"':''}></label>`).join('')+
@@ -1724,14 +1728,19 @@ function download(name,data,type){const b=new Blob([data],{type:type||'text/plai
 /* ================= 보고서 화면 ================= */
 /* 보고서 종류: 주간(site.report) / 최종(site.reportF) — 보고서 화면에서 고른 종류를 씀 */
 const isFin=site=>!!site&&site.rkind==='final';
+/* 월간보고서: 주간과 같은 틀(회차·소견·사진·보관함)을 쓰되 자료는 site.reportM 에 따로 — 전월 마지막 측정값과 이번 달 마지막 측정값을 비교 */
+const isMon=site=>!!site&&site.rkind==='month';const rkey=site=>isMon(site)?'reportM':'report';
+const monEnd=d=>{const y=+d.slice(0,4),m=+d.slice(5,7);const x=new Date(Date.UTC(y,m,0));return x.toISOString().slice(0,10);};
+async function withKind(site,k,fn){const b=site.rkind;site.rkind=k;try{return await fn();}finally{if(b===undefined)delete site.rkind;else site.rkind=b;}}
+function withKindSync(site,k,fn){const b=site.rkind;site.rkind=k;try{return fn();}finally{if(b===undefined)delete site.rkind;else site.rkind=b;}}
 function rcfg(site){return isFin(site)?rcfgF(site):rcfgW(site);}
 function rcfgF(site){const w=rcfgW(site);site.reportF=site.reportF||{};const r=site.reportF;
   if(!r.start||!r.end){const ds=finSpan(site);if(!r.start)r.start=ds[0]||w.start;if(!r.end)r.end=ds[1]||w.end;}
   if(!r.date)r.date=today();r.round=w.round;if(r.author==null)r.author=w.author;if(r.opinion==null)r.opinion='';r.photos=r.photos||JSON.parse(JSON.stringify(w.photos||[]));r.notes=r.notes||{};return r;}
 /* 이 현장 첫 측정일 ~ 마지막 측정일 */
 function finSpan(site){const ids=new Set(instsOf(site.id).map(i=>i.id));let a=null,b=null;S.readings.forEach(x=>{if(!ids.has(x.instId))return;const d=dday(x.date);if(!a||d<a)a=d;if(!b||d>b)b=d;});return [a,b];}
-function rcfgW(site){site.report=site.report||{};const r=site.report;
-  if(!r.end)r.end=today();if(!r.start)r.start=addDays(r.end,-(+site.freq||7)+1);if(!r.date)r.date=r.end;if(!r.round)r.round=1;if(r.author==null)r.author=S.settings.author||site.manager||'';if(r.opinion==null)r.opinion='';
+function rcfgW(site){const K=rkey(site);site[K]=site[K]||{};const r=site[K];
+  if(!r.end)r.end=today();if(!r.start)r.start=K==='reportM'?r.end.slice(0,8)+'01':addDays(r.end,-(+site.freq||7)+1);if(!r.date)r.date=r.end;if(!r.round)r.round=1;if(r.author==null)r.author=S.settings.author||site.manager||'';if(r.opinion==null)r.opinion='';
   r.photos=r.photos||[];r.notes=r.notes||{};return r;}
 function vReport(){stampFix();setTimeout(mapFix,50);{const s0=curSite(),a=s0&&(s0.location||'').trim();if(a&&!Object.values(SIDO).some(v=>a.startsWith(v))&&ADDR_TRY!==a){ADDR_TRY=a;setTimeout(addrComplete,300);}}
   const site=curSite(),r=rcfg(site),types=S.types.filter(t=>instsOf(site.id).some(i=>i.typeId===t.id));
@@ -1740,7 +1749,7 @@ function vReport(){stampFix();setTimeout(mapFix,50);{const s0=curSite(),a=s0&&(s
    <label style="display:block;margin-bottom:10px">공사명 <span class="muted">(표지·공사개요에 들어가는 정식 명칭 — 현장 약칭과 따로 씁니다)</span><input id="rTitle" value="${esc(site.title||'')}" placeholder="예: 서초동 1542-5 SLI 평생교육원 사옥 신축공사" style="width:100%;margin-top:4px"></label>
    <label style="display:block;margin-bottom:10px">현장 주소 <span class="muted">(공사위치로 보고서에 들어가고, 위치도 지도를 이 주소로 만듭니다 · 동·번지만 적어도 카카오맵으로 시·도부터 채우고, 보고서에는 끝에 '일대'를 붙입니다)</span><span class="row" style="margin-top:4px;flex-wrap:nowrap"><input id="rAddr" value="${esc(site.location||'')}" placeholder="예: 서울특별시 서초구 서초동 1542-5" style="flex:1;min-width:0" onkeydown="if(event.key==='Enter'){event.preventDefault();kmapOpen();}"><button class="btn" style="white-space:nowrap" onclick="kmapOpen()">🗺 카카오맵 위치도</button></span></label>
    <div style="margin-bottom:10px"><div>현장적용 계측빈도 <span class="muted">(보고서 2장 표 — 같은 계측항목을 여러 줄에 쓰면 표에서 한 칸으로 합쳐집니다)</span></div>${freqEd(site)}</div>
-   <div class="row" style="margin-bottom:10px;align-items:center"><span class="muted">보고서 종류</span><div class="subnav" style="margin:0">${[['','주간보고서'],['final','최종보고서']].map(([k,v])=>`<button class="${(site.rkind||'')===k?'on':''}" onclick="rSave();curSite().rkind='${k}';save();vReport()">${v}</button>`).join('')}</div>${isFin(site)?'<span class="muted" style="font-size:12.5px">계측 전체 기간의 최종 결과로 만듭니다 (초기치 · 최종값 · 최종 변위량 · 최대 변위량). 주간보고서 회차·소견은 그대로 남아 있습니다.</span>':''}</div>
+   <div class="row" style="margin-bottom:10px;align-items:center"><span class="muted">보고서 종류</span><div class="subnav" style="margin:0">${[['','주간보고서'],['month','월간보고서'],['final','최종보고서']].map(([k,v])=>`<button class="${(site.rkind||'')===k?'on':''}" onclick="rSave();curSite().rkind='${k}';save();vReport()">${v}</button>`).join('')}</div>${isFin(site)?'<span class="muted" style="font-size:12.5px">계측 전체 기간의 최종 결과로 만듭니다 (초기치 · 최종값 · 최종 변위량 · 최대 변위량). 주간보고서 회차·소견은 그대로 남아 있습니다.</span>':isMon(site)?'<span class="muted" style="font-size:12.5px">계측 기간(시작일~종료일)을 직접 정하세요. <b>전월 마지막 측정값</b>(시작일 전 마지막 측정)과 <b>금월 마지막 측정값</b>(종료일까지 마지막 측정)을 비교합니다. 회차·소견·사진은 주간보고서와 따로 저장됩니다.</span>':''}</div>
    <div class="row">${isFin(site)?`<input type="hidden" id="rRound" value="${r.round}"><button class="btn sm" style="align-self:flex-end" onclick="const sp=finSpan(curSite());$('#rStart').value=sp[0]||'';$('#rEnd').value=sp[1]||'';rSave();rPreview();">↺ 첫 측정일 ~ 마지막 측정일</button>`:`<label>회차<input type="number" id="rRound" value="${r.round}" min="1" style="width:80px"></label>`}<label>계측 기간 시작<input type="date" id="rStart" value="${r.start}"></label><label>계측 기간 종료<input type="date" id="rEnd" value="${r.end}"></label><label>보고일<input type="date" id="rDate" value="${r.date}"></label></div>
    <div class="row" style="align-items:center;margin-top:8px"><label style="display:inline-flex;flex-direction:row;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" id="rPeOn" style="width:auto;margin:0" ${r.peOn?'checked':''} onchange="$('#rPeName').disabled=!this.checked;rSave();rPreview()"> 기술사 날인 (${esc(S.settings.peTitle||'토질및기초기술사')})</label><label>기술사 이름<input id="rPeName" value="${esc(r.peName||'')}" placeholder="예: 홍길동" ${r.peOn?'':'disabled'} onchange="rSave();rPreview()" style="width:140px"></label>${S.settings.peStamp?'':'<span class="muted" style="font-size:12px">도장 이미지는 ⚙ 관리자 → 기술사 도장에서 올립니다 (없으면 이름 뒤에 (인)).</span>'}</div>${(r.hist||[]).length?`<details style="margin-top:8px"><summary class="muted" style="cursor:pointer">발행 이력 ${r.hist.length}건</summary><table class="t" style="margin-top:6px"><tr><th>회차</th><th>계측 기간</th><th>보고일</th><th>종합 판정</th></tr>${r.hist.slice().reverse().map(x=>`<tr><td>제${x.round}회</td><td>${x.start} ~ ${x.end}</td><td>${x.date}</td><td>${x.lv>=0?pill(x.lv):pill(9)}</td></tr>`).join('')}</table></details>`:''}</div>
    <div class="card"><h2>사진 · 도면</h2><p class="muted">사진은 자동으로 줄여서 저장됩니다. 위치도·평면도는 현장마다 한 번만 올리면 매 회차 그대로 쓰입니다.</p>
@@ -1808,11 +1817,16 @@ function rPrint(){rPreview();if(!rGate())return;const f=$('#rFrame');setTimeout(
 /* 파일 이름: (N회차)현장명-(주)신성이앤씨  ·  최종보고서는 (최종)현장명-(주)신성이앤씨 */
 function rName(site,ext){const r=rcfg(site),bad=/[\\/:*?"<>|]/g,co=(S.settings.company||'(주)신성이앤씨').replace(/㈜/g,'(주)').trim(),nm=(site.name||ttl(site)||'현장').trim();
   if(PLANMODE)return `(계측관리계획서)${nm}-${(planCo(site).name||co).replace(/㈜/g,'(주)').trim()}`.replace(bad,'_')+'.'+ext;
-  return `(${isFin(site)?'최종':r.round+'회차'})${nm}-${co}`.replace(bad,'_')+'.'+ext;}
+  return `(${isFin(site)?'최종':isMon(site)?`${r.end.slice(0,4)}년 ${+r.end.slice(5,7)}월 월간`:r.round+'회차'})${nm}-${co}`.replace(bad,'_')+'.'+ext;}
 function rHtml(){rSave();download(rName(curSite(),'html'),buildReport(curSite()),'text/html');}
-function rNext(){rSave();const site=curSite(),r=rcfg(site),f=+site.freq||7;if(r.edit){alert('지난 회차를 수정하는 중입니다. 먼저 [수정 마치기]를 누르세요.');return;}
-  if(!confirm(`제${r.round+1}회 보고서로 넘어갑니다. (기간 ${addDays(r.end,1)} ~ ${addDays(r.end,f)})\n종합 소견·추가 소견·현장 사진은 비워집니다.\n(이번 회차 소견과 사진은 📚 보관함의 제${r.round}회에 그대로 남습니다)`))return;
-  advRound(site);save();vReport();toast('제'+r.round+'회로 넘어갔습니다');}
+function rNext(){rSave();const site=curSite(),r=rcfg(site);if(r.edit){alert('지난 회차를 수정하는 중입니다. 먼저 [수정 마치기]를 누르세요.');return;}
+  const nx=nextSpan(site,r),M=isMon(site);
+  openDlg(`제${r.round+1}회 ${M?'월간':'주간'}보고서로 넘기기`,`<p class="muted" style="margin-top:0">다음 회차의 날짜를 정해 주세요. ${M?'월간보고서는 <b>전월 마지막 측정값</b>(계측 기간 시작일 전의 마지막 측정)과 <b>이번 달 마지막 측정값</b>(종료일까지의 마지막 측정)을 비교합니다.':'제안된 날짜는 보고 주기로 계산한 것이니 실제 측정 일정에 맞게 고치세요.'}</p>
+   <div class="row"><label>계측 기간 시작<input type="date" id="nxS" value="${nx.start}"></label><label>계측 기간 종료<input type="date" id="nxE" value="${nx.end}"></label><label>보고일<input type="date" id="nxD" value="${nx.end}"></label></div>
+   <p class="muted" style="font-size:12.5px">종합 소견·추가 소견·현장 사진은 비워집니다. 제${r.round}회 소견과 사진은 📚 보관함에 그대로 남습니다.</p>
+   <div style="text-align:right;margin-top:10px"><button class="btn" onclick="closeDlg()">취소</button> <button class="btn pri" onclick="rNextGo()">제${r.round+1}회로 넘기기</button></div>`);}
+function rNextGo(){const site=curSite(),S0=$('#nxS').value,E0=$('#nxE').value,D0=$('#nxD').value||E0;if(!S0||!E0){alert('시작일과 종료일을 넣어 주세요.');return;}if(E0<S0){alert('종료일이 시작일보다 빠릅니다.');return;}
+  const r=rcfg(site);advRound(site,{start:S0,end:E0,date:D0});save();closeDlg();vReport();toast('제'+r.round+'회로 넘어갔습니다');}
 function rCsv(){rSave();const site=curSite(),r=rcfg(site),insts=instsOf(site.id);
   const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
   let c=[['현장',ttl(site)],['회차',r.round],['기간',r.start+' ~ '+r.end],[]].map(a=>a.map(q).join(',')).join('\n')+'\n';
@@ -1824,7 +1838,7 @@ function rCsv(){rSave();const site=curSite(),r=rcfg(site),insts=instsOf(site.id)
   download(rName(site,'csv'),'\uFEFF'+c,'text/csv');}
 
 /* ================= 소견 자동 작성 ================= */
-const PW=site=>(+site.freq||7)===7?{p:'전주',c:'금주',w:'주간'}:{p:'전회',c:'금회',w:'금회'};
+const PW=site=>isMon(site)?{p:'전월',c:'금월',w:'월간'}:(+site.freq||7)===7?{p:'전주',c:'금주',w:'주간'}:{p:'전회',c:'금회',w:'금회'};
 /* 제5장 항목별 분석 소견 — 기본 문구(한글 보고서 양식). 관리자 › 계측항목에서 항목마다 고쳐 저장할 수 있음
    {항목} {개소} {측정개소} {범위} {측정범위} {최대} {허용비} {판정} {금주} {주간} {목적} */
 const DEF_OP={
@@ -1859,7 +1873,7 @@ function typeBullets0(t,ss,site){if(isFin(site))return finBullets(t,ss,site);
     const vals=meas.map(s=>shownOf(s.inst,t,s.cur));V['범위']=rg(vals,vdec(t));
     {/* 전회 대비 변화량 (금회 − 전회) */const pr=meas.filter(s=>s.prev).map(s=>({d:dday(s.prev.date),v:shownOf(s.inst,t,s.cur)-shownOf(s.inst,t,s.prev)})).filter(x=>isFinite(x.v));
      if(pr.length){const lo=Math.min(...pr.map(x=>x.v)),hi=Math.max(...pr.map(x=>x.v)),ds=[...new Set(pr.map(x=>x.d))];
-       V['전회']=`, 전회${ds.length===1?`(${(+ds[0].slice(5,7))}.${ds[0].slice(8,10)}.)`:''} 대비 변화량은 ${lo===hi?sgn(lo,vdec(t))+u:`${sgn(lo,vdec(t))}${u} ~ ${sgn(hi,vdec(t))}${u}`}`;}else V['전회']='';}V['측정범위']=rg(meas.map(s=>mval(t,+s.cur.value)),vdec(t));
+       V['전회']=`, ${isMon(site)?'전월':'전회'}${ds.length===1?`(${(+ds[0].slice(5,7))}.${ds[0].slice(8,10)}.)`:''} 대비 변화량은 ${lo===hi?sgn(lo,vdec(t))+u:`${sgn(lo,vdec(t))}${u} ~ ${sgn(hi,vdec(t))}${u}`}`;}else V['전회']='';}V['측정범위']=rg(meas.map(s=>mval(t,+s.cur.value)),vdec(t));
     const mx=meas.reduce((p,s)=>Math.abs(shownOf(s.inst,t,s.cur))>Math.abs(shownOf(p.inst,t,p.cur))?s:p);
     V['최대']=`${fmt(shownOf(mx.inst,t,mx.cur),vdec(t))}${u}(${mx.inst.no})`;
     const mr=meas.reduce((p,s)=>Math.abs(s.m||0)>Math.abs(p.m||0)?s:p);V['허용비']=t.basis==='ratio'&&mr.m!=null?`허용치 대비 최대 ${fmt(Math.abs(mr.m),1)}%(${mr.inst.no})`:'';
@@ -2752,14 +2766,14 @@ const keepEnd=h=>h.split(/(<br\s*\/?>)/i).map(seg=>/^<br/i.test(seg)?seg:seg.rep
 function buildReport(site){if(PLANMODE)return buildPlan(site);elPatchAll();const p=_SGSID;_SGSID=site&&site.id;try{return buildReport0(site);}finally{_SGSID=p;}}
 /* 제출문 회사명: '주식회사' 는 윗줄 작게, 회사 이름은 아랫줄 */
 function buildReport0(site){
-  const r=rcfg(site),insts=instsOf(site.id),sts=insts.map(i=>statusOf(i,r.end)),st=S.settings,co=st.company||'',FIN=isFin(site),title=FIN?(st.titleF||'계측최종보고서'):(st.title&&!/최종/.test(st.title)?st.title:'계측주간보고서');
+  const r=rcfg(site),insts=instsOf(site.id),sts=insts.map(i=>statusOf(i,r.end)),st=S.settings,co=st.company||'',FIN=isFin(site),title=FIN?(st.titleF||'계측최종보고서'):isMon(site)?(st.title&&!/최종/.test(st.title)&&/주간/.test(st.title)?st.title.replace('주간','월간'):'계측월간보고서'):(st.title&&!/최종/.test(st.title)?st.title:'계측주간보고서');
   const types=S.types.filter(t=>insts.some(i=>i.typeId===t.id));
   const opinion=(r.opinion&&r.opinion.trim())?opClean(r.opinion,site):autoOpinion(site);
   site.plan=site.plan||{};
   const hasPhotos=LY('photos')&&(r.photos||[]).some(p=>p&&p.img);
   const chs=[['ch1'],['ch2'],['ch3']].concat(LY('ch4')||LY('roles')?[['ch4']]:[]).concat([['ch5']]);const CN={};chs.forEach((c,i)=>CN[c[0]]=i+1);
   /* 표지 */
-  let b=`<section class="cover"><div class="cv-box"><div class="bar"></div><div class="cv-site">${esc(ttl(site))}</div><div class="cv-title">${esc(title)}${FIN?'':`(${r.round}회)`}</div><div class="bar"></div></div>
+  let b=`<section class="cover"><div class="cv-box"><div class="bar"></div><div class="cv-site">${esc(ttl(site))}</div><div class="cv-title">${esc(title)}${FIN?'':isMon(site)?`(${+r.end.slice(5,7)}월)`:`(${r.round}회)`}</div><div class="bar"></div></div>
    <div class="cv-date">${kdot(r.date)}</div><div class="cv-bot"><div class="cv-co">${esc(co)}</div></div></section>`;
   /* 제출문 */
   b+=`<section class="pg submit"><div class="sub-t">提 &nbsp; 出 &nbsp; 文</div>
@@ -2957,8 +2971,9 @@ async function exportFiles(site,kind){const r=rcfg(site),note=[],lib=await hwpxL
   return {name:kind==='xlsx'?rName(site,'zip').replace(/\.zip$/,'_엑셀.zip'):rName(site,'zip'),data:await z.generateAsync({type:'uint8array',compression:'DEFLATE'}),type:'application/zip',note};}
 /* 회차 목록: 지금 회차부터 1회까지. 발행 이력이 있으면 그 기간·소견, 없으면 측정주기로 거꾸로 계산 */
 function roundList(site){const r0=rcfgW(site),r=r0.edit?Object.assign({},r0,r0.edit.stash):r0,f=+site.freq||7,H={};(r.hist||[]).forEach(h=>{H[h.round]=h;});const out=[];
-  for(let k=r.round;k>=1;k--){if(k===r.round){out.push({round:k,start:r.start,end:r.end,date:r.date,cur:1});continue;}
-    const h=H[k];if(h){out.push(Object.assign({},h,{saved:1}));continue;}const end=addDays(r.end,-(r.round-k)*f);out.push({round:k,start:addDays(end,-f+1),end,date:end});}
+  let nxS=null;/* 기록 없는 회차는 바로 다음 회차 시작 전날까지로 추정 (날짜를 직접 정해도 어긋나지 않게) */
+  for(let k=r.round;k>=1;k--){if(k===r.round){out.push({round:k,start:r.start,end:r.end,date:r.date,cur:1});nxS=r.start;continue;}
+    const h=H[k];if(h){out.push(Object.assign({},h,{saved:1}));nxS=h.start;continue;}const end=addDays(nxS,-1);out.push({round:k,start:addDays(end,-f+1),end,date:end});nxS=addDays(end,-f+1);}
   return out;}
 /* 그 회차 설정으로 잠깐 바꿔 파일을 만들고 원래대로 */
 async function withRound(site,R,fn){if(R.cur)return await fn();const r=rcfgW(site),K=['round','start','end','date','opinion','ops','notes','photos'],bak={};K.forEach(k=>bak[k]=r[k]);
@@ -3268,18 +3283,18 @@ function pLibDel(code,k){pLibSave(code);const a=S.settings.ptpl&&S.settings.ptpl
 
 /* ================= 📚 보고서 보관함: 현장별 · 회차별로 다시 보기·받기 ================= */
 /* 다른 현장의 보고서를 만들 때는 잠깐 그 현장으로 바꿔 만들고 원래대로 (저장 안 함) */
-async function withSite(site,fin,fn){const bak=S.cur,bk=site.rkind;RTMP++;try{S.cur=site.id;site.rkind=fin?'final':'';return await fn();}finally{S.cur=bak;if(bk===undefined)delete site.rkind;else site.rkind=bk;RTMP--;}}
-function archRows(site){const L=roundList(site);const out=L.map((R,k)=>({R,k,fin:0}));if(site.reportF||site.rkind==='final'){const f=rcfgF(site);out.unshift({R:{round:'최종',start:f.start,end:f.end,date:f.date,cur:1},k:-1,fin:1});}return out;}
+async function withSite(site,fin,fn){const bak=S.cur,bk=site.rkind;RTMP++;try{S.cur=site.id;site.rkind=fin===1?'final':fin===2?'month':'';return await fn();}finally{S.cur=bak;if(bk===undefined)delete site.rkind;else site.rkind=bk;RTMP--;}}
+function archRows(site){const L=withKindSync(site,'',()=>roundList(site));const out=L.map((R,k)=>({R,k,fin:0}));if(site.reportM){withKindSync(site,'month',()=>roundList(site)).forEach((R,k)=>out.push({R,k,fin:2}));out.sort((a,b)=>String(b.R.end).localeCompare(String(a.R.end))||b.fin-a.fin);}if(site.reportF||site.rkind==='final'){const f=rcfgF(site);out.unshift({R:{round:'최종',start:f.start,end:f.end,date:f.date,cur:1},k:-1,fin:1});}return out;}
 function vArch(){S.sub=S.sub||{};const q=(S.sub.archQ||'').trim(),open=S.sub.archOpen||{};const sites=S.sites.slice().sort((a,b)=>(a.closed?1:0)-(b.closed?1:0)||(a.id===S.cur?-1:b.id===S.cur?1:0));
   const lvPill=l=>l==null?'':pill(l);
-  const card=site=>{const rows=archRows(site),isOpen=open[site.id]!=null?open[site.id]:site.id===S.cur,more=S.sub.archAll&&S.sub.archAll[site.id],N=more?rows.length:Math.min(rows.length,8),iss=(rcfgW(site).hist||[]).length;
-    const row=({R,k,fin})=>{const st=fin?'':R.cur?'<span class="st" style="background:#eef4ff;color:#1d4ed8">작성 중</span>':R.saved?`<span class="st" style="background:#ecfdf3;color:#067647">발행 ${esc(R.at?R.at.slice(5).replace('-','/'):'')}</span>`:'<span class="st" style="background:#f9fafb;color:#98a2b3">기록 없음(기간 추정)</span>';
+  const card=site=>{const rows=archRows(site),isOpen=open[site.id]!=null?open[site.id]:site.id===S.cur,more=S.sub.archAll&&S.sub.archAll[site.id],N=more?rows.length:Math.min(rows.length,8),iss=withKindSync(site,'',()=>(rcfgW(site).hist||[]).length),issM=site.reportM?(site.reportM.hist||[]).length:0;
+    const row=({R,k,fin})=>{const st=fin===1?'':R.cur?'<span class="st" style="background:#eef4ff;color:#1d4ed8">작성 중</span>':R.saved?`<span class="st" style="background:#ecfdf3;color:#067647">발행 ${esc(R.at?R.at.slice(5).replace('-','/'):'')}</span>`:'<span class="st" style="background:#f9fafb;color:#98a2b3">기록 없음(기간 추정)</span>';
       const a=`'${site.id}',${k},${fin}`;return `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px;border-bottom:1px solid #e5e9ef">
-       <div style="flex:1 1 200px;min-width:0"><b>${fin?'최종보고서':`제${R.round}회`}</b> ${st} ${R.saved?lvPill(R.lv):''}<div class="muted" style="font-size:12px;margin-top:2px">${kdot(R.start)} ~ ${kdot(R.end)} · 보고일 ${kdot(R.date)}</div></div>
+       <div style="flex:1 1 200px;min-width:0"><b>${fin===1?'최종보고서':fin===2?`월간 제${R.round}회`:`제${R.round}회`}</b> ${st} ${R.saved?lvPill(R.lv):''}<div class="muted" style="font-size:12px;margin-top:2px">${kdot(R.start)} ~ ${kdot(R.end)} · 보고일 ${kdot(R.date)}</div></div>
        <div style="display:flex;gap:4px;flex-wrap:wrap"><button class="btn sm pri" data-arch="1" onclick="archView(${a})">👁 보기</button><button class="btn sm" data-arch="1" style="border-color:#f5b83d;background:#fffaeb" onclick="archEdit(${a})">✏ 수정</button><button class="btn sm" data-arch="1" onclick="archDl(${a},'pdf')">📄 PDF</button><button class="btn sm" data-arch="1" onclick="archDl(${a},'hwpx')">📝 한글</button><button class="btn sm" data-arch="1" onclick="archDl(${a},'xlsx')">📊 엑셀</button></div></div>`;};
     return `<div class="card" style="padding:0;overflow:hidden${site.closed?';opacity:.85':''}"><div onclick="archTog('${site.id}',${isOpen?0:1})" style="display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer;background:${isOpen?'#f6f8fb':'#fff'}">
       <div style="flex:1;min-width:0"><div style="font-weight:800;font-size:15px">${esc(site.name)}${site.closed?' <span class="muted" style="font-size:12px;font-weight:400">(종료 현장)</span>':''}</div><div class="muted" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(site.title||'')}</div></div>
-      <div class="muted" style="font-size:12px;text-align:right;white-space:nowrap">발행 ${iss}회 · 지금 제${rcfgW(site).round}회</div><div style="font-size:18px;color:#667085">${isOpen?'▾':'▸'}</div></div>
+      <div class="muted" style="font-size:12px;text-align:right;white-space:nowrap">주간 발행 ${iss}회 · 지금 제${withKindSync(site,'',()=>rcfgW(site).round)}회${site.reportM?` · 월간 발행 ${issM}회`:''}</div><div style="font-size:18px;color:#667085">${isOpen?'▾':'▸'}</div></div>
       ${isOpen?`<div style="padding:0 8px 8px">${rows.slice(0,N).map(row).join('')}${rows.length>8?`<div style="text-align:center;margin-top:6px"><button class="btn sm" onclick="archMore('${site.id}')">${more?'접기':`이전 회차 더 보기 (${rows.length-8}개)`}</button></div>`:''}</div>`:''}</div>`;};
   const list=sites.filter(s=>!q||(s.name+' '+(s.title||'')).toLowerCase().includes(q.toLowerCase()));
   $('#main').innerHTML=`<div class="card"><h2 style="margin-bottom:4px">📚 보고서 보관함</h2><p class="muted" style="margin:0 0 8px">현장을 누르면 회차별 보고서가 나옵니다. <b>👁 보기</b>로 바로 보고, PDF·한글·엑셀로 다시 받을 수 있습니다. 지난 회차는 그 회차 마지막 날까지의 측정값과 그때 저장된 소견으로 다시 만듭니다 ([보고서] › 다음 회차로 넘길 때 그 회차가 '발행'으로 기록됩니다).</p>
@@ -3291,21 +3306,21 @@ function archMore(sid){S.sub.archAll=Object.assign({},S.sub.archAll,{[sid]:!(S.s
 const RK=['round','start','end','date','opinion','ops','notes','photos'],rClone=o=>o==null?o:JSON.parse(JSON.stringify(o));
 function editStart(site,R){const r=rcfgW(site);if(r.edit)editEnd(site);const st={};RK.forEach(k=>st[k]=rClone(r[k]));r.edit={round:R.round,stash:st};
   Object.assign(r,{round:R.round,start:R.start,end:R.end,date:R.date,opinion:R.opinion||'',ops:rClone(R.ops||{}),notes:rClone(R.notes||{}),photos:rClone(R.photos||[])});}
-function editEnd(site){const r=site.report;if(!r||!r.edit)return;const e=r.edit,old=(r.hist||[]).find(h=>h.round===e.round)||{};
+function editEnd(site){const r=site[rkey(site)];if(!r||!r.edit)return;const e=r.edit,old=(r.hist||[]).find(h=>h.round===e.round)||{};
   const h=Object.assign({},old,{round:+r.round||e.round,start:r.start,end:r.end,date:r.date,opinion:r.opinion||'',ops:rClone(r.ops||{}),notes:rClone(r.notes||{}),photos:rClone(r.photos||[]),at:old.at||today()});
   if(h.lv==null){try{h.lv=withRoundSync(site,h);}catch(_){}}
   r.hist=(r.hist||[]).filter(x=>x.round!==e.round&&x.round!==h.round);r.hist.push(h);r.hist.sort((a,b)=>a.round-b.round);
   RK.forEach(k=>r[k]=rClone(e.stash[k]));delete r.edit;}
 /* 그 회차 기간의 상태(안전/주의…) — siteInfo는 현재 r.end 기준이라 잠깐 바꿔 계산 */
-function withRoundSync(site,h){const r=site.report,b={start:r.start,end:r.end};r.start=h.start;r.end=h.end;try{return siteInfo(site).lv;}finally{r.start=b.start;r.end=b.end;}}
+function withRoundSync(site,h){const r=rcfgW(site),b={start:r.start,end:r.end};r.start=h.start;r.end=h.end;try{return siteInfo(site).lv;}finally{r.start=b.start;r.end=b.end;}}
 function archEdit(sid,k,fin){const site=siteById(sid);if(!site)return;S.cur=sid;
-  if(fin){if(site.report&&site.report.edit)editEnd(site);site.rkind='final';}
-  else{site.rkind='';const R=roundList(site)[k];if(!R)return;if(R.cur){if(site.report.edit)editEnd(site);}else editStart(site,R);}
+  if(fin===1){withKindSync(site,'',()=>{if(rcfgW(site).edit)editEnd(site);});site.rkind='final';}
+  else{site.rkind=fin===2?'month':'';const R=roundList(site)[k];if(!R)return;if(R.cur){if(rcfgW(site).edit)editEnd(site);}else editStart(site,R);}
   S.tab='report';save();render();window.scrollTo(0,0);}
 let ARCH_BUSY=0;
-async function archRun(sid,k,fin,fn){const site=siteById(sid);if(!site)return;if(ARCH_BUSY){toast('지금 다른 보고서를 만드는 중입니다');return;}const R=fin?null:roundList(site)[k];if(!fin&&!R)return;
+async function archRun(sid,k,fin,fn){const site=siteById(sid);if(!site)return;if(ARCH_BUSY){toast('지금 다른 보고서를 만드는 중입니다');return;}const R=fin===1?null:withKindSync(site,fin===2?'month':'',()=>roundList(site))[k];if(fin!==1&&!R)return;
   ARCH_BUSY=1;document.querySelectorAll('[data-arch]').forEach(b=>b.disabled=true);
-  try{return await withSite(site,fin,()=>fin?fn(site,'최종보고서'):withRound(site,R,()=>fn(site,`제${R.round}회`)));}
+  try{return await withSite(site,fin,()=>fin===1?fn(site,'최종보고서'):withRound(site,R,()=>fn(site,`${fin===2?'월간 ':''}제${R.round}회`)));}
   catch(e){console.error(e);alert('보고서를 만들지 못했습니다: '+(e&&e.message||e));}
   finally{ARCH_BUSY=0;document.querySelectorAll('[data-arch]').forEach(b=>b.disabled=false);progHide();}}
 function archView(sid,k,fin){archRun(sid,k,fin,(site,lb)=>{const html=buildReport(site),name=rName(site,'pdf').replace(/\.pdf$/,'');let o=$('#archV');
