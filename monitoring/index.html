@@ -2005,7 +2005,7 @@ function autoOpinion(site){if(isFin(site))return finOpinion(site);
     /* 지하수위계: 현재 수위 범위 + 주간(전회 대비) 변동 범위 */
     if(t.code==='W'){const lv=x=>x==null||x===''||!isFinite(+x)?null:(+x>0?-x:+x),R=(v,f)=>{const lo=f(Math.min(...v)),hi=f(Math.max(...v));return lo===hi?lo+'m':`${lo}m ~ ${hi}m`;};
       const cv=a.map(s=>lv(s.cur.value)).filter(x=>x!=null);if(!cv.length)return;const dv=a.filter(s=>s.prev).map(s=>{const c=lv(s.cur.value),p=lv(s.prev.value);return c==null||p==null?null:c-p;}).filter(x=>x!=null);
-      L.push(`   - ${t.name} : 현재 수위 ${R(cv,x=>fmt(x,2))}${dv.length?`, ${isMon(site)?'월간':'주간'} 변동 ${R(dv,x=>sgn(x,2))}`:''}`);return;}
+      L.push(`   - ${t.name} : ${R(cv,x=>fmt(x,2))}${dv.length?`, ${isMon(site)?'월간':'주간'} 변동 ${R(dv,x=>sgn(x,2))}`:''}`);return;}
     const v=a.map(s=>shownOf(s.inst,t,s.cur)).filter(x=>x!=null&&isFinite(x));if(!v.length)return;const lo=Math.min(...v),hi=Math.max(...v);
     L.push(`   - ${t.name} : ${fmt(lo,vdec(t))===fmt(hi,vdec(t))?fmt(lo,vdec(t))+vunit(t):`${fmt(lo,vdec(t))}${vunit(t)} ~ ${fmt(hi,vdec(t))}${vunit(t)}`}`);});
   const fin=sts.filter(s=>s.state==='종료');if(fin.length){L.push(`${k++}. 계측 종료 계측기 : ${spotNames(fin.map(s=>s.inst)).map(n=>{const i=fin.find(s=>s.inst.no===n||elBase(s.inst.no)===n&&typeById(s.inst.typeId).code==='EL').inst;const d=i.endDate;return n+(d?'('+d+')':'');}).join(', ')}`);}
