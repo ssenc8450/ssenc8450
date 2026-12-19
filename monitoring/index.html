@@ -2161,7 +2161,8 @@ function ch5Table(t,ss,site){if(isFin(site))return ch5Final(t,ss,site);
   const anyAbs=ss.some(s=>s.c);
   const critStr=s=>s.c?s.c.map(v=>critCell(t,v,s.inst)):(s.rc?s.rc.map(v=>t.rateDays==1?`${fmt(v,d)}${u}/<br>day`:`${fmt(v,d)}${u}<br>(${t.rateDays}일)`):['-','-','-']);
   const cs=ss.map(s=>critStr(s).join('|'));const merge=cs.every(x=>x===cs[0]);const ngx=negoX(site,t);
-  const vh=ratio?(t.code==='SG'?(sgForce(t)?'축력':'응력'):u==='MPa'?'응력':'측정값'):(t.basis==='value'?'최대값':'변위량');
+  const WL=t.code==='W',wlv=r=>{if(!r)return null;const v=+r.value;return !isFinite(v)?null:v>0?-v:v;};/* 지하수위계: 전주·금주 칸은 수위 그대로 */
+  const vh=WL?'수위':ratio?(t.code==='SG'?(sgForce(t)?'축력':'응력'):u==='MPa'?'응력':'측정값'):(t.basis==='value'?'최대값':'변위량');
   /* 이 항목의 계측기가 모두 종료되면: 초기치 · 최종값 · 최종 변위량 표 */
   if(ss.length&&ss.every(s=>s.state==='종료')){const nm=t.basis==='value'?'최대값':t.code==='SG'?(sgForce(t)?'축력':'응력'):t.code==='L'?'하중':'변위량';
     const nc=1+(useH?1:0)+(t.basis==='value'?0:2)+(prof?1:0)+2+3+1;
@@ -2179,9 +2180,9 @@ function ch5Table(t,ss,site){if(isFin(site))return ch5Final(t,ss,site);
    <th colspan="${prof?2:1}">${isMon(site)&&ss.some(s=>s.prev)&&ss.every(s=>!s.prev||s.prev.init)?'초기치':w.p} ${vh}</th><th colspan="${prof?2:1}">${w.c} ${vh}</th><th rowspan="2">${w.w}<br>변화량<br>(${u})</th><th colspan="3">관리기준치(${ratio?u:anyAbs?munit(t):u})</th><th rowspan="2">판정</th></tr>
    <tr>${prof?`<th>변위<br>(${u})</th><th>깊이</th><th>변위<br>(${u})</th><th>깊이</th>`:`<th>(${u})</th><th>(${u})</th>`}<th>1차</th><th>2차</th><th>3차</th></tr></thead>`;
   ss.forEach((s,j)=>{const i=s.inst;
-    const pv=s.prev?shownOf(i,t,s.prev):null,cv=s.cur?shownOf(i,t,s.cur):null;
+    const pv=s.prev?(WL?wlv(s.prev):shownOf(i,t,s.prev)):null,cv=s.cur?(WL?wlv(s.cur):shownOf(i,t,s.cur)):null;
     h+=`<tr${s.level>=1&&s.level<9?' class="hl"':''}><td class="c"><b>${esc(i.no)}</b></td>${useH?`<td class="c">${i.excav?fmt(+i.excav,0):'-'}</td>`:''}${init?`<td class="n">${/* 지표침하계·건물경사계·균열측정계: 초기치도 초기치 대비 변위량(=0)으로 */['SE','T','C'].includes(t.code)?(s.state&&s.state!=='종료'||!s.count&&(i.initial===''||i.initial==null)?'-':fmt(0,d)):i.initial===''||i.initial==null?'-':fmt(+i.initial,d)}</td>`:''}`;
-    if(s.state==='종료'){const lv=s.cur?shownOf(i,t,s.cur):null;h+=prof?`<td class="n">${fmt(lv,d)}</td><td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td><td></td><td></td><td class="c">-</td>`:`<td class="n">${fmt(lv,d)}</td><td></td><td class="c">-</td>`;}
+    if(s.state==='종료'){const lv=s.cur?(WL?wlv(s.cur):shownOf(i,t,s.cur)):null;h+=prof?`<td class="n">${fmt(lv,d)}</td><td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td><td></td><td></td><td class="c">-</td>`:`<td class="n">${fmt(lv,d)}</td><td></td><td class="c">-</td>`;}
     else if(s.state)h+=`<td class="c st-cell" colspan="${prof?5:3}">${esc(s.state===NEGO?'설치 협의 중':s.state)}</td>`;
     else h+=prof?`<td class="n">${fmt(pv,d)}</td><td class="c">${s.prev?'-'+s.prev.depth+'m':'-'}</td><td class="n">${fmt(cv,d)}</td><td class="c">${s.cur?'-'+s.cur.depth+'m':'-'}</td><td class="n">${s.cur&&s.prev?sgn(cv-pv,d):'-'}</td>`
       :`<td class="n">${fmt(pv,d)}</td><td class="n">${fmt(cv,d)}${s.cur&&s.cur.date<rcfg(site).start?'*':''}</td><td class="n">${s.cur&&s.prev?sgn(cv-pv,d):'-'}</td>`;
