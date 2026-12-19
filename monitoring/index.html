@@ -2201,8 +2201,8 @@ function dsSheets(t,li,site,until,full){
   case 'SE':{const gs=dsGroups(li,3);for(let g=0;g<gs.length;g+=2){const pair=gs.slice(g,g+2),L=pair.flatMap(x=>x.l);const dates=[...new Set(L.flatMap(i=>R(i).map(x=>x.date)))].sort();if(!dates.length)continue;
       out.push({insts:L,name:pair.map(x=>x.k.replace(/^_/,'')).join(','),title:'지표침하계(SETTLEMENT PIN)',info:[['현 장 명',sname],['설치위치','도면 참조'],['계측기 번호',L.map(i=>i.no).join(',')],['초기치 날짜',L.map(i=>i.installDate).filter(Boolean).sort()[0]||dates[0]]],
         head:[['날짜',...L.flatMap(i=>[i.no,'초기대비 침하량']),'비고']],rows:dates.map((dd,k)=>[dd,...L.flatMap(i=>{const x=S.readings.find(q=>q.instId===i.id&&q.date===dd);const s0=ini(i)??(R(i)[0]||{}).value;return x?[r2(x.value,d),r2(x.value-s0,d)]:[null,null];}),k?'':'초기치']),dec:[null,d]});}break;}
-  case 'T':li.forEach(i=>per(i,rs=>{const s0=ini(i)??rs[0].value;out.push({inst:i,name:dsNum(i.no),title:'TILTMETER DATA SHEET',info:[['현 장 명',sname],['관리번호',i.no],['설치위치',loc(i)],['초기치 일자',rs[0].date]],
-      head:[['계측일자','경과일','Instrument "A" (deg)','Instrument "B" (deg)','(A-B)/2 (deg)','변화량 (deg)','안전율']],rows:rs.map(x=>{const c=x.value-s0;return [x.date,daysBetween(rs[0].date,x.date),r2(rawGet(x,'#A'),3),r2(rawGet(x,'#B'),3),r2(x.value,3),r2(c,3),Math.abs(c)<1e-9?'-':fracDeg(Math.abs(c))];}),dec:[null,0,3,3,3,3]});}));break;
+  case 'T':li.forEach(i=>per(i,rs=>{const s0=ini(i)??rs[0].value;/* A·B 측정값이 하나도 없으면 A·B 칸을 빼고 측정값 한 칸으로 */const ab=rs.some(x=>r2(rawGet(x,'#A'),3)!=null||r2(rawGet(x,'#B'),3)!=null);out.push({inst:i,name:dsNum(i.no),title:'TILTMETER DATA SHEET',info:[['현 장 명',sname],['관리번호',i.no],['설치위치',loc(i)],['초기치 일자',rs[0].date]],
+      head:[ab?['계측일자','경과일','Instrument "A" (deg)','Instrument "B" (deg)','(A-B)/2 (deg)','변화량 (deg)','안전율']:['계측일자','경과일','측정값 (deg)','변화량 (deg)','안전율']],rows:rs.map(x=>{const c=x.value-s0;return [x.date,daysBetween(rs[0].date,x.date),...(ab?[r2(rawGet(x,'#A'),3),r2(rawGet(x,'#B'),3)]:[]),r2(x.value,3),r2(c,3),Math.abs(c)<1e-9?'-':fracDeg(Math.abs(c))];}),dec:ab?[null,0,3,3,3,3]:[null,0,3,3]});}));break;
   case 'C':li.forEach(i=>per(i,rs=>{const s0=ini(i)??rs[0].value;out.push({inst:i,name:i.no,title:'CRACK GAUGE DATA SHEET',info:[['현 장 명',sname],['관리번호',i.no],['설치위치',loc(i)],['초기날짜',rs[0].date],['초 기 치',r2(s0,d)]],
       head:[['계 측 일','경 과 일','Instrument Reading','Crack Displacement (mm)','Change Rate','비 고']],rows:rs.map((x,k)=>[x.date,daysBetween(rs[0].date,x.date),r2(x.value,d),r2(x.value-s0,d),k?r2(x.value-rs[k-1].value,d):0,k?'':'(초기치)']),dec:[null,0,d,d,d]});}));break;
   case 'V':li.forEach(i=>per(i,rs=>out.push({inst:i,name:dsNum(i.no),title:'진동측정계',info:[['현 장 명',sname],['설치위치',loc(i)],['계측기 번호',i.no],['초기치 날짜',rs[0].date]],
@@ -2818,7 +2818,7 @@ function dsChart(s,t,until,H){const L=s.insts||(s.inst?[s.inst]:[]);if(!L.length
 function dsPages(s,t,until,first){
   const dc=c=>s.dec&&s.dec[c]!==undefined?s.dec[c]:(s.dec&&s.dec.length?s.dec[s.dec.length-1]:vdec(t));
   const cell=(v,c)=>v==null||v===''?'<td></td>':typeof v==='number'?`<td>${c===0&&t.mode==='profile'?fmt(v,1):fmt(v,dc(c)??vdec(t))}</td>`:`<td>${esc(ymdS(v))}</td>`;
-  const prof=t.mode==='profile',below=t.code==='T'||t.code==='C',hasChart=!prof;
+  const prof=t.mode==='profile',below=false,/* 건물경사계·균열측정계도 그래프를 표 위에 */hasChart=!prof;
   const bar=`<div class="dsp-t${prof?' k':''}">${esc(s.title)}</div>`;
   const info=prof?`<table class="dsp-g">${s.info.reduce((a,x,k)=>{if(k%2===0)a.push([x]);else a[a.length-1].push(x);return a;},[]).map(p=>`<tr>${p.map(([k,v])=>`<th>${esc(k)}</th><td>${esc(ymdS(v==null?'':v))}</td>`).join('')}</tr>`).join('')}</table>`
     :`<div class="dsp-i">${s.info.map(([k,v])=>`<div><b>${esc(k)}</b> : ${esc(ymdS(v==null?'':v))}</div>`).join('')}</div>`;
