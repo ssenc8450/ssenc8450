@@ -1972,7 +1972,7 @@ function typeBullets0(t,ss,site){if(isFin(site))return finBullets(t,ss,site);
 /* 이번 회차 보고서에 들어갈 항목 소견(직접 고친 것이 있으면 그것) */
 const typeSts=(site,t)=>{const r=rcfg(site);return instsOf(site.id).filter(i=>i.typeId===t.id).map(i=>statusOf(i,r.end));};
 const opGen=(site,t)=>{const r=rcfg(site);return typeBullets(t,typeSts(site,t),site).concat(String(r.notes[t.id]||'').split(/\n/).map(x=>x.trim().replace(/^▪\s*/,'')).filter(Boolean)).join('\n');};
-const opLines=(site,t)=>{const r=rcfg(site),o=r.ops&&r.ops[t.id];return (o!=null&&o.trim()?sgFix(t,o):opGen(site,t)).split('\n').map(x=>x.trim().replace(/^▪\s*/,'')).filter(Boolean);};
+const opLines=(site,t)=>{const r=rcfg(site),o=r.ops&&r.ops[t.id];/* 등록 계측기 없이 설치 협의중 번호만 있으면 협의중 문장만 */if(!(o!=null&&o.trim())&&!instsOf(site.id).some(i=>i.typeId===t.id)&&negoX(site,t).length)return [negoLine(negoX(site,t),site.ngoM)];return (o!=null&&o.trim()?sgFix(t,o):opGen(site,t)).split('\n').map(x=>x.trim().replace(/^▪\s*/,'')).filter(Boolean);};
 /* 예전에 저장된 소견에서 '금회(제N회) 계측은 … 실시하였다.' 줄을 빼고 번호를 다시 매김 */
 function opClean(t,site){t=String(t||'');if(site){const nw={};autoOpinion(site).split('\n').forEach(l=>{const m=l.match(/^\s*-\s*(.+?)\s*:/);if(m)nw[m[1]]=l;});t=t.split('\n').map(l=>{const m=l.match(/^\s*-\s*(.+?)\s*:\s*최대/);return m&&nw[m[1]]?nw[m[1]]:l;}).join('\n');}t=t.replace(/\s*—\s*1차 관리기준\([^)\n]*\)의\s*[\d.,]+%\s*(?:수준|로 초과)/g,'');if(!/금회\(제\s*\d+\s*회\)\s*계측은[^\n]*실시하였다\./.test(t))return t;let k=1;
   return t.split('\n').filter(l=>!/^\s*\d+\.\s*금회\(제\s*\d+\s*회\)\s*계측은[^\n]*실시하였다\.\s*$/.test(l)).map(l=>l.replace(/^(\s*)\d+\.\s/,(m,sp)=>`${sp}${k++}. `)).join('\n');}
@@ -2930,9 +2930,11 @@ function buildReport0(site){
   }
   /* 제5장 */
   m+=`<section class="pg">${CH(c5,esc(T('ch5')))}<p class="period">■ 계측기간 : ${kdot(r.start)} ~ ${kdot(r.end)} ${FIN?'(최종)':isMon(site)?`(${monLab(r)})`:`(제 ${r.round} 회)`}</p>`;
-  types.forEach((t,k)=>{const ss=sts.filter(s=>s.type.id===t.id);const li=insts.filter(i=>i.typeId===t.id&&(!stAt(i,r.end)||stAt(i,r.end)==='부재'));
+  /* 등록된 계측기는 없고 설치 협의중 번호만 적은 종류도 결과표를 만듦 */
+  const types5=[...types,...S.types.filter(t=>!types.includes(t)&&negoX(site,t).length)];
+  types5.forEach((t,k)=>{const ss=sts.filter(s=>s.type.id===t.id);const li=insts.filter(i=>i.typeId===t.id&&(!stAt(i,r.end)||stAt(i,r.end)==='부재'));
     m+=`<div class="t5">${SEC(c5+'.'+(k+1),esc(t.name))}${(x=>ss.length<=24?`<div class="kp">${x}</div>`:x)(ch5Table(t,ss,site)+BOX(BUL(opLines(site,t).map(esc))))}${LY('charts5')&&li.length?typeCharts(t,li,r.end,{W:680,H:220,per:8,last:FIN?0:12}).map(c=>`<div class="fig">${c.html}</div>`).join(''):''}</div>`;});
-  m+=`<div class="t5">${SEC(c5+'.'+(types.length+1),'종합 분석 소견')}<div class="op">${esc(opinion)}</div></div></section>`;
+  m+=`<div class="t5">${SEC(c5+'.'+(types5.length+1),'종합 분석 소견')}<div class="op">${esc(opinion)}</div></div></section>`;
   /* 부록 */
   if(LY('apx')){
     m+=`<section class="pg apx-cover"><div class="apx-t">부 &nbsp; 록</div><div class="apx-s">${esc(T('apxSub'))}</div><table class="apx-l">${['계측기 평면도'].concat(types.map(t=>t.name)).map((x,k)=>`<tr><td>${k+1}.</td><td>${esc(x)}</td></tr>`).join('')}</table></section>`;
