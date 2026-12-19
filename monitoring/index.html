@@ -3494,7 +3494,7 @@ function appSync(site,silent){const a=appSites().find(x=>x.s.name===site.link);i
    if(tT)S.instruments=S.instruments.filter(i=>!(i.siteId===site.id&&i.typeId===tT.id&&!S.readings.some(x=>x.instId===i.id)&&/^T-?[0-9A-Za-z]+[AB]$/i.test(i.no)&&!(a.s.records||[]).some(r=>new RegExp('^TM\\s*'+String(i.no).replace(/^T-?|[AB]$/gi,'')+'$','i').test(String(r.label).trim()))));}
   /* 초기치가 비어 있으면 첫 측정값으로 */
   instsOf(site.id).forEach(i=>{if(i.initial===''||i.initial==null){const f=S.readings.filter(x=>x.instId===i.id).sort((x,y)=>x.date<y.date?-1:1)[0];if(f&&typeById(i.typeId).mode!=='profile'&&typeById(i.typeId).code!=='SG'){i.initial=f.value;if(!i.installDate)i.installDate=f.date;}}});
-  site.linkAt=new Date().toISOString();save();
+  if(add||upd||del||newI||!site.linkAt)site.linkAt=new Date().toISOString();save();/* 바뀐 게 없으면 현장을 '고침'으로 만들지 않음 (다른 기기 사진·소견을 덮지 않게) */
   if(!silent||add||upd||newI||del)toast(`현장관리 앱에서 가져옴: 새 값 ${add}개${upd?`, 바뀐 값 ${upd}개`:''}${del?`, 지운 값 ${del}개`:''}${newI?`, 새 계측기 ${newI}개`:''}`);
   return {add,upd,newI};}
 /* 예전에 앱의 건물경사계 A/B 값을 T-1A·T-1B 두 계측기로 나눠 받은 것을 T-1 하나로 합침
@@ -3533,7 +3533,18 @@ function appEntry(name){if(name==null){const q=new URLSearchParams(location.sear
    - {ID}_msr_s_{현장id}    : 현장 1곳의 정보·계측기·측정값 (크면 _p1,_p2… 로 나눔)
    사진·도면·직인은 Firebase Storage에 올리고 주소만 저장. */
 const SYNC_KEY='msr_sync';let SY={};try{SY=JSON.parse(localStorage.getItem(SYNC_KEY)||'{}');}catch(e){}SY.h=SY.h||{};SY.at=SY.at||{};SY.img=SY.img||{};
-const sySave=()=>localStorage.setItem(SYNC_KEY,JSON.stringify(SY));
+const sySave=()=>{try{localStorage.setItem(SYNC_KEY,JSON.stringify(SY));}catch(e){/* 자리 부족: 비교용 기준본은 버리고 다시 */SY.b={};try{localStorage.setItem(SYNC_KEY,JSON.stringify(SY));}catch(e2){}}};
+/* 현장 합치기(3방향): 마지막으로 맞춘 기준본(SY.b)과 비교해 이 기기에서 바꾼 칸만 이 기기 값, 나머지는 다른 기기 값.
+   예) 휴대폰에서 사진을 넣고 탭에서 측정값만 받았으면 → 사진은 휴대폰 것, 측정값은 둘 다 */
+SY.b=SY.b||{};
+const sJ=x=>JSON.stringify(x===undefined?null:x,(k,v)=>typeof v==='string'&&v.startsWith('data:image')?imgKey(v):v);
+const isO=x=>x&&typeof x==='object';
+function m3(l,r,b){const jl=sJ(l),jr=sJ(r);if(jl===jr)return l;const jb=b===undefined?undefined:sJ(b);
+  if(jb!==undefined){if(jl===jb)return r;if(jr===jb)return l;}
+  if(Array.isArray(l)&&Array.isArray(r)){const n=Math.max(l.length,r.length),o=[];for(let k=0;k<n;k++)o.push(m3(l[k],r[k],Array.isArray(b)?b[k]:undefined));return o;}
+  if(isO(l)&&isO(r)){const o={};new Set([...Object.keys(l),...Object.keys(r)]).forEach(k=>{const v=m3(l[k],r[k],isO(b)?b[k]:undefined);if(v!==undefined)o[k]=v;});return o;}
+  /* 양쪽 다 바꿈(또는 기준본 없음): 이 기기 값이 비어 있으면 다른 기기 값, 아니면 이 기기 값 */
+  return l==null||l===''?r:l;}
 const FSREST='https://firestore.googleapis.com/v1/projects/program-c8a24/databases/(default)/documents/userdata/';
 let syBusy=false,syQueued=false,syTimer=null,syState={st:'idle',msg:''};
 function fbw(){try{const w=window.parent&&window.parent!==window?window.parent:window;if(w.fbAuth&&w.fbAuth.currentUser)return w;}catch(e){}return null;}
@@ -3541,7 +3552,8 @@ function fbHost(){try{const w=window.parent&&window.parent!==window?window.paren
 function cloudUid(){try{const v=window.parent.eval('typeof CLOUD_USER_ID!=="undefined"?CLOUD_USER_ID:""');if(v)return v;}catch(e){}return 'ssenc8450';}
 const GID=()=>cloudUid()+'_msr',SID=id=>cloudUid()+'_msr_s_'+id;
 function hs(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36)+'_'+str.length.toString(36);}
-const noImg=(k,v)=>typeof v==='string'&&v.startsWith('data:image')?null:v;
+/* 사진은 동기화 전에 Storage 주소로 바뀜. 올리기에 실패한 사진만 그대로(data:) 보냄 — 예전엔 빼고 보내서 다른 기기에 사진이 안 갔음 */
+const noImg=(k,v)=>v;
 async function fsReq(id,opt){const w=fbw();if(!w)throw new Error('login');const t=await w.fbAuth.currentUser.getIdToken();
   const r=await fetch(FSREST+encodeURIComponent(id),Object.assign({},opt,{headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'}}));
   if(r.status===404&&!opt)return null;if(!r.ok)throw new Error(r.status===403?'권한 없음 (Firebase 규칙)':r.status===401?'로그인 만료':'클라우드 오류 '+r.status);return r.json();}
@@ -3561,7 +3573,7 @@ const gStr=()=>hs(JSON.stringify(gDoc(),noImg));const sStr=site=>hs(sFull(site))
 /* 사진(data:image) → Storage 업로드 후 주소로 바꿈 */
 async function upImages(){const w=fbw();if(!w||typeof w.fbUploadPhoto!=='function')return;const todo=[];
   (function walk(o){if(!o||typeof o!=='object')return;Object.keys(o).forEach(k=>{const v=o[k];if(typeof v==='string'&&v.startsWith('data:image'))todo.push([o,k,v]);else if(v&&typeof v==='object'&&!(o===S.settings&&k==='ptpl'))walk(v);});})({a:S.settings,b:S.sites,c:S.instruments});/* 계획서 장비 사진(ptpl)은 따로 저장 */
-  for(const [o,k,v] of todo){const key=imgKey(v);let url=SY.img[key];if(!url){const r=await w.fbUploadPhoto(v);url=r.url;SY.img[key]=url;sySave();}if(o[k]===v)o[k]=url;}
+  for(const [o,k,v] of todo){const key=imgKey(v);let url=SY.img[key];if(!url){try{const r=await w.fbUploadPhoto(v);url=r.url;SY.img[key]=url;sySave();}catch(e){console.warn('사진 올리기 실패 — 자료 안에 넣어 보냄',e);continue;}}if(o[k]===v)o[k]=url;}
   if(todo.length)saveLocal();}
 function dropSiteLocal(id){const ii=new Set(S.instruments.filter(i=>i.siteId===id).map(i=>i.id));S.sites=S.sites.filter(s=>s.id!==id);S.instruments=S.instruments.filter(i=>i.siteId!==id);S.readings=S.readings.filter(r=>!ii.has(r.instId));if(S.cur===id)S.cur=null;}
 /* 같은 현장 안에서 합치기: 계측기는 id → 번호 순으로 같은 것 찾고, 측정값은 계측기+날짜로 중복 제거 */
@@ -3574,6 +3586,7 @@ function mergeInto(siteId,insts,reads){const map={};
 function applySite(d,merge){const id=d.site.id;
   if(!merge){const loc=siteById(id);if(loc){Object.keys(loc).forEach(k=>delete loc[k]);Object.assign(loc,d.site);}else S.sites.push(d.site);
     const old=new Set(S.instruments.filter(i=>i.siteId===id).map(i=>i.id));S.instruments=S.instruments.filter(i=>i.siteId!==id).concat(d.insts);S.readings=S.readings.filter(r=>!old.has(r.instId)).concat(d.reads);return;}
+  {const loc=siteById(id);if(loc&&d.site){let b;try{b=SY.b['s'+id]?JSON.parse(SY.b['s'+id]):undefined;}catch(e){}const m=m3(loc,d.site,b);Object.keys(loc).forEach(k=>delete loc[k]);Object.assign(loc,m,{id});}}
   mergeInto(id,d.insts,d.reads);}
 async function cloudPull(){
   const g=await bigGet(GID());if(!g)return false;let changed=false;const first=!SY.done;
@@ -3585,7 +3598,7 @@ async function cloudPull(){
   const idx=g.data.idx||{};
   for(const id of Object.keys(idx)){if(idx[id]<=(SY.at['s'+id]||0)&&siteById(id))continue;
     const r=await bigGet(SID(id));if(!r)continue;const loc=siteById(id);const dirty=!!loc&&SY.h['s'+id]!==sStr(loc)&&!!SY.h['s'+id];
-    applySite(r.data,dirty);SY.at['s'+id]=r.at;if(!dirty)SY.h['s'+id]=sStr(siteById(id));changed=true;}
+    applySite(r.data,dirty);SY.at['s'+id]=r.at;if(r.data.site)SY.b['s'+id]=sJ(r.data.site);if(!dirty)SY.h['s'+id]=sStr(siteById(id));changed=true;}
   if(first){/* 처음 연결: 이 기기에만 있던 같은 이름 현장은 클라우드 현장에 합침 */
     S.sites.filter(s=>!idx[s.id]).forEach(s=>{const tgt=S.sites.find(x=>x!==s&&idx[x.id]&&x.name===s.name);if(!tgt)return;
       const li=S.instruments.filter(i=>i.siteId===s.id),ids=new Set(li.map(i=>i.id));const rd=S.readings.filter(r=>ids.has(r.instId));
@@ -3594,7 +3607,7 @@ async function cloudPull(){
   const ord=g.data.order||[];S.sites.sort((a,b)=>{const x=ord.indexOf(a.id),y=ord.indexOf(b.id);return (x<0?1e9:x)-(y<0?1e9:y);});
   SY.idx=idx;SY.done=1;sySave();if(changed)saveLocal();return changed;}
 async function cloudPush(){const idx=Object.assign({},SY.idx||{});let changed=false;
-  for(const s of S.sites){const full=sFull(s),str=hs(full);if(SY.h['s'+s.id]!==str||!idx[s.id]){const at=Date.now();await bigSet(SID(s.id),full,at);SY.h['s'+s.id]=str;SY.at['s'+s.id]=at;idx[s.id]=at;changed=true;}}
+  for(const s of S.sites){const full=sFull(s),str=hs(full);if(SY.h['s'+s.id]!==str||!idx[s.id]){const at=Date.now();await bigSet(SID(s.id),full,at);SY.h['s'+s.id]=str;SY.b['s'+s.id]=sJ(s);SY.at['s'+s.id]=at;idx[s.id]=at;changed=true;}}
   (S.delSites||[]).forEach(id=>delete idx[id]);Object.keys(idx).forEach(id=>{if(!siteById(id))delete idx[id];});
   const X=S.settings.xtpl||{};for(const k of Object.keys(X)){const x=X[k];if(!x.data||String(x.data).startsWith('idb:'))continue;x.h=x.h||hs(x.data);if(SY.h['x'+k]!==x.h){await bigSet(GID()+'_x_'+k,JSON.stringify(x.data),Date.now());SY.h['x'+k]=x.h;}}
   {const p=S.settings.ptpl;if(p&&!p.meta){const h=ptH();if(SY.h.ptpl!==h&&!JSON.stringify(p).includes('"idb:')){await bigSet(GID()+'_ptpl',JSON.stringify(p),Date.now());SY.h.ptpl=h;}}}
