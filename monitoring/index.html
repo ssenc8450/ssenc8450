@@ -2201,8 +2201,8 @@ function dsSheets(t,li,site,until,full){
   case 'SE':{const gs=dsGroups(li,3);for(let g=0;g<gs.length;g+=2){const pair=gs.slice(g,g+2),L=pair.flatMap(x=>x.l);const dates=[...new Set(L.flatMap(i=>R(i).map(x=>x.date)))].sort();if(!dates.length)continue;
       out.push({insts:L,name:pair.map(x=>x.k.replace(/^_/,'')).join(','),title:'지표침하계(SETTLEMENT PIN)',info:[['현 장 명',sname],['설치위치','도면 참조'],['계측기 번호',L.map(i=>i.no).join(',')],['초기치 날짜',L.map(i=>i.installDate).filter(Boolean).sort()[0]||dates[0]]],
         head:[['날짜',...L.flatMap(i=>[i.no,'초기대비 침하량']),'비고']],rows:dates.map((dd,k)=>[dd,...L.flatMap(i=>{const x=S.readings.find(q=>q.instId===i.id&&q.date===dd);const s0=ini(i)??(R(i)[0]||{}).value;return x?[r2(x.value,d),r2(x.value-s0,d)]:[null,null];}),k?'':'초기치']),dec:[null,d]});}break;}
-  case 'T':li.forEach(i=>per(i,rs=>{const s0=ini(i)??rs[0].value;/* A·B 측정값이 하나도 없으면 A·B 칸을 빼고 측정값 한 칸으로 */const ab=rs.some(x=>r2(rawGet(x,'#A'),3)!=null||r2(rawGet(x,'#B'),3)!=null);out.push({inst:i,name:dsNum(i.no),title:'TILTMETER DATA SHEET',info:[['현 장 명',sname],['관리번호',i.no],['설치위치',loc(i)],['초기치 일자',rs[0].date]],
-      head:[ab?['계측일자','경과일','Instrument "A" (deg)','Instrument "B" (deg)','(A-B)/2 (deg)','변화량 (deg)','안전율']:['계측일자','경과일','측정값 (deg)','변화량 (deg)','안전율']],rows:rs.map(x=>{const c=x.value-s0;return [x.date,daysBetween(rs[0].date,x.date),...(ab?[r2(rawGet(x,'#A'),3),r2(rawGet(x,'#B'),3)]:[]),r2(x.value,3),r2(c,3),Math.abs(c)<1e-9?'-':fracDeg(Math.abs(c))];}),dec:ab?[null,0,3,3,3,3]:[null,0,3,3]});}));break;
+  case 'T':li.forEach(i=>per(i,rs=>{const s0=ini(i)??rs[0].value;out.push({inst:i,name:dsNum(i.no),title:'TILTMETER DATA SHEET',info:[['현 장 명',sname],['관리번호',i.no],['설치위치',loc(i)],['초기치 일자',rs[0].date]],
+      head:[['계측일자','경과일','Instrument "A" (deg)','Instrument "B" (deg)','(A-B)/2 (deg)','변화량 (deg)','안전율']],rows:rs.map(x=>{const c=x.value-s0;return [x.date,daysBetween(rs[0].date,x.date),r2(rawGet(x,'#A'),3),r2(rawGet(x,'#B'),3),r2(x.value,3),r2(c,3),Math.abs(c)<1e-9?'-':fracDeg(Math.abs(c))];}),dec:[null,0,3,3,3,3]});}));break;
   case 'C':li.forEach(i=>per(i,rs=>{const s0=ini(i)??rs[0].value;out.push({inst:i,name:i.no,title:'CRACK GAUGE DATA SHEET',info:[['현 장 명',sname],['관리번호',i.no],['설치위치',loc(i)],['초기날짜',rs[0].date],['초 기 치',r2(s0,d)]],
       head:[['계 측 일','경 과 일','Instrument Reading','Crack Displacement (mm)','Change Rate','비 고']],rows:rs.map((x,k)=>[x.date,daysBetween(rs[0].date,x.date),r2(x.value,d),r2(x.value-s0,d),k?r2(x.value-rs[k-1].value,d):0,k?'':'(초기치)']),dec:[null,0,d,d,d]});}));break;
   case 'V':li.forEach(i=>per(i,rs=>out.push({inst:i,name:dsNum(i.no),title:'진동측정계',info:[['현 장 명',sname],['설치위치',loc(i)],['계측기 번호',i.no],['초기치 날짜',rs[0].date]],
@@ -3452,25 +3452,28 @@ function appParse(label,value){const m=String(label||'').trim().match(/^([A-Za-z
   const base=m[3]?`${tc}${m[2]}-${m[3]}`:`${tc}-${m[2]}`;
   const parts=String(value==null?'':value).split('/').map(v=>parseFloat(String(v).replace(/,/g,'').trim()));
   if(tc==='EL')return parts.map((v,k)=>({t,no:base+'XY'[k],v,ab:k,el:1})).filter(x=>isFinite(x.v)&&x.ab<2);
+  /* 건물경사계: 앱의 A/B 두 값은 한 계측기(T-1)의 Instrument A·B — 값 = (A−B)/2 (회사 TILTMETER DATA SHEET 그대로) */
+  if(tc==='T'){const [A,B]=parts;if(isFinite(A)&&isFinite(B))return [{t,no:base,v:+((A-B)/2).toFixed(4),x:{'#A':A,'#B':B},sv:A+'/'+B}];return isFinite(A)?[{t,no:base,v:A}]:[];}
   if(parts.length>1)return parts.map((v,k)=>({t,no:base+'AB'[k],v,ab:k})).filter(x=>isFinite(x.v)&&x.ab<2);
   /* 지하수위계는 깊이라 음수 — 앱에 양수로 적혀 있으면 '-' 붙여서 */
   if(tc==='W'&&isFinite(parts[0])&&parts[0]>0)parts[0]=-parts[0];
   return isFinite(parts[0])?[{t,no:base,v:parts[0]}]:[];}
 function appSync(site,silent){const a=appSites().find(x=>x.s.name===site.link);if(!a){if(!silent)alert(`현장관리 앱에서 "${site.link}" 현장을 찾지 못했습니다.\n앱에서 현장 이름이 바뀌었으면 [현장 수정]에서 다시 연결하세요.`);return null;}
-  let add=0,upd=0,newI=0;const byNo={};instsOf(site.id).forEach(i=>byNo[normKey(i.no)]=i);
+  tMerge(site);let add=0,upd=0,newI=0;const byNo={};instsOf(site.id).forEach(i=>byNo[normKey(i.no)]=i);
   /* 한 방향 연동: 현장관리 앱 값이 지난번 가져올 때와 달라졌을 때만(새 값·앱에서 수정) 보고서에 반영.
      앱 값이 그대로면 보고서에서 고치거나 지운 값은 건드리지 않음. 보고서 → 앱으로는 절대 쓰지 않음. */
   if(site.appSeenFor!==site.link){delete site.appSeen;site.appSeenFor=site.link;}/* 다른 앱 현장에 다시 연결하면 처음부터 */
   const first=!site.appSeen,seen=site.appSeen||{},now={};
   (a.s.records||[]).forEach(r=>{const date=normDate(r.date);if(!date)return;
-    appParse(r.label,r.value).forEach(p=>{const sk=normKey(p.no)+'|'+date;now[sk]=p.v;if(!first&&seen[sk]===p.v)return;seen[sk]=p.v;
+    appParse(r.label,r.value).forEach(p=>{const sk=normKey(p.no)+'|'+date,sv=p.sv??p.v;now[sk]=sv;if(!first&&seen[sk]===sv)return;seen[sk]=sv;
       let i=byNo[normKey(p.no)]||findInst(site.id,p.t.id,p.no);
       if(!i){i={id:uid(),siteId:site.id,typeId:p.t.id,no:p.no,location:'',installDate:'',state:'정상',initial:'',design:'',excav:'',depth:'',interval:0.5,crit:null,memo:p.el?(p.ab?'Y축 (좌우)':'X축 (앞뒤)'):p.ab!=null?(p.ab?'B축':'A축'):''};S.instruments.push(i);byNo[normKey(p.no)]=i;newI++;}
       const ex=S.readings.find(x=>x.instId===i.id&&x.date===date);
-      if(!ex){S.readings.push({id:uid(),instId:i.id,date,value:p.v});add++;}else if(ex.value!==p.v){ex.value=p.v;upd++;}});});
+      if(!ex){S.readings.push(Object.assign({id:uid(),instId:i.id,date,value:p.v},p.x?{x:Object.assign({},p.x)}:{}));add++;}
+      else if(ex.value!==p.v||p.x&&(rawGet(ex,'#A')!==p.x['#A']||rawGet(ex,'#B')!==p.x['#B'])){ex.value=p.v;if(p.x)ex.x=Object.assign({},ex.x,p.x);upd++;}});});
   /* 앱에서 지운 값: 보고서에서 손대지 않은 것(값이 그대로)만 지움 */
   let del=0;Object.keys(seen).forEach(sk=>{if(sk in now)return;const [nk,date]=sk.split('|'),i=byNo[nk];
-    if(i){const ex=S.readings.find(x=>x.instId===i.id&&x.date===date);if(ex&&ex.value===seen[sk]){S.readings=S.readings.filter(x=>x!==ex);del++;}}delete seen[sk];});
+    if(i){const ex=S.readings.find(x=>x.instId===i.id&&x.date===date);if(ex&&(ex.value===seen[sk]||ex.x&&rawGet(ex,'#A')+'/'+rawGet(ex,'#B')===seen[sk])){S.readings=S.readings.filter(x=>x!==ex);del++;}}delete seen[sk];});
   site.appSeen=seen;
   /* 예전 버그 정리: EL 값이 건물경사계(T-nA/B)에 들어간 것 — 그날 TM 기록이 없고 값이 EL 값과 같으면 지움 */
   {const tT=S.types.find(x=>x.code==='T'),TM={},ELV={};(a.s.records||[]).forEach(r=>{const d=normDate(r.date),m=String(r.label||'').trim().match(/^(TM|EL)\s*([0-9A-Za-z]+)$/i);if(!d||!m)return;const k=m[2]+'|'+d;if(/TM/i.test(m[1]))TM[k]=1;else ELV[k]=String(r.value||'').split('/').map(v=>parseFloat(v));});
@@ -3482,6 +3485,19 @@ function appSync(site,silent){const a=appSites().find(x=>x.s.name===site.link);i
   site.linkAt=new Date().toISOString();save();
   if(!silent||add||upd||newI||del)toast(`현장관리 앱에서 가져옴: 새 값 ${add}개${upd?`, 바뀐 값 ${upd}개`:''}${del?`, 지운 값 ${del}개`:''}${newI?`, 새 계측기 ${newI}개`:''}`);
   return {add,upd,newI};}
+/* 예전에 앱의 건물경사계 A/B 값을 T-1A·T-1B 두 계측기로 나눠 받은 것을 T-1 하나로 합침
+   (같은 날 A·B 둘 다 있으면 Instrument A·B 로 넣고 값 = (A−B)/2). T-1 에 이미 있는 날짜는 건드리지 않음 */
+function tMerge(site){const tT=S.types.find(x=>x.code==='T');if(!tT)return 0;const G={};
+  instsOf(site.id).filter(i=>i.typeId===tT.id).forEach(i=>{const m=String(i.no).trim().match(/^T-?([0-9]+(?:-[0-9]+)?)[-_ ]?\(?([AB])\)?$/i);if(m)(G[m[1]]=G[m[1]]||{})[m[2].toUpperCase()]=i;});
+  let n=0;Object.keys(G).forEach(b=>{const g=G[b];if(!g.A||!g.B)return;const no='T-'+b;
+    let T=instsOf(site.id).find(i=>i.typeId===tT.id&&normKey(i.no)===normKey(no));
+    if(!T){T=Object.assign({},g.A,{id:uid(),no,initial:'',memo:''});S.instruments.push(T);}
+    const R=i=>S.readings.filter(x=>x.instId===i.id),has=new Set(R(T).map(x=>x.date));
+    R(g.A).forEach(a=>{if(has.has(a.date))return;const bb=R(g.B).find(x=>x.date===a.date);if(!bb||a.value==null||bb.value==null)return;
+      S.readings.push({id:uid(),instId:T.id,date:a.date,value:+((+a.value-+bb.value)/2).toFixed(4),x:{'#A':+a.value,'#B':+bb.value}});has.add(a.date);});
+    const ids=new Set([g.A.id,g.B.id]);S.readings=S.readings.filter(x=>!ids.has(x.instId));S.instruments=S.instruments.filter(i=>!ids.has(i.id));
+    if(site.appSeen)Object.keys(site.appSeen).forEach(k=>{const nk=k.split('|')[0];if(nk===normKey(g.A.no)||nk===normKey(g.B.no))delete site.appSeen[k];});n++;});
+  return n;}
 function appSyncAll(){S.sites.filter(s=>s.link&&!s.closed).forEach(s=>appSync(s,true));}
 function vAppLink(){const list=appSites();
   if(!list.length){openDlg('현장관리 앱에서 가져오기','<p>이 기기에서 현장관리 앱의 데이터를 찾지 못했습니다.</p><p class="muted">현장관리 앱을 같은 기기·같은 브라우저(또는 홈 화면 앱)에서 한 번 열어 현장 데이터가 있는지 확인한 뒤, 앱 메뉴의 [📑 계측보고서]로 들어오세요.</p>');return;}
