@@ -2105,10 +2105,11 @@ function dsSheets(t,li,site,until,full){
   if(t.mode==='profile'){li.forEach(i=>{const rs=R(i).filter(x=>x.profile&&x.profile.length);if(!rs.length)return;
       /* full=true(엑셀)·'all'(최종보고서): 처음부터 6개씩 묶은 모든 시트 · 그 외(주간보고서): 최근 6개 날짜 */
       const ch=[];for(let k=0;k<rs.length;k+=6)ch.push(rs.slice(k,k+6));const use=full?ch.map((c,ci)=>[c,ci]):[[rs.slice(-6),ch.length-1]];
-      use.forEach(([c,ci])=>{const depths=[...new Set(c.flatMap(x=>x.profile.map(p=>p[0])))].sort((a,b)=>a-b);const last=ci===ch.length-1;
+      /* 날짜가 6개보다 적어도 표는 늘 6칸 크기: 오래된 날짜부터 왼쪽에 채우고 나머지 칸은 비움 */
+      use.forEach(([c,ci])=>{const pad=Array(Math.max(0,6-c.length)).fill(0);const depths=[...new Set(c.flatMap(x=>x.profile.map(p=>p[0])))].sort((a,b)=>a-b);const last=ci===ch.length-1;
         out.push({inst:i,name:last?dsNum(i.no):`${dsNum(i.no)}-${ci+1}`,order:full==='all'?ci:last?0:ci+1,prs:c,title:'지중경사계 누적 변위량 DATA SHEET',
           info:[['현 장 명',sname],['계측기 No',i.no],['계 측 위 치',loc(i)],['초기측정일',rs[0].date]],sub:'Displace Change (mm)',
-          head:[['Depth (m)',...c.map(x=>x.date)]],rows:depths.map(z=>[-z,...c.map(x=>{const p=x.profile.find(q=>q[0]===z);return p?r2(p[1],2):null;})]),dec:[1,2]});});});
+          head:[['Depth (m)',...c.map(x=>x.date),...pad.map(()=>'')]],rows:depths.map(z=>[-z,...c.map(x=>{const p=x.profile.find(q=>q[0]===z);return p?r2(p[1],2):null;}),...pad.map(()=>null)]),dec:[1,2]});});});
     return out.sort((a,b)=>a.inst===b.inst?a.order-b.order:0);}
   const per=(i,fn)=>{const rs=R(i);if(!rs.length)return;fn(rs);};
   switch(t.code){
