@@ -207,6 +207,8 @@ const STATES=['정상','종료','망실','협의중','부재','미설치'];
 /* 계측기 상태(보고 기준일 until 기준): 종료일이 아직 안 된 보고서에서는 정상으로 봄 */
 /* 설치 협의중 (시공사·건물주 등과 설치 협의) — 설치수량에서 빼고, 소견에 번호와 함께 문장으로 */
 const NEGO='협의중',isNego=i=>i&&i.state===NEGO;
+/* 계측기로 등록하지 않고 번호만 적은 협의중 (site.ngoX = {계측항목 id: ['T-3', …]}) */
+const negoX=(site,t)=>((site&&site.ngoX)||{})[t.id]||[];
 const negoLine=(nos,memo)=>`${nos.join(', ')} 계측기는 설치 협의 중${memo?`(${memo})`:''}으로, 협의 완료 후 설치하여 측정할 예정이다.`;
 const stAt=(i,until)=>{const st=i.state&&i.state!=='정상'?i.state:null;if(st==='종료'&&i.endDate&&until&&until<i.endDate)return null;return st;};
 const ST=[{k:'안전',i:'●'},{k:'주의',i:'▲'},{k:'경고',i:'◆'},{k:'위험',i:'✖'}];
@@ -1774,14 +1776,17 @@ function resetAll(){if(!confirm('모든 현장·계측기·측정기록을 삭�
 function appNav(show){try{if(window.parent!==window){const bn=window.parent.document.getElementById('bottomNav');if(bn)bn.style.visibility=show?'visible':'hidden';}}catch(e){}}
 function openDlg(t,h){$('#dlgT').textContent=t;$('#dlgB').innerHTML=h;const d=$('#dlg');if(!d.open)d.showModal();appNav(false);}
 function negoDlg(){const site=curSite();const insts=instsOf(site.id);
-  const h=S.types.filter(t=>insts.some(i=>i.typeId===t.id)).map(t=>`<div style="margin-bottom:10px"><b>${esc(t.name)}</b><div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px">${insts.filter(i=>i.typeId===t.id).map(i=>{const dis=i.state&&i.state!=='정상'&&!isNego(i);return `<label style="display:inline-flex;flex-direction:row;align-items:center;gap:4px;white-space:nowrap${dis?';opacity:.5':''}" title="${dis?'현재 상태: '+esc(i.state):''}"><input type="checkbox" class="ngo" value="${i.id}" style="width:auto;margin:0"${isNego(i)?' checked':''}${dis?' disabled':''}>${esc(i.no)}${dis?` <small>(${esc(i.state)})</small>`:''}</label>`;}).join('')}</div></div>`).join('');
+  const h=S.types.map(t=>`<div style="margin-bottom:10px"><b>${esc(t.name)}</b><div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px;align-items:center">${insts.filter(i=>i.typeId===t.id).map(i=>{const dis=i.state&&i.state!=='정상'&&!isNego(i);return `<label style="display:inline-flex;flex-direction:row;align-items:center;gap:4px;white-space:nowrap${dis?';opacity:.5':''}" title="${dis?'현재 상태: '+esc(i.state):''}"><input type="checkbox" class="ngo" value="${i.id}" style="width:auto;margin:0"${isNego(i)?' checked':''}${dis?' disabled':''}>${esc(i.no)}${dis?` <small>(${esc(i.state)})</small>`:''}</label>`;}).join('')}<input class="ngx" data-t="${t.id}" value="${esc(negoX(site,t).join(', '))}" placeholder="없는 번호 직접 입력 (예: ${esc(t.code)}-3, ${esc(t.code)}-4)" style="flex:1;min-width:200px;font-size:13px"></div></div>`).join('');
   openDlg('설치 협의중 계측기 지정',`<p class="muted">시공사·건물주 등과 설치를 협의 중인 계측기를 체크하세요. 체크한 계측기는 설치수량에서 빠지고, 결과표에 「설치 협의 중」, 항목별·종합 소견에 「○○ 계측기는 설치 협의 중으로, 협의 완료 후 설치하여 측정할 예정이다.」가 들어갑니다. 협의가 끝나면 체크를 풀면 됩니다.</p>
-   <label>협의 내용 (선택, 소견 괄호 안에 들어감 · 예: 시공사 측 요청)<input id="ngoM" value="${esc((insts.find(isNego)||{}).ngoM||'')}" placeholder="비우면 넣지 않음"></label><div style="margin-top:10px;max-height:52vh;overflow:auto">${h}</div>
+   <p class="muted" style="margin:4px 0 8px">계측기로 등록하지 않은 번호는 항목마다 칸에 <b>직접 적으세요</b> (쉼표로 여러 개). 계측기 목록에는 들어가지 않고 소견·설치수량표에만 들어갑니다.</p>
+   <label>협의 내용 (선택, 소견 괄호 안에 들어감 · 예: 시공사 측 요청)<input id="ngoM" value="${esc((insts.find(isNego)||{}).ngoM||site.ngoM||'')}" placeholder="비우면 넣지 않음"></label><div style="margin-top:10px;max-height:52vh;overflow:auto">${h}</div>
    <div class="row" style="margin-top:12px"><button class="btn pri" onclick="negoSave()">저장</button><button class="btn" onclick="closeDlg()">취소</button></div>`);}
 function negoSave(){const site=curSite();const on=new Set([...document.querySelectorAll('.ngo:checked:not(:disabled)')].map(x=>x.value)),m=$('#ngoM').value.trim();
+  const X={};let nx=0;document.querySelectorAll('.ngx').forEach(el=>{const a=[...new Set(el.value.split(/[,，\s]+/).map(x=>x.trim()).filter(Boolean))].filter(no=>!instsOf(site.id).some(i=>i.typeId===el.dataset.t&&String(i.no).replace(/\s+/g,'').toUpperCase()===no.replace(/\s+/g,'').toUpperCase()));if(a.length){X[el.dataset.t]=a;nx+=a.length;}});
+  if(nx)site.ngoX=X;else delete site.ngoX;if(m)site.ngoM=m;else delete site.ngoM;
   instsOf(site.id).forEach(i=>{if(on.has(i.id)){if(!isNego(i)){i.state=NEGO;(i.log=i.log||[]).push({id:uid(),date:today(),text:'설치 협의중'+(m?` (${m})`:'')});}if(m){i.memo=m;i.ngoM=m;}}
     else if(isNego(i)){i.state='정상';if(i.ngoM&&i.memo===i.ngoM)i.memo='';delete i.ngoM;(i.log=i.log||[]).push({id:uid(),date:today(),text:'설치 협의 완료'});}});
-  save();closeDlg();render();toast(on.size?`설치 협의중 ${on.size}개 — 소견에 반영됩니다`:'설치 협의중 계측기 없음');}
+  save();closeDlg();render();toast(on.size+nx?`설치 협의중 ${on.size+nx}개 — 소견에 반영됩니다`:'설치 협의중 계측기 없음');}
 function closeDlg(){$('#dlg').close();}
 {const hook=()=>{const d=$('#dlg');if(d&&!d._nav){d._nav=1;d.addEventListener('close',()=>appNav(!document.querySelector('dialog[open]')));}};hook();document.addEventListener('DOMContentLoaded',hook);}
 function download(name,data,type){const b=new Blob([data],{type:type||'text/plain'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
@@ -1940,7 +1945,7 @@ function typeBullets0(t,ss,site){if(isFin(site))return finBullets(t,ss,site);
     const v=ss.filter(s=>s.cur).map(s=>shownOf(s.inst,t,s.cur)).filter(x=>x!=null&&isFinite(x));
     return [`${t.name} ${nSpots(t,ss.map(s=>s.inst))}개소는 계측이 모두 종료되었으며, ${t.basis==='value'?'최종 측정 '+nm:'초기치 대비 최종 '+nm}은 ${v.length?rg(v,vdec(t)):'-'}로 나타났다.`,
       `계측 종료 : ${ss.map(s=>s.inst.no+(s.inst.endDate?`(${s.inst.endDate})`:'')).join(', ')}`];}
-  const ngo=ss.filter(s=>isNego(s.inst));if(ss.length&&ngo.length===ss.length){const g={};ngo.forEach(s=>(g[s.inst.memo||'']=g[s.inst.memo||'']||[]).push(s.inst.no));return Object.keys(g).map(m=>negoLine(g[m],m));}
+  const ngo=ss.filter(s=>isNego(s.inst)),ngx=negoX(site,t);if(ss.length&&ngo.length===ss.length){const g={};ngo.forEach(s=>(g[s.inst.memo||'']=g[s.inst.memo||'']||[]).push(s.inst.no));if(ngx.length){const m0=Object.keys(g)[0]??(site.ngoM||'');(g[m0]=g[m0]||[]).push(...ngx);}return Object.keys(g).map(m=>negoLine(g[m],m));}
   const nA=nSpots(t,ss.filter(s=>!isNego(s.inst)).map(s=>s.inst)),nL=nSpots(t,ss.filter(s=>s.state!=='종료'&&!isNego(s.inst)).map(s=>s.inst));
   const V={'대상':elTg(site&&site.id),'공사':elWkS(site&&site.id),'항목':t.name,'개소':ended.length?`${nA}개소 중 ${nL}`:nA,'측정개소':meas.length,'금주':w.c,'주간':w.w,'목적':t.goal||'계측 대상의 거동을'};
   if(meas.length){
@@ -1960,7 +1965,8 @@ function typeBullets0(t,ss,site){if(isFin(site))return finBullets(t,ss,site);
     if(!meas.length&&NEED.test(x)){if(!noData){noData=true;L.push('금회 계측 기간 중 측정된 자료가 없다.');}return;}
     L.push(x.replace(/\{([^{}]+)\}/g,(m0,k)=>k in V?String(V[k]):m0).replace(/\(\s*\)/g,'').replace(/\s{2,}/g,' ').replace(/\s+([,.])/g,'$1'));});
   const byState={};ss.filter(s=>s.state).forEach(s=>{(byState[s.state+'|'+(s.inst.memo||'')]=byState[s.state+'|'+(s.inst.memo||'')]||[]).push(s.inst.no);});
-  Object.keys(byState).forEach(k=>{const [st,memo]=k.split('|');if(st===NEGO){L.push(negoLine(byState[k],memo));return;}if(st==='종료'){L.push(`계측 종료 : ${byState[k].map(no=>{const i=ss.find(s=>s.inst.no===no).inst;return no+(i.endDate?`(${i.endDate})`:'');}).join(', ')}${memo?` — ${memo}`:''}`);return;}L.push(`${byState[k].join(', ')} ${memo?memo:st}${memo&&!memo.includes(st)?` (${st})`:''}`);});
+  let xUsed=0;Object.keys(byState).forEach(k=>{const [st,memo]=k.split('|');if(st===NEGO){L.push(negoLine(byState[k].concat(xUsed?[]:ngx),memo));xUsed=1;return;}if(st==='종료'){L.push(`계측 종료 : ${byState[k].map(no=>{const i=ss.find(s=>s.inst.no===no).inst;return no+(i.endDate?`(${i.endDate})`:'');}).join(', ')}${memo?` — ${memo}`:''}`);return;}L.push(`${byState[k].join(', ')} ${memo?memo:st}${memo&&!memo.includes(st)?` (${st})`:''}`);});
+  if(!xUsed&&ngx.length)L.push(negoLine(ngx,site.ngoM||''));
   return L;
 }
 /* 이번 회차 보고서에 들어갈 항목 소견(직접 고친 것이 있으면 그것) */
@@ -1987,7 +1993,7 @@ function autoOpinion(site){if(isFin(site))return finOpinion(site);
     const v=a.map(s=>shownOf(s.inst,t,s.cur)).filter(x=>x!=null&&isFinite(x));if(!v.length)return;const lo=Math.min(...v),hi=Math.max(...v);
     L.push(`   - ${t.name} : ${lo===hi?fmt(lo,vdec(t))+vunit(t):`${fmt(lo,vdec(t))}${vunit(t)} ~ ${fmt(hi,vdec(t))}${vunit(t)}`}`);});
   const fin=sts.filter(s=>s.state==='종료');if(fin.length){L.push(`${k++}. 계측 종료 계측기 : ${spotNames(fin.map(s=>s.inst)).map(n=>{const i=fin.find(s=>s.inst.no===n||elBase(s.inst.no)===n&&typeById(s.inst.typeId).code==='EL').inst;const d=i.endDate;return n+(d?'('+d+')':'');}).join(', ')}`);}
-  const ngo=sts.filter(s=>s.state===NEGO);if(ngo.length){const ms=[...new Set(ngo.map(s=>s.inst.memo||''))];L.push(`${k++}. ${negoLine(spotNames(ngo.map(s=>s.inst)),ms.length===1?ms[0]:'')}`);}
+  const ngo=sts.filter(s=>s.state===NEGO),ngx=S.types.flatMap(t=>negoX(site,t));if(ngo.length||ngx.length){const ms=[...new Set(ngo.map(s=>s.inst.memo||'').concat(ngx.length?[site.ngoM||'']:[]))];L.push(`${k++}. ${negoLine(spotNames(ngo.map(s=>s.inst)).concat(ngx),ms.length===1?ms[0]:'')}`);}
   const lost=sts.filter(s=>s.state&&s.state!=='종료'&&s.state!==NEGO);if(lost.length)L.push(`${k++}. 망실 등 측정 불가 계측기 : ${spotNames(lost.map(s=>s.inst)).map(n=>{const s=lost.find(x=>x.inst.no===n||elBase(x.inst.no)===n&&typeById(x.inst.typeId).code==='EL');return n+'('+s.state+')';}).join(', ')}`);
   if(T('opEnd').trim())L.push(`${k++}. ${T('opEnd').trim()}`);
   return L.join('\n');
@@ -2897,12 +2903,12 @@ function buildReport0(site){
    ${LY('wall')&&types.some(t=>t.hCoef)?`<table class="g half wall"><thead><tr><th>벽체 종류</th><th>제 원</th><th>변위량</th><th>비 고</th></tr></thead><tr><td class="c">강성벽체</td><td class="c">t=600mm 콘크리트연속벽</td><td class="c">0.0020H</td><td class="c" rowspan="3">H = 최대굴착깊이</td></tr><tr><td class="c">보통벽체</td><td class="c">t=400mm 콘크리트연속벽</td><td class="c">0.0025H</td></tr><tr><td class="c">연성벽체</td><td class="c">엄지말뚝+토류벽</td><td class="c">0.0030H</td></tr></table>`:''}
    <p class="note">${esc(String(site.critNote==null?DEF_CRITNOTE:site.critNote).replace('표준매뉴얼 중 P.174 중','표준매뉴얼 P.174 중'))}</p></section>`;
   /* 제3장 */
-  const n3=CN.ch3;const qTypes=S.types.filter(t=>insts.some(i=>i.typeId===t.id)||site.plan[t.id]);
+  const n3=CN.ch3;const qTypes=S.types.filter(t=>insts.some(i=>i.typeId===t.id)||site.plan[t.id]||negoX(site,t).length);
   let tp=0,ti=0;
   m+=`<section class="pg">${CH(n3,esc(T('ch3')))}${H2(n3+'.1 계측기 계획수량 및 설치현황')}${SEC(n3+'.1.1','계측기 설치수량')}
    <table class="g qty"><thead><tr><th>구 분</th><th>계 측 항 목</th><th>계 획 수 량<br>(개소)</th><th>설 치 수 량<br>(개소)</th><th>잔 여 수 량<br>(개소)</th><th>운 용 현 황</th></tr></thead>`+
-   qTypes.map((t,j)=>{const li=insts.filter(i=>i.typeId===t.id);const inst=nSpots(t,li.filter(i=>i.state!=='미설치'&&!isNego(i)));const plan=site.plan[t.id]!=null?+site.plan[t.id]:nSpots(t,li);tp+=plan;ti+=inst;
-     const bad={};li.forEach(i=>{const st=stAt(i,r.end);if(st&&st!=='미설치')(bad[st===NEGO?'설치 협의 중':st]=bad[st===NEGO?'설치 협의 중':st]||[]).push(i.no);});
+   qTypes.map((t,j)=>{const li=insts.filter(i=>i.typeId===t.id);const inst=nSpots(t,li.filter(i=>i.state!=='미설치'&&!isNego(i)));const ngx=negoX(site,t);const plan=site.plan[t.id]!=null?+site.plan[t.id]:nSpots(t,li)+ngx.length;tp+=plan;ti+=inst;
+     const bad={};li.forEach(i=>{const st=stAt(i,r.end);if(st&&st!=='미설치')(bad[st===NEGO?'설치 협의 중':st]=bad[st===NEGO?'설치 협의 중':st]||[]).push(i.no);});if(ngx.length)(bad['설치 협의 중']=bad['설치 협의 중']||[]).push(...ngx);
      return `<tr>${j?'':`<td class="c" rowspan="${qTypes.length+1}">계 측</td>`}<td class="c">${esc(t.name)}</td><td class="c">${plan}</td><td class="c">${inst}</td><td class="c">${Math.max(0,plan-inst)}</td><td class="c"><small>${Object.keys(bad).map(k=>`${k} : ${bad[k].join(', ')}`).join('<br>')||'-'}</small></td></tr>`;}).join('')+
    `<tr class="tot"><td class="c">합 계</td><td class="c">${tp}</td><td class="c">${ti}</td><td class="c">${Math.max(0,tp-ti)}</td><td></td></tr></table><p class="note">${cellH(T(FIN?'qtyNoteF':'qtyNote'))}</p>`;
   if(LY('inst312'))m+=`${SEC(n3+'.1.2','계측기 현황')}<table class="g sm"><thead><tr><th>계측항목</th><th>관리번호</th><th>설치위치</th><th>설치일</th><th>상태</th></tr></thead>`+
