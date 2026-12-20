@@ -16196,7 +16196,7 @@ function caShowDetail(name){
     const purchases = (typeof mpGet==='function') ? mpGet() : [];
     purchases.forEach(m => {
       if(_caNorm(m.vendor) === _caNorm(name)){
-        const amtVat = Math.round(caToNum(m.amount)*1.1);
+        const amtVat = Math.round(caToNum(m.amount)*mpVatMul(m));
         tlItems.push({ date:m.date||'', kind:'매입', site:m.item||'', amount:amtVat, color:'#b45309', sign:'-' });
       }
     });
