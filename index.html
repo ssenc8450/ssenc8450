@@ -10448,6 +10448,10 @@ document.addEventListener('DOMContentLoaded', function() {
       </div>
     </div>
     <div id="mp-stat-list" style="display:none;margin-bottom:8px;"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:8px;">
+      <button onclick="mpRecurOpen()" style="padding:9px 6px;background:#fff;color:#0d1b2a;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">🔁 반복 매입 <span id="mp-recur-cnt" style="color:#6b7280;font-weight:600;"></span></button>
+      <button onclick="mpStmtOpen()" style="padding:9px 6px;background:#fff;color:#0d1b2a;border:1.5px solid #e5e7eb;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">📄 거래처 월말 정산서</button>
+    </div>
 
     <!-- 등록 폼 (컴팩트) -->
     <div style="background:#fff;border-radius:8px;padding:8px;margin-bottom:6px;">
@@ -10464,6 +10468,13 @@ document.addEventListener('DOMContentLoaded', function() {
           <option value="차량할부">🚗 차량 할부금 (부가세 없음)</option>
           <option value="기타경비">기타 경비 (부가세 없음)</option>
         </select>
+      </div>
+      <!-- 🔁 매달 반복 등록 -->
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;padding:6px 8px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;font-size:11px;">
+        <label style="display:flex;align-items:center;gap:4px;font-weight:700;color:#0d1b2a;cursor:pointer;"><input type="checkbox" id="mp-recur" onchange="document.getElementById('mp-recur-opt').style.display=this.checked?'flex':'none'"/> 🔁 매달 반복 등록</label>
+        <span id="mp-recur-opt" style="display:none;align-items:center;gap:4px;color:#374151;flex-wrap:wrap;">매월
+          <select id="mp-recur-day" style="width:auto;min-width:0;flex:0 0 auto;padding:3px 2px;border:1px solid #d1d5db;border-radius:4px;font-size:11px;"></select>
+          · 종료 <input id="mp-recur-end" type="month" style="width:140px;min-width:0;flex:0 0 auto;padding:2px 4px;border:1px solid #d1d5db;border-radius:4px;font-size:11px;"/> <span style="color:#9ca3af;">(비우면 계속)</span></span>
       </div>
 
       <!-- 품목 헤더 + 추가 버튼 -->
@@ -14028,6 +14039,8 @@ function mpInit(){
   const dEl = document.getElementById('mp-date');
   if(dEl && !dEl.value) dEl.value = today;
   mpItems = [];
+  mpRecurFillDays();
+  try { mpRecurRun(); } catch(e){ console.warn('반복 매입', e); }
   mpRenderItems();
   mpBuildSuggestions();
   mpRender();
@@ -14089,11 +14102,26 @@ function mpAdd(){
     const btn = document.getElementById('mp-add-btn');
     if(btn){ btn.textContent = '+ 매입 등록'; btn.style.background = '#0d1b2a'; }
   } else {
+    const rcEl = document.getElementById('mp-recur');
+    if(rcEl && rcEl.checked){
+      // 🔁 반복 매입: 틀을 저장하고, 이번 달 건은 틀 id로 등록 (기기 간 중복 방지)
+      const day = parseInt((document.getElementById('mp-recur-day')||{}).value,10) || parseInt(date.slice(8),10);
+      const end = (document.getElementById('mp-recur-end')||{}).value || '';
+      const tpl = { id:'r'+Date.now().toString(36), vendor, category, item:itemName, amount:total, items:itemsSnapshot, note,
+                    day, start:date.slice(0,7), end, active:true, skip:[], createdAt:Date.now() };
+      const tl = mpRecurGet(); tl.push(tpl); mpRecurSave(tl);
+      list.push({ id:mpRecurRecId(tpl.id, date.slice(0,7)), type, category, date, site, vendor, item:itemName, amount:total,
+                  items:itemsSnapshot, note, recur:tpl.id, createdAt:Date.now() });
+      rcEl.checked = false;
+      const op = document.getElementById('mp-recur-opt'); if(op) op.style.display = 'none';
+      const en = document.getElementById('mp-recur-end'); if(en) en.value = '';
+    } else {
     list.push({
       id: Date.now() + '_' + Math.random().toString(36).slice(2,6),
       type, category, date, site, vendor, item:itemName, amount:total, items:itemsSnapshot, note,
       createdAt: Date.now()
     });
+    }
   }
   mpSave(list);
   gsShowToast(editId ? '매입 수정됐어요.' : '매입 등록됐어요.');
@@ -14125,10 +14153,265 @@ function mpEdit(id){
   document.getElementById('mp-vendor').scrollIntoView({behavior:'smooth', block:'center'});
 }
 
+/* ═══════════════════════════════════════════════════════════
+   🔁 반복 매입 (매달 자동 등록)
+   ═══════════════════════════════════════════════════════════ */
+const MP_RECUR_KEY = 'ssenc_mp_recur';
+function mpRecurGet(){ return lsGetJSON(MP_RECUR_KEY, []); }
+function mpRecurSave(d){ localStorage.setItem(MP_RECUR_KEY, JSON.stringify(d)); }
+function mpRecurRecId(tid, ym){ return 'rc_' + tid + '_' + ym; }
+function mpYmd(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function mpEsc(v){ return String(v==null?'':v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function mpRecurDue(t, ym){
+  const y = +ym.slice(0,4), m = +ym.slice(5,7), last = new Date(y, m, 0).getDate();
+  return ym + '-' + String(Math.min(t.day||1, last)).padStart(2,'0');
+}
+function mpRecurFillDays(){
+  const sel = document.getElementById('mp-recur-day'); if(!sel || sel.options.length) return;
+  let h = ''; for(let d=1; d<=31; d++) h += '<option value="'+d+'">'+d+'일'+(d>=29?' (없으면 말일)':'')+'</option>';
+  sel.innerHTML = h;
+  const dEl = document.getElementById('mp-date');
+  const sync = () => { if(dEl && dEl.value) sel.value = String(parseInt(dEl.value.slice(8),10)); };
+  sync(); if(dEl) dEl.addEventListener('change', sync);
+}
+/* 오늘까지 날짜가 된 달의 매입을 자동 등록 (이미 있거나 지운 달은 건너뜀) */
+function mpRecurRun(){
+  const tl = mpRecurGet(); if(!tl.length) return 0;
+  const today = mpYmd(new Date()), curYm = today.slice(0,7);
+  const list = mpGet(), ids = new Set(list.map(x => String(x.id)));
+  let added = 0;
+  tl.forEach(t => {
+    if(!t.active || !/^\d{4}-\d{2}$/.test(t.start||'')) return;
+    let y = +t.start.slice(0,4), m = +t.start.slice(5,7);
+    for(let guard=0; guard<240; guard++){
+      const ym = y + '-' + String(m).padStart(2,'0');
+      if(ym > curYm || (t.end && ym > t.end)) break;
+      const id = mpRecurRecId(t.id, ym), due = mpRecurDue(t, ym);
+      if(due <= today && !ids.has(id) && (t.skip||[]).indexOf(ym) < 0){
+        list.push({ id, type:'매입', category:t.category||'일반', date:due, site:'', vendor:t.vendor||'', item:t.item||'',
+                    amount:t.amount||0, items:(t.items||[]).map(it => ({...it})), note:t.note||'', recur:t.id, createdAt:Date.now() });
+        ids.add(id); added++;
+      }
+      m++; if(m > 12){ m = 1; y++; }
+    }
+  });
+  if(added){
+    mpSave(list);
+    if(typeof gsShowToast === 'function') gsShowToast('🔁 반복 매입 ' + added + '건 자동 등록됐어요.');
+    if(typeof logAction === 'function') logAction('자동등록', '매입', '반복 매입 ' + added + '건');
+  }
+  return added;
+}
+function mpRecurNext(t){
+  const today = mpYmd(new Date()), ids = new Set(mpGet().map(x => String(x.id)));
+  let y = +today.slice(0,4), m = +today.slice(5,7);
+  for(let i=0; i<24; i++){
+    const ym = y + '-' + String(m).padStart(2,'0');
+    if(t.end && ym > t.end) return '';
+    if(ym >= t.start){ const due = mpRecurDue(t, ym); if(due > today && !ids.has(mpRecurRecId(t.id, ym))) return due; }
+    m++; if(m > 12){ m = 1; y++; }
+  }
+  return '';
+}
+function mpRecurCount(){
+  const el = document.getElementById('mp-recur-cnt'); if(!el) return;
+  const n = mpRecurGet().filter(t => t.active).length; el.textContent = n ? '(' + n + ')' : '';
+}
+function mpModal(id, title, body){
+  let m = document.getElementById(id);
+  if(!m){
+    m = document.createElement('div'); m.id = id;
+    m.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:9999999;display:flex;align-items:flex-start;justify-content:center;padding:40px 12px;overflow-y:auto;font-family:'Noto Sans KR',sans-serif;";
+    m.onclick = e => { if(e.target === m) m.style.display = 'none'; };
+    document.body.appendChild(m);
+  }
+  m.innerHTML = '<div style="background:#fff;width:100%;max-width:460px;border-radius:14px;overflow:hidden;" onclick="event.stopPropagation()">'
+    + '<div style="background:#0d1b2a;padding:13px 16px;color:#fff;display:flex;justify-content:space-between;align-items:center;">'
+    + '<div style="font-size:14px;font-weight:800;">' + title + '</div>'
+    + '<button onclick="document.getElementById(\'' + id + '\').style.display=\'none\'" style="width:28px;height:28px;background:rgba(255,255,255,0.15);color:#fff;border:none;border-radius:50%;font-size:15px;cursor:pointer;">×</button></div>'
+    + '<div style="padding:14px 16px;">' + body + '</div></div>';
+  m.style.display = 'flex';
+  return m;
+}
+function mpRecurOpen(){
+  const tl = mpRecurGet();
+  const B = 'flex:1;padding:6px;background:#f3f4f6;border:1px solid #e5e7eb;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;';
+  let body = '';
+  if(!tl.length){
+    body = '<div style="font-size:12px;color:#6b7280;line-height:1.7;">등록된 반복 매입이 없습니다.<br>매입 등록할 때 <b>🔁 매달 반복 등록</b>에 체크하면 다음 달부터 그 날짜에 자동으로 등록됩니다.</div>';
+  } else {
+    body = tl.map(t => {
+      const nx = t.active ? mpRecurNext(t) : '';
+      return '<div style="border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px;margin-bottom:8px;' + (t.active?'':'opacity:0.55;') + '">'
+        + '<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;">'
+        +   '<div style="font-size:13px;font-weight:800;color:#0d1b2a;">' + mpEsc(t.vendor) + (t.item?' · <span style="font-weight:600;color:#374151;">'+mpEsc(t.item)+'</span>':'') + '</div>'
+        +   '<div style="font-size:13px;font-weight:800;white-space:nowrap;">₩' + mpFmt(mpTotalOf(t)) + '</div></div>'
+        + '<div style="font-size:11px;color:#6b7280;margin-top:3px;">' + mpEsc(t.category||'일반') + ' · 매월 ' + t.day + '일 · ' + t.start + ' ~ ' + (t.end||'계속')
+        +   (t.active ? (nx ? ' · 다음 등록 <b style="color:#0d1b2a;">' + nx + '</b>' : ' · 종료됨') : ' · <b>중지됨</b>') + '</div>'
+        + '<div style="display:flex;gap:5px;margin-top:8px;">'
+        +   '<button onclick="mpRecurAmt(\'' + t.id + '\')" style="' + B + '">금액 변경</button>'
+        +   '<button onclick="mpRecurEnd(\'' + t.id + '\')" style="' + B + '">종료월</button>'
+        +   '<button onclick="mpRecurToggle(\'' + t.id + '\')" style="' + B + '">' + (t.active?'중지':'다시 시작') + '</button>'
+        +   '<button onclick="mpRecurDel(\'' + t.id + '\')" style="' + B + 'background:#fff;color:#dc2626;border-color:#fecaca;">삭제</button>'
+        + '</div></div>';
+    }).join('')
+    + '<div style="font-size:10px;color:#9ca3af;line-height:1.6;">· 앱을 열면 날짜가 된 달의 매입이 자동으로 등록됩니다 (목록에 🔁 자동 표시).<br>· 자동 등록된 건을 삭제하면 그 달은 다시 만들지 않습니다.<br>· 금액 변경은 다음 등록분부터 적용됩니다. 이미 등록된 건은 목록에서 수정하세요.</div>';
+  }
+  mpModal('mpRecurModal', '🔁 반복 매입 관리', body);
+}
+function mpRecurUpd(id, fn){
+  const tl = mpRecurGet(), t = tl.find(x => x.id === id); if(!t) return false;
+  if(fn(t) === false) return false;
+  mpRecurSave(tl); mpRecurOpen(); mpRecurCount();
+  return true;
+}
+function mpRecurAmt(id){
+  mpRecurUpd(id, t => {
+    const v = prompt('다음 등록분부터 적용할 금액(원)을 입력하세요.' + (mpIsVatFree(t)?'':'\n(공급가액, 부가세 별도)'), mpFmt(t.amount));
+    if(v == null) return false;
+    const n = mpToNum(v); if(n <= 0){ alert('금액을 확인해주세요.'); return false; }
+    t.amount = n;
+    t.items = (t.items && t.items.length === 1) ? [{...t.items[0], qty:1, price:n, amount:n}] : [{ name:t.item||'반복 매입', qty:1, price:n, amount:n }];
+  });
+}
+function mpRecurEnd(id){
+  mpRecurUpd(id, t => {
+    const v = prompt('마지막으로 등록할 달을 입력하세요 (예: 2027-06).\n비우면 계속 등록합니다.', t.end||'');
+    if(v == null) return false;
+    const e = v.trim(); if(e && !/^\d{4}-\d{2}$/.test(e)){ alert('YYYY-MM 형식으로 입력해주세요.'); return false; }
+    t.end = e;
+  });
+}
+function mpRecurToggle(id){
+  if(mpRecurUpd(id, t => { t.active = !t.active; }) && mpRecurRun()){ mpRender(); mpRecurOpen(); }
+}
+function mpRecurDel(id){
+  if(!confirm('이 반복 매입을 삭제할까요?\n이미 등록된 매입 내역은 그대로 남습니다.')) return;
+  mpRecurSave(mpRecurGet().filter(t => t.id !== id)); mpRecurOpen(); mpRecurCount();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   📄 거래처 월말 정산서 (전월 이월 + 당월 매입 − 당월 지급 = 월말 잔액)
+   ═══════════════════════════════════════════════════════════ */
+function mpPaysOf(x){
+  // 지급 이력(실제 지급액·VAT포함). 이력 없이 지급액만 있는 옛 데이터는 지급일/매입일로 처리
+  const h = (x.paidHistory||[]).map(p => ({ date:p.date||x.paidDate||x.date||'', amount:mpToNum(p.amount), memo:p.memo||'' }));
+  const hs = h.reduce((s,p) => s + p.amount, 0), pd = mpToNum(x.paidAmount);
+  if(pd > hs + 0.5) h.push({ date:x.paidDate||x.date||'', amount:pd - hs, memo:'지급일 미기록' });
+  return h;
+}
+function mpStmtData(vendor, ym){
+  const norm = v => String(v||'').trim();
+  const recs = mpGet().filter(x => norm(x.vendor) === norm(vendor));
+  const st = ym + '-01', en = ym + '-31';
+  let carry = 0; const buys = [], pays = [];
+  recs.forEach(x => {
+    const tv = mpTotalOf(x), d = x.date || '';
+    if(d < st) carry += tv; else if(d <= en) buys.push(x);
+    mpPaysOf(x).forEach(p => {
+      if(p.date < st) carry -= p.amount;
+      else if(p.date <= en) pays.push({ ...p, item:x.item||'', buyDate:d });
+    });
+  });
+  buys.sort((a,b) => (a.date||'').localeCompare(b.date||''));
+  pays.sort((a,b) => (a.date||'').localeCompare(b.date||''));
+  const buyT = buys.reduce((s,x) => s + mpTotalOf(x), 0), payT = pays.reduce((s,p) => s + p.amount, 0);
+  return { vendor:norm(vendor), ym, carry, buys, pays, buyT, payT, bal: carry + buyT - payT };
+}
+function mpStmtOpen(){
+  const vs = Array.from(new Set(mpGet().map(x => String(x.vendor||'').trim()).filter(Boolean))).sort((a,b) => a.localeCompare(b,'ko'));
+  if(!vs.length){ alert('매입 거래처가 없습니다.'); return; }
+  const ym = mpYmd(new Date()).slice(0,7);
+  const body = '<label style="font-size:11px;font-weight:700;color:#374151;display:block;margin-bottom:4px;">거래처</label>'
+    + '<select id="mpStmtVendor" onchange="mpStmtPreview()" style="width:100%;padding:10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:14px;margin-bottom:10px;background:#fff;">'
+    + vs.map(v => '<option value="' + mpEsc(v) + '">' + mpEsc(v) + '</option>').join('') + '</select>'
+    + '<label style="font-size:11px;font-weight:700;color:#374151;display:block;margin-bottom:4px;">정산 월</label>'
+    + '<input id="mpStmtYm" type="month" value="' + ym + '" onchange="mpStmtPreview()" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:14px;margin-bottom:10px;"/>'
+    + '<div id="mpStmtPrev" style="margin-bottom:12px;"></div>'
+    + '<button onclick="mpStmtPrint()" style="width:100%;padding:12px;background:#0d1b2a;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:800;cursor:pointer;font-family:inherit;">🖨 정산서 출력 / PDF 저장</button>';
+  mpModal('mpStmtModal', '📄 거래처 월말 정산서', body);
+  mpStmtPreview();
+}
+function mpStmtPreview(){
+  const v = (document.getElementById('mpStmtVendor')||{}).value, ym = (document.getElementById('mpStmtYm')||{}).value;
+  const el = document.getElementById('mpStmtPrev'); if(!el || !v || !ym) return;
+  const d = mpStmtData(v, ym);
+  const row = (l, n, b) => '<div style="display:flex;justify-content:space-between;padding:5px 0;' + (b?'border-top:1.5px solid #0d1b2a;margin-top:3px;font-weight:800;font-size:14px;':'font-size:12px;color:#374151;') + '"><span>' + l + '</span><span>' + (n<0?'−':'') + '₩' + mpFmt(Math.abs(n)) + '</span></div>';
+  el.innerHTML = '<div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:8px 12px;">'
+    + row('전월 이월 잔액', d.carry) + row('당월 매입 (' + d.buys.length + '건)', d.buyT) + row('당월 지급 (' + d.pays.length + '건)', -d.payT) + row('월말 잔액', d.bal, true) + '</div>';
+}
+function mpStmtHtml(d){
+  const [Y, M] = d.ym.split('-'); const last = new Date(+Y, +M, 0).getDate();
+  const today = new Date(), issued = today.getFullYear()+'년 '+(today.getMonth()+1)+'월 '+today.getDate()+'일';
+  const won = n => (n<0?'−':'') + mpFmt(Math.abs(n));
+  const buyRows = d.buys.map((x, i) => {
+    const sup = mpToNum(x.amount), vat = mpTotalOf(x) - sup;
+    const items = (x.items && x.items.length) ? x.items.map(it => mpEsc(it.name||'-') + (it.qty && it.qty !== 1 ? ' × ' + it.qty : '')).join(', ') : mpEsc(x.item||'-');
+    return '<tr><td class="c">' + (i+1) + '</td><td class="c">' + mpEsc(x.date) + '</td><td>' + items + (x.note?'<div class="n">'+mpEsc(x.note)+'</div>':'') + '</td><td class="c">' + mpEsc(x.category||'일반') + '</td>'
+      + '<td class="r">' + mpFmt(sup) + '</td><td class="r">' + mpFmt(vat) + '</td><td class="r b">' + mpFmt(sup + vat) + '</td></tr>';
+  }).join('') || '<tr><td colspan="7" class="c e">당월 매입 내역 없음</td></tr>';
+  const supT = d.buys.reduce((s,x) => s + mpToNum(x.amount), 0);
+  const payRows = d.pays.map((p, i) => '<tr><td class="c">' + (i+1) + '</td><td class="c">' + mpEsc(p.date) + '</td><td>' + mpEsc(p.item||'-') + ' <span class="n">(' + mpEsc(p.buyDate) + ' 매입분)</span></td><td>' + mpEsc(p.memo) + '</td><td class="r b">' + mpFmt(p.amount) + '</td></tr>').join('')
+    || '<tr><td colspan="5" class="c e">당월 지급 내역 없음</td></tr>';
+  return `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>${mpEsc(d.vendor)} ${Y}년 ${+M}월 정산서 - (주)신성이앤씨</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@700&display=swap" rel="stylesheet"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+html,body{background:#e0e0e0;font-family:'Noto Sans KR',sans-serif;color:#111;}
+@page{size:A4 portrait;margin:0;}
+@media print{html,body{background:#fff!important;}.no-print{display:none!important;}.page{box-shadow:none!important;margin:0!important;}}
+.no-print{padding:8px 14px;background:#0d1b2a;display:flex;gap:8px;position:sticky;top:0;z-index:9;}
+.no-print button{padding:7px 16px;border:none;border-radius:7px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;}
+.page{width:210mm;min-height:297mm;padding:16mm 15mm;background:#fff;margin:16px auto;box-shadow:0 2px 16px rgba(0,0,0,.18);}
+h1{font-family:'Noto Serif KR',serif;font-size:24px;letter-spacing:10px;text-align:center;margin-bottom:4px;}
+.per{text-align:center;font-size:12px;color:#444;margin-bottom:16px;}
+.hd{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:12px;font-size:12px;line-height:1.7;}
+.to{font-size:16px;font-weight:800;border-bottom:1.5px solid #111;padding-bottom:2px;}
+table{width:100%;border-collapse:collapse;font-size:11px;margin-bottom:14px;}
+tr{page-break-inside:avoid;}
+th{background:#f2f2f2;border:1px solid #888;padding:6px 4px;font-weight:700;}
+td{border:1px solid #aaa;padding:5px 6px;vertical-align:middle;}
+.c{text-align:center;}.r{text-align:right;white-space:nowrap;}.b{font-weight:700;}.e{color:#777;padding:10px;}
+.n{font-size:9.5px;color:#666;}
+.sum td{font-size:12.5px;text-align:center;padding:8px 4px;}.sum .v{font-size:14px;font-weight:800;}
+h2{font-size:13px;font-weight:800;margin:4px 0 6px;}
+.tot td{background:#f7f7f7;font-weight:800;}
+.ft{margin-top:22px;font-size:11px;color:#444;line-height:1.8;}
+</style></head><body>
+<div class="no-print"><button onclick="window.print()" style="background:#fff;color:#0d1b2a;">🖨 인쇄 / PDF 저장</button><button onclick="window.close()" style="background:rgba(255,255,255,.2);color:#fff;">✕ 닫기</button></div>
+<div class="page">
+  <h1>거 래 처 정 산 서</h1>
+  <div class="per">정산기간 : ${Y}년 ${+M}월 1일 ~ ${Y}년 ${+M}월 ${last}일</div>
+  <div class="hd"><div class="to">${mpEsc(d.vendor)} 귀하</div><div style="text-align:right;">(주)신성이앤씨<br>발행일 : ${issued}</div></div>
+  <table class="sum"><tr><th>전월 이월 잔액</th><th>당월 매입</th><th>당월 지급</th><th>월말 잔액</th></tr>
+    <tr><td class="v">₩${won(d.carry)}</td><td class="v">₩${mpFmt(d.buyT)}</td><td class="v">₩${mpFmt(d.payT)}</td><td class="v">₩${won(d.bal)}</td></tr></table>
+  <h2>1. 당월 매입 내역</h2>
+  <table><thead><tr><th style="width:6%">No</th><th style="width:13%">일자</th><th>품목</th><th style="width:10%">구분</th><th style="width:13%">공급가액</th><th style="width:11%">부가세</th><th style="width:14%">합계</th></tr></thead>
+    <tbody>${buyRows}<tr class="tot"><td colspan="4" class="c">합 계</td><td class="r">${mpFmt(supT)}</td><td class="r">${mpFmt(d.buyT - supT)}</td><td class="r">${mpFmt(d.buyT)}</td></tr></tbody></table>
+  <h2>2. 당월 지급 내역</h2>
+  <table><thead><tr><th style="width:6%">No</th><th style="width:13%">지급일</th><th>대상 매입</th><th style="width:20%">메모</th><th style="width:16%">지급액</th></tr></thead>
+    <tbody>${payRows}<tr class="tot"><td colspan="4" class="c">합 계</td><td class="r">${mpFmt(d.payT)}</td></tr></tbody></table>
+  <div class="ft">· 금액 단위 : 원 (부가세 포함, 카드값·차량할부·기타경비는 부가세 없음)<br>· 월말 잔액 = 전월 이월 잔액 + 당월 매입 − 당월 지급<br>· 내역에 차이가 있으면 연락 주시기 바랍니다.</div>
+</div></body></html>`;
+}
+function mpStmtPrint(){
+  const v = (document.getElementById('mpStmtVendor')||{}).value, ym = (document.getElementById('mpStmtYm')||{}).value;
+  if(!v || !ym){ alert('거래처와 월을 선택해주세요.'); return; }
+  try { window.printDocHtml(mpStmtHtml(mpStmtData(v, ym)), { features: 'width=900,height=1000' }); }
+  catch(err){ alert('정산서 생성 중 오류:\n' + err.message); }
+}
+
 function mpDel(id){
   if(!confirm('이 매입 내역을 삭제할까요?')) return;
   const x = mpGet().find(it => it.id === id);
   mpSave(mpGet().filter(it => it.id !== id));
+  // 자동 등록된 반복 매입을 지우면 그 달은 다시 만들지 않음
+  if(x && x.recur){
+    const tl = mpRecurGet(), t = tl.find(t => t.id === x.recur);
+    const m = String(x.id).match(/_(\d{4}-\d{2})$/), k = m ? m[1] : (x.date||'').slice(0,7);
+    if(t){ t.skip = t.skip || []; if(t.skip.indexOf(k) < 0) t.skip.push(k); mpRecurSave(tl); }
+  }
   gsShowToast('삭제됐어요.');
   mpRender();
   if(typeof logAction === 'function' && x) logAction('삭제', '매입', `${x.type||''} · ${x.vendor||'-'} ₩${mpFmt(x.amount||0)}`);
@@ -14251,13 +14534,13 @@ function mpToggleList(mode){
     const name = (x.vendor || '(거래처 미지정)').trim() || '(거래처 미지정)';
     const mul = mpVatMul(x);                                // 기타경비·카드·차량은 부가세 없음
     const amtVat = Math.round(mpToNum(x.amount) * mul);
-    const pdVat  = Math.round(mpToNum(x.paidAmount) * mul);
+    const pdVat  = mpToNum(x.paidAmount);                   // 지급액은 실제 지급한 돈(VAT포함)
     const unpaid = Math.max(0, amtVat - pdVat);
     const paid   = Math.min(pdVat, amtVat);
     if(!byVendor[name]) byVendor[name] = { name, unpaid:0, paid:0, cnt:0, unpaidS:0, paidS:0 };
     const g = byVendor[name];
     g.unpaid += unpaid; g.paid += paid; g.cnt += 1;
-    g.unpaidS += Math.max(0, mpToNum(x.amount) - mpToNum(x.paidAmount)); g.paidS += Math.min(mpToNum(x.paidAmount), mpToNum(x.amount));
+    g.unpaidS += Math.round(unpaid / mul); g.paidS += Math.round(paid / mul);
   });
 
   const isUnpaid = (mode === 'unpaid');
@@ -14310,8 +14593,7 @@ function mpRender(){
     const amt = mpToNum(x.amount);            // 공급가액
     const mul = mpVatMul(x);                  // 기타경비·카드·차량은 부가세 없음
     const amtVat = Math.round(amt * mul);     // VAT 포함 (부가세 없는 구분은 그대로)
-    const paidAmt = mpToNum(x.paidAmount);    // 매입 지급액(공급가액 기준)
-    const paidVat = Math.round(paidAmt * mul);
+    const paidVat = mpToNum(x.paidAmount);    // 매입 지급액(실제 지급한 돈, VAT포함)
     sum.totalVat = (sum.totalVat||0) + amtVat;
     sum.total += amt;                          // 총매입은 공급가액 기준
     sum.paid += Math.min(paidVat, amtVat);
@@ -14321,6 +14603,7 @@ function mpRender(){
   const elTVat = document.getElementById('mp-stat-total-vat'); if(elTVat) elTVat.textContent = 'VAT포함 ₩'+mpFmt(sum.totalVat||0);
   const elUnpaid = document.getElementById('mp-stat-unpaid'); if(elUnpaid) elUnpaid.textContent = '₩'+mpFmt(sum.unpaid);
   const elPaid = document.getElementById('mp-stat-paid'); if(elPaid) elPaid.textContent = '₩'+mpFmt(sum.paid);
+  try { mpRecurCount(); } catch(e){}
 
   // 목록 건수/합계 (현재 필터·월 기준) — 최종 매입 금액은 모든 항목 합산(일반=VAT포함, 카드/차량=그대로)
   const listSupply = list.reduce((s,x)=>s+mpToNum(x.amount),0);
@@ -14401,6 +14684,7 @@ function renderMpCard(x, container){
         <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;flex-wrap:wrap;">
           ${paidBadge}
           ${(x.category && x.category!=='일반')?`<span style="font-size:9px;font-weight:700;color:#fff;background:#7c3aed;padding:2px 8px;border-radius:4px;white-space:nowrap;">${x.category==='카드값'?'💳 카드값':x.category==='차량할부'?'🚗 차량할부':x.category}</span>`:''}
+          ${x.recur?`<span style="font-size:9px;font-weight:700;color:#0d1b2a;background:#e5e7eb;padding:2px 6px;border-radius:4px;white-space:nowrap;">🔁 자동</span>`:''}
           <span style="font-size:11px;color:#6b7280;">${x.date||''}</span>
           ${(x.items&&x.items.length>1)?`<span style="font-size:10px;color:#6b7280;font-weight:600;">📦 ${x.items.length}개 품목</span>`:''}
         </div>
@@ -14513,15 +14797,15 @@ function mpPayConfirm(){
   if(!Array.isArray(x.paidHistory)) x.paidHistory = [];
   x.paidHistory.push({ date: payDate, amount: actualPay, memo: memo });
   x.paidAmount = mpToNum(x.paidAmount) + actualPay;
-  x.paid = x.paidAmount >= mpToNum(x.amount);
+  x.paid = x.paidAmount >= mpTotalOf(x);
   if(x.paid) x.paidDate = payDate;
   mpSave(list);
   if(typeof logAction === 'function') logAction('지급', '매입', (x.vendor||'')+' ₩'+mpFmt(actualPay)+' on '+payDate);
 
   mpPayClose();
   mpRender();
-  const isFull = x.paidAmount >= mpToNum(x.amount);
-  if(typeof gsShowToast==='function') gsShowToast(isFull ? '전액 지급완료' : '일부지급 (잔액 ₩'+mpFmt(mpToNum(x.amount) - x.paidAmount)+')');
+  const isFull = x.paidAmount >= mpTotalOf(x);
+  if(typeof gsShowToast==='function') gsShowToast(isFull ? '전액 지급완료' : '일부지급 (잔액 ₩'+mpFmt(mpTotalOf(x) - x.paidAmount)+')');
 }
 
 /* 지급 이력 전체 초기화 */
@@ -14731,9 +15015,9 @@ function mpExportExcel(){
     const vat = mpIsVatFree(x) ? 0 : Math.round(supply * 0.1);   // 기타경비·카드·차량은 부가세 없음
     const totalVat = supply + vat;
     const paidAmt = mpToNum(x.paidAmount);
-    const remain = Math.max(0, supply - paidAmt);
+    const remain = Math.max(0, totalVat - paidAmt);
     exUnpaid += remain;
-    const st = paidAmt <= 0 ? '미지급' : (paidAmt >= supply ? '지급완료' : '일부지급');
+    const st = paidAmt <= 0 ? '미지급' : (paidAmt >= totalVat ? '지급완료' : '일부지급');
     csv += `${x.date||''},"${(x.vendor||'').replace(/"/g,'""')}","${(x.item||'').replace(/"/g,'""')}",${supply},${vat},${totalVat},${st},${remain},"${(x.note||'').replace(/"/g,'""')}"\r\n`;
   });
   const total = list.reduce((s,x)=>s+mpToNum(x.amount),0);
@@ -14761,13 +15045,13 @@ function mpPrintPDF(){
 
   // VAT포함 합계: 기타경비·카드·차량은 부가세 없음
   const totalVatAll = list.reduce((s,x)=>s+mpTotalOf(x),0);
-  // 지급/미지급 합계 (공급가액 기준 - 앱 통계와 동일)
+  // 지급/미지급 합계 (실제 지급액·VAT포함 기준 - 앱 통계와 동일)
   let totalPaid = 0, totalUnpaid = 0;
   list.forEach(x => {
-    const supply = mpToNum(x.amount);
+    const tv = mpTotalOf(x);
     const paidAmt = mpToNum(x.paidAmount);
-    totalPaid   += Math.min(paidAmt, supply);
-    totalUnpaid += Math.max(0, supply - paidAmt);
+    totalPaid   += Math.min(paidAmt, tv);
+    totalUnpaid += Math.max(0, tv - paidAmt);
   });
 
   const today = new Date();
@@ -14789,14 +15073,14 @@ function mpPrintPDF(){
     const vat = mpIsVatFree(x) ? 0 : Math.round(supply * 0.1);   // 기타경비·카드·차량은 부가세 없음
     const totalVat = supply + vat;
 
-    // 지급 상태 판정 (공급가액 기준)
+    // 지급 상태 판정 (실제 지급액·VAT포함 기준)
     const paidAmt = mpToNum(x.paidAmount);
-    const remain  = Math.max(0, supply - paidAmt);
+    const remain  = Math.max(0, totalVat - paidAmt);
     let stCls, stBadge;
     if(paidAmt <= 0){
       stCls = 'st-unpaid';
       stBadge = `<span style="display:inline-block;font-size:10px;font-weight:800;color:#fff;background:#dc2626;padding:2px 8px;border-radius:4px;">미지급</span>`;
-    } else if(paidAmt >= supply){
+    } else if(paidAmt >= totalVat){
       stCls = 'st-full';
       stBadge = `<span style="display:inline-block;font-size:10px;font-weight:800;color:#fff;background:#059669;padding:2px 8px;border-radius:4px;">지급완료</span>`;
     } else {
@@ -15082,9 +15366,10 @@ function lgRender(){
   // 매입 미지급금 (공급가액 기준 + VAT포함)
   let unpaidPurchase = 0, unpaidPurchaseVat = 0;
   list.filter(x => x.type === '매입' && x._raw).forEach(x => {
-    const su = Math.max(0, x.amount - mpToNum(x._raw.paidAmount));
-    unpaidPurchase += su;
-    unpaidPurchaseVat += Math.round(su * mpVatMul(x._raw));
+    const vm = mpVatMul(x._raw);
+    const uv = Math.max(0, mpTotalOf(x._raw) - mpToNum(x._raw.paidAmount));
+    unpaidPurchaseVat += uv;
+    unpaidPurchase += Math.round(uv / vm);
   });
 
   // 매출 미수금 (VAT포함 기준으로 받을 돈 - 수금, 공급가액분은 비례 환산)
@@ -15137,7 +15422,7 @@ function lgRender(){
     const amtColor = x.type==='매출' ? '#111827' : '#dc2626';
     let paidBadge = '';
     if(x.type === '매입' && x._raw){
-      const amt = x.amount;
+      const amt = mpTotalOf(x._raw);
       const paidAmt = mpToNum(x._raw.paidAmount);
       if(paidAmt <= 0){
         paidBadge = `<span style="font-size:9px;font-weight:700;color:#fff;background:#dc2626;padding:2px 7px;border-radius:4px;white-space:nowrap;">⚠ 미지급</span>`;
@@ -16390,6 +16675,7 @@ const SSENC_BACKUP_KEYS = [
   'ssenc_clients',
   'ssenc_quotes',
   'ssenc_maeip',
+  'ssenc_mp_recur',
   'ssenc_giseong_archived_sites',
   'ssenc_site_costs',
   'ssenc_margins',
@@ -16411,6 +16697,7 @@ const CLOUD_KEYS = [
   'ssenc_clients_hidden',
   'ssenc_quotes',
   'ssenc_maeip',
+  'ssenc_mp_recur',
   'ssenc_maechul',
   'ssenc_contact_log',
   'ssenc_audit_log',
@@ -19998,6 +20285,7 @@ function applyHomeDashState(){
   if(arrow) arrow.textContent = homeDashOpen ? '▲' : '▼';
 }
 function homeRender(){
+  try { if(typeof mpRecurRun === 'function') mpRecurRun(); } catch(e){}
   applyHomeDashState();
   try {
     const now = new Date();
@@ -20033,7 +20321,7 @@ function homeRender(){
       const vm = mpVatMul(p);
       const totalVat = Math.round(amt * vm);
       if((p.date||'').slice(0,7) === ym) mPurch += totalVat;
-      unpaidPurch += Math.round(Math.max(0, amt - num(p.paidAmount)) * vm);  // 줘야 할 돈(VAT포함)
+      unpaidPurch += Math.max(0, totalVat - num(p.paidAmount));  // 줘야 할 돈(VAT포함)
     });
 
     const profit = mSales - mPurch;
@@ -20208,7 +20496,7 @@ function dashFullRender(targetId){
     const m = (p.date||'').slice(0,7);
     if(m){ monthPurch[m] = (monthPurch[m]||0) + tot; }
     if(m === ym) mPurch += tot;
-    const u = Math.round(Math.max(0, sup - num(p.paidAmount)) * vm);
+    const u = Math.max(0, tot - num(p.paidAmount));
     if(u > 0){
       unpaidOut += u; unpaidOutCnt++;
       const vRaw = p.vendor || '기타';
