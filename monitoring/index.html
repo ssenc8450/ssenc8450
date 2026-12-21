@@ -195,7 +195,8 @@ function elPatchAll(){if(!S||!S.types)return;
       const has=(S.readings||[]).some(r=>r.instId===i.id);if(!has&&(!i.state||i.state==='정상'||i.state==='미설치')){i.state=NEGO;if(site.ngoM){i.memo=i.memo||site.ngoM;i.ngoM=site.ngoM;}(i.log=i.log||[]).push({id:uid(),date:today(),text:'설치 협의중'+(site.ngoM?` (${site.ngoM})`:'')});}return false;});if(!X[tid].length)delete X[tid];});
     if(ch&&!Object.keys(X).length)delete site.ngoX;});
   /* 설치일이 빈 계측기: 측정값이 있으면 첫 측정일을 설치일로(설치된 것), 없으면 미설치 */
-  (S.instruments||[]).forEach(i=>{if(i.installDate)return;const t=typeById(i.typeId);if(!t)return;const f=(S.readings||[]).filter(r=>r.instId===i.id).map(r=>r.date).sort()[0];
+  (S.instruments||[]).forEach(i=>{const t=typeById(i.typeId);if(!t)return;const f=(S.readings||[]).filter(r=>r.instId===i.id).map(r=>r.date).sort()[0];
+    if(i.installDate){if(f&&i.state==='미설치')i.state='정상';return;}/* 미설치였는데 측정값이 들어오면(앱 연동 등) 설치된 것 */
     if(f){i.installDate=String(f).slice(0,10).replace(/\//g,'-');if(i.state==='미설치')i.state='정상';}else if(!i.state||i.state==='정상')i.state='미설치';});
   S.types.forEach(elPatch);}
 function elDeg0(i){if(i.deg0!==''&&i.deg0!=null&&isFinite(+i.deg0))return +i.deg0;const r=readsOf(i.id).find(q=>rawGet(q,'#DEG')!=null);return r?rawGet(r,'#DEG'):null;}
