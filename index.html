@@ -8975,10 +8975,11 @@ function openContractFromQuote(editId){
   if(!modal){
     modal = document.createElement('div');
     modal.id = 'contractModal';
-    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:999999;display:flex;align-items:center;justify-content:center;padding:14px;font-family:\'Noto Sans KR\',sans-serif;';
-    modal.onclick = (e) => { if(e.target === modal) modal.style.display = 'none'; };
     document.body.appendChild(modal);
   }
+  // 전체 화면 · 바깥(빈 곳)을 눌러도 닫히지 않음 (취소 버튼으로만 닫기)
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:999999;display:flex;align-items:stretch;justify-content:center;padding:0;font-family:\'Noto Sans KR\',sans-serif;';
+  modal.onclick = null;
 
   const today = (function(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');})();
   const oneMonthLater = (() => {
@@ -8999,14 +9000,33 @@ function openContractFromQuote(editId){
   const total = totalSupply + vat;
 
   modal.innerHTML = `
-    <div style="background:#fff;width:100%;max-width:440px;max-height:90vh;overflow-y:auto;border-radius:14px;padding:18px;" onclick="event.stopPropagation()">
-      <div style="font-size:16px;font-weight:800;color:#0d1b2a;margin-bottom:12px;">📜 계약서 생성</div>
-      <div style="font-size:11px;color:#6b7280;margin-bottom:14px;line-height:1.5;">
+    <style>
+      #ct-sheet label{font-size:13px!important;}
+      #ct-sheet input:not([type=checkbox]),#ct-sheet select,#ct-sheet textarea{font-size:15px!important;padding:11px 12px!important;box-sizing:border-box;}
+      #ct-sheet, #ct-sheet *{min-width:0;}
+      #ct-sheet input:not([type=checkbox]),#ct-sheet select,#ct-sheet textarea{width:100%!important;max-width:100%;}
+      #ct-sheet span, #ct-sheet label{white-space:normal!important;word-break:keep-all;overflow-wrap:anywhere;}
+      #ct-period-box{grid-template-columns:1fr 1fr;}
+      @media (max-width:420px){ #ct-period-box{grid-template-columns:1fr!important;} }
+      #ct-clause-list{font-size:13px;}
+      #ct-clause-list input[type=checkbox]{width:18px;height:18px;flex-shrink:0;}
+    </style>
+    <div id="ct-sheet" style="background:#fff;width:100%;max-width:760px;height:100%;display:flex;flex-direction:column;" onclick="event.stopPropagation()">
+      <div style="flex-shrink:0;background:#0d1b2a;color:#fff;padding:14px 16px;padding-top:calc(14px + env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between;">
+        <div style="font-size:17px;font-weight:800;">📜 계약서 생성</div>
+        <button onclick="document.getElementById('contractModal').style.display='none'" style="padding:7px 12px;background:rgba(255,255,255,0.15);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">✕ 닫기</button>
+      </div>
+      <div style="flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:16px;">
+      <div style="font-size:13px;color:#6b7280;margin-bottom:14px;line-height:1.6;">
         <b>${q.clientName||'-'}</b> · ${q.projectName||'-'}<br>
         견적 금액: ₩${totalSupply.toLocaleString()} (VAT 포함 ₩${total.toLocaleString()})
       </div>
 
-      <div style="display:grid;gap:9px;">
+      <div style="display:grid;gap:12px;">
+        <div>
+          <label style="font-size:11px;font-weight:700;color:#374151;display:block;margin-bottom:4px;">계약일 <span style="font-weight:400;color:#6b7280;">(계약서 표지·서명란에 들어가는 날짜)</span></label>
+          <input id="ct-date" type="date" value="${today}" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid #e5e7eb;border-radius:7px;font-size:13px;outline:none;"/>
+        </div>
         <div>
           <label style="font-size:11px;font-weight:700;color:#374151;display:block;margin-bottom:4px;">용역 종류 <span style="color:#dc2626;">*</span></label>
           <select id="ct-type" style="width:100%;padding:9px 11px;border:1px solid #e5e7eb;border-radius:7px;font-size:13px;outline:none;background:#fff;font-family:'Noto Sans KR',sans-serif;">
@@ -9050,7 +9070,7 @@ function openContractFromQuote(editId){
 
         <div>
           <label style="font-size:11px;font-weight:700;color:#374151;display:block;margin-bottom:6px;">계약 조건 선택 (체크한 항목만 계약서에 들어갑니다)</label>
-          <div id="ct-clause-list" style="display:grid;gap:6px;border:1px solid #e5e7eb;border-radius:8px;padding:10px;max-height:200px;overflow-y:auto;background:#fafbfc;"></div>
+          <div id="ct-clause-list" style="display:grid;gap:6px;border:1px solid #e5e7eb;border-radius:8px;padding:10px;background:#fafbfc;"></div>
         </div>
 
         <div>
@@ -9059,9 +9079,10 @@ function openContractFromQuote(editId){
         </div>
       </div>
 
-      <div style="display:flex;gap:6px;margin-top:16px;">
-        <button onclick="document.getElementById('contractModal').style.display='none'" style="flex:1;padding:11px;background:#fff;color:#374151;border:1px solid #e5e7eb;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">취소</button>
-        <button onclick="generateContract('${editId}')" style="flex:2;padding:11px;background:#0d1b2a;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">📜 계약서 출력</button>
+      </div>
+      <div style="flex-shrink:0;display:flex;gap:8px;padding:12px 16px;padding-bottom:calc(12px + env(safe-area-inset-bottom));border-top:1px solid #e5e7eb;background:#fff;">
+        <button onclick="document.getElementById('contractModal').style.display='none'" style="flex:1;padding:13px;background:#fff;color:#374151;border:1px solid #e5e7eb;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">취소</button>
+        <button onclick="generateContract('${editId}')" style="flex:2;padding:13px;background:#0d1b2a;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">📜 계약서 출력</button>
       </div>
     </div>
   `;
@@ -9199,7 +9220,8 @@ function generateContract(editId){
     return str || '영';
   };
 
-  const today = new Date();
+  const _ctD = (document.getElementById('ct-date')||{}).value || '';
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(_ctD) ? new Date(_ctD + 'T00:00:00') : new Date();
   const todayDisplay = `${today.getFullYear()}년  ${String(today.getMonth()+1).padStart(2,'0')}월  ${String(today.getDate()).padStart(2,'0')}일`;
   const fmtDate = (d) => {
     if(!d) return '';
