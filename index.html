@@ -9106,12 +9106,13 @@ function openContractFromQuote(editId){
     '"을"은 상기 공사 현장에 대한 『[TYPE]』에 관한 "갑"과의 약정을 계약에 따른 시방서와 관리자의 지시에 따라 성실히 이행하도록 한다.',
     '본 과업 진행 중 [TYPE] 작업이 당초 예정한 내용과 수행상의 차이가 있을 때에는 "갑"과 "을"이 협의하여 결정하되 계약금액을 초과할 경우에는 계약 단가를 적용하여 추후 정산한다.',
     '"을"은 현장에 [TYPE]을 실시 하여야 하고 보고서 작성 및 납품을 매주 한다. (단 과다변위 발생시 "갑"의 요청시 수시로 측정 관리하며, 용역노무비는 추후 정산 한다.)',
-    '"을"은 본 계약을 성실히 이행하며, 계약 내용을 위반하거나 부실하게 수행할 경우 "갑"은 시정을 요구할 수 있다.',
-    '"갑"과 "을"은 쌍방 성실과 신의로 본 약정 내용과 같이 이행할 것이며, 이에 계약서를 2부 작성하여, 각각 1부씩 보관토록 한다.',
     '"을"의 작업자의 안전이 확보되지 않을 경우, 안전 확보시까지 작업을 중단한다.',
     '계측 종료 후 계측기는 해체하지 않고 현장에 그대로 존치한다.',
-    '"을"은 『[TYPE]』에 대한 금액은 다음 아래와 같이 [TYPE] 종료시("갑"종료 통보시)까지 약정한다.'
+    '"을"은 『[TYPE]』에 대한 금액은 다음 아래와 같이 [TYPE] 종료시("갑"종료 통보시)까지 약정한다.',
+    '"갑"과 "을"은 쌍방 성실과 신의로 본 약정 내용과 같이 이행할 것이며, 이에 계약서를 2부 작성하여, 각각 1부씩 보관토록 한다.'
   ];
+  // 순서: 1~3 표준 → 4 결제 조건(선택한 결제 방식) → 안전·존치·금액 → 추가 조항 → 마지막 "갑"과 "을"… 2부 작성
+  window._ctPayAfter = 2;
   window._ctStdClauses = stdClauses;
   const listBox = document.getElementById('ct-clause-list');
   if(listBox){
@@ -9159,18 +9160,21 @@ function generateContract(editId){
   const checkedIdx = Array.from(document.querySelectorAll('.ct-clause-chk'))
     .filter(c => c.checked).map(c => parseInt(c.getAttribute('data-idx')));
   const clauseTexts = [];
+  const customRaw = (document.getElementById('ct-custom-clauses')?.value || '').trim();
+  const customList = customRaw ? customRaw.split('\n').map(s => s.trim()).filter(s => s) : [];
+  const payAfter = (window._ctPayAfter != null) ? window._ctPayAfter : stdList.length - 1;
+  let payDone = false, customDone = false;
   stdList.forEach((c, i) => {
+    // 마지막 조항("갑"과 "을"… 2부 작성) 앞에 추가 조항(직접 입력)
+    if(i === stdList.length - 1 && !customDone){ customList.forEach(s => clauseTexts.push(s)); customDone = true; }
     if(checkedIdx.length === 0 || checkedIdx.indexOf(i) > -1){
       clauseTexts.push(c.replace(/\[TYPE\]/g, ctType));
     }
+    // 결제 조항은 3번 조항 다음
+    if(i === payAfter && paymentClause){ clauseTexts.push(paymentClause); payDone = true; }
   });
-  // 결제 조항 삽입
-  if(paymentClause) clauseTexts.push(paymentClause);
-  // 추가 조항(직접 입력) 삽입
-  const customRaw = (document.getElementById('ct-custom-clauses')?.value || '').trim();
-  if(customRaw){
-    customRaw.split('\n').map(s => s.trim()).filter(s => s).forEach(s => clauseTexts.push(s));
-  }
+  if(paymentClause && !payDone) clauseTexts.push(paymentClause);
+  if(!customDone) customList.forEach(s => clauseTexts.push(s));
   const clausesHtml = clauseTexts.map((t, i) =>
     '<div class="clause"><div class="num">'+(i+1)+'.</div><div class="txt">'+t+'</div></div>'
   ).join('');
