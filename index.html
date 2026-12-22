@@ -2716,7 +2716,7 @@ window.__ssFitDown = function(pdoc, sel, land){
 /* 안드로이드(크롬·웹뷰)는 iframe 안만 인쇄하지 못하고 앱 화면 전체를 인쇄함
    → 미리보기 제목줄·버튼이 PDF에 찍힘. 안드로이드에서는 문서를 앱 화면 위에 그대로 올려 문서만 인쇄 */
 window.__ssTopPrintNeeded = function(){ return /Android/i.test(navigator.userAgent||''); };
-window.__ssPrintTop = function(safeDoc, opts, fit){
+window.__ssPrintTop = function(safeDoc, opts, fit, origTitle){
   opts = opts || {};
   function clean(){
     ['__printHost','__printHostCss'].forEach(function(id){ var e=document.getElementById(id); if(e&&e.parentNode) e.parentNode.removeChild(e); });
@@ -2741,15 +2741,17 @@ window.__ssPrintTop = function(safeDoc, opts, fit){
   root.innerHTML = '<style>:host{all:initial;display:block;}\n' + scoped + '</style><div class="__ssbody">' + bodyHtml + '</div>';
   document.head.appendChild(css); document.body.appendChild(host);
   document.documentElement.classList.add('ss-top-printing');
-  var _t = document.title; if(opts.title) document.title = opts.title;
+  var _t = origTitle || document.title; if(opts.title) document.title = opts.title;
   var fakeDoc = { body: root };
-  function done(){ window.removeEventListener('afterprint', done); setTimeout(function(){ clean(); document.title=_t; }, 300); }
-  window.addEventListener('afterprint', done);
+  /* 안드로이드는 print() 직후 바로 afterprint 를 보내고 PDF 는 나중에 만듦 → 여기서 지우면 앱 화면이 인쇄됨.
+     문서는 미리보기를 닫을 때(또는 다음 인쇄 때) 지움. 화면에는 안 보이는 위치라 그대로 둬도 됨 */
+  window.__ssPrintTopClean = function(){ clean(); if(opts.title) document.title = _t; window.__ssPrintTopClean = null; };
   var imgs = root.querySelectorAll('img'), wait = [];
   for(var i=0;i<imgs.length;i++){ (function(im){ if(!im.complete) wait.push(new Promise(function(r){ im.onload=im.onerror=r; setTimeout(r,2000); })); })(imgs[i]); }
   Promise.all(wait).then(function(){ return document.fonts && document.fonts.ready ? document.fonts.ready : null; }).catch(function(){}).then(function(){
     setTimeout(function(){
       try { if(fit) fit(fakeDoc); } catch(e){}
+      if(opts.title) document.title = opts.title;
       try { window.print(); } catch(e){ alert('인쇄를 시작할 수 없어요: '+(e.message||e)); clean(); }
     }, 150);
   });
@@ -2761,6 +2763,7 @@ window.printDocHtml = function(doc, opts){
     // 인쇄용 문서에서 스크립트 제거 (자동 인쇄 방지 · 안정)
     var safeDoc = String(doc).replace(/<script[\s\S]*?<\/script>/gi, '');
 
+    if(window.__ssPrintTopClean) window.__ssPrintTopClean();
     // 기존 오버레이 제거
     var oldOv = document.getElementById('__printOverlay');
     if(oldOv && oldOv.parentNode) oldOv.parentNode.removeChild(oldOv);
@@ -2832,9 +2835,9 @@ window.printDocHtml = function(doc, opts){
       } catch(e){}
     });
 
-    cbtn.onclick = function(){ if(ov.parentNode) ov.parentNode.removeChild(ov); };
+    cbtn.onclick = function(){ if(window.__ssPrintTopClean) window.__ssPrintTopClean(); if(ov.parentNode) ov.parentNode.removeChild(ov); };
     // 실제 인쇄는 화면 밖 전용 iframe 에서 실행 → 빈 페이지 인쇄 버그 방지
-    pbtn.onclick = function(){ window.__ssPrintDoc(safeDoc, opts); };
+    pbtn.onclick = function(){ if(window.__ssPrintTopClean) window.__ssPrintTopClean(); window.__ssPrintDoc(safeDoc, opts); };
     return true;
   } catch(e){
     alert('미리보기 표시 실패: ' + (e.message || e));
@@ -2896,7 +2899,7 @@ window.__ssPrintDoc = function(safeDoc, opts){
         var pdoc = pf.contentWindow.document;
         if(opts.title){ document.title=opts.title; try{ pdoc.title=opts.title; }catch(e){} }
         doFit(pdoc);
-        if(window.__ssTopPrintNeeded()){ if(pf.parentNode) pf.parentNode.removeChild(pf); window.__ssPrintTop(safeDoc, opts, doFit); document.title=_origTitle; return; }
+        if(window.__ssTopPrintNeeded()){ if(pf.parentNode) pf.parentNode.removeChild(pf); window.__ssPrintTop(safeDoc, opts, doFit, _origTitle); return; }
         pf.contentWindow.focus();
         pf.contentWindow.print();
       } catch(e){ alert('인쇄를 시작할 수 없어요: '+(e.message||e)); }
