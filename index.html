@@ -2713,6 +2713,48 @@ window.__ssFitDown = function(pdoc, sel, land){
   } catch(e){}
 };
 
+/* 안드로이드(크롬·웹뷰)는 iframe 안만 인쇄하지 못하고 앱 화면 전체를 인쇄함
+   → 미리보기 제목줄·버튼이 PDF에 찍힘. 안드로이드에서는 문서를 앱 화면 위에 그대로 올려 문서만 인쇄 */
+window.__ssTopPrintNeeded = function(){ return /Android/i.test(navigator.userAgent||''); };
+window.__ssPrintTop = function(safeDoc, opts, fit){
+  opts = opts || {};
+  function clean(){
+    ['__printHost','__printHostCss'].forEach(function(id){ var e=document.getElementById(id); if(e&&e.parentNode) e.parentNode.removeChild(e); });
+    document.documentElement.classList.remove('ss-top-printing');
+  }
+  clean();
+  var src = String(safeDoc);
+  var styles = (src.match(/<style[^>]*>[\s\S]*?<\/style>/gi)||[]).map(function(t){ return t.replace(/^<style[^>]*>/i,'').replace(/<\/style>$/i,''); }).join('\n');
+  var pageRules = (styles.match(/@import[^;]*;|@font-face\s*\{[^}]*\}|@page[^{]*\{[^}]*\}/gi)||[]).join('\n');
+  // 문서 CSS 의 html·body 선택자 → 분리 영역(:host)으로
+  var scoped = styles.replace(/@import[^;]*;|@font-face\s*\{[^}]*\}|@page[^{]*\{[^}]*\}/gi,'').replace(/(^|[}\s,;>(])(html|body)(?=[\s,{.:#\[>)])/gi, '$1:host');
+  var bm = src.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+  var bodyHtml = bm ? bm[1] : src.replace(/<head[\s\S]*?<\/head>/i,'').replace(/<\/?(html|body|!doctype)[^>]*>/gi,'');
+  var css = document.createElement('style'); css.id='__printHostCss';
+  css.textContent = pageRules + '\n@media screen{#__printHost{position:fixed!important;left:-10000px!important;top:0!important;width:'+(opts.landscape?'297mm':'210mm')+'!important;}}'
+    + '@media print{html.ss-top-printing,html.ss-top-printing body{background:#fff!important;height:auto!important;min-height:0!important;overflow:visible!important;position:static!important;padding:0!important;margin:0!important}'
+    + 'html.ss-top-printing body>*:not(#__printHost){display:none!important}'
+    + 'html.ss-top-printing #__printHost{display:block!important;position:static!important;}}';
+  var host = document.createElement('div'); host.id='__printHost';
+  // 앱 화면 CSS 와 섞이지 않게 분리(shadow) 영역에 문서를 넣음
+  var root = host.attachShadow ? host.attachShadow({mode:'open'}) : host;
+  root.innerHTML = '<style>:host{all:initial;display:block;}\n' + scoped + '</style><div class="__ssbody">' + bodyHtml + '</div>';
+  document.head.appendChild(css); document.body.appendChild(host);
+  document.documentElement.classList.add('ss-top-printing');
+  var _t = document.title; if(opts.title) document.title = opts.title;
+  var fakeDoc = { body: root };
+  function done(){ window.removeEventListener('afterprint', done); setTimeout(function(){ clean(); document.title=_t; }, 300); }
+  window.addEventListener('afterprint', done);
+  var imgs = root.querySelectorAll('img'), wait = [];
+  for(var i=0;i<imgs.length;i++){ (function(im){ if(!im.complete) wait.push(new Promise(function(r){ im.onload=im.onerror=r; setTimeout(r,2000); })); })(imgs[i]); }
+  Promise.all(wait).then(function(){ return document.fonts && document.fonts.ready ? document.fonts.ready : null; }).catch(function(){}).then(function(){
+    setTimeout(function(){
+      try { if(fit) fit(fakeDoc); } catch(e){}
+      try { window.print(); } catch(e){ alert('인쇄를 시작할 수 없어요: '+(e.message||e)); clean(); }
+    }, 150);
+  });
+};
+
 window.printDocHtml = function(doc, opts){
   opts = opts || {};
   try {
@@ -2854,6 +2896,7 @@ window.__ssPrintDoc = function(safeDoc, opts){
         var pdoc = pf.contentWindow.document;
         if(opts.title){ document.title=opts.title; try{ pdoc.title=opts.title; }catch(e){} }
         doFit(pdoc);
+        if(window.__ssTopPrintNeeded()){ if(pf.parentNode) pf.parentNode.removeChild(pf); window.__ssPrintTop(safeDoc, opts, doFit); document.title=_origTitle; return; }
         pf.contentWindow.focus();
         pf.contentWindow.print();
       } catch(e){ alert('인쇄를 시작할 수 없어요: '+(e.message||e)); }
