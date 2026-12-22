@@ -182,6 +182,8 @@ const elTLv=()=>{const t=S.types.find(x=>x.code==='T');return t&&full3(t.levels)
 function elPatch(t){if(!t||t.code!=='EL')return;const d=Object.getOwnPropertyDescriptor(t,'unit');if(d&&d.get)return;
   Object.defineProperty(t,'unit',{get(){return elDeg(this.__sid)?'°':'mm';},set(v){},enumerable:true,configurable:true});}
 function elPatchAll(){if(!S||!S.types)return;
+  /* 판정 이름: 2단계 '경고' → '특별관리' (회사 기준표) — 직접 고쳐 저장한 관리체계 표에도 반영 */
+  if(S.texts&&Array.isArray(S.texts.act4))S.texts.act4.forEach(row=>{if(Array.isArray(row)&&typeof row[0]==='string')row[0]=row[0].replace(/\(\s*경\s*고\s*\)/,'(특별관리)');});
   /* 주간보고서 제목 칸에 최종보고서 제목을 넣은 경우 바로잡음 (최종은 titleF) */if(S.settings&&/최종/.test(S.settings.title||''))S.settings.title='계측주간보고서';
   /* 건물경사계 2차 기준 1/750(0.076°) → 1/850(0.067°): 예전 기본값 그대로인 항목·계측기만 한 번 바꿈 */
   if(S.settings&&!S.settings.t850){const old=a=>full3(a)&&a.map(Number).join()==='0.057,0.076,0.114';S.types.forEach(t=>{if(t.code==='T'&&old(t.levels))t.levels=[0.057,0.067,0.114];});
@@ -226,7 +228,8 @@ const negoX=(site,t)=>((site&&site.ngoX)||{})[t.id]||[];
 const misLine=nos=>`${nos.join(', ')} 계측기는 해당 공정 진행 전으로 아직 설치되지 않았으며, 공정 진행 시 설치하여 측정할 예정이다.`;
 const negoLine=(nos,memo)=>`${nos.join(', ')} 계측기는 설치 협의 중${memo?`(${memo})`:''}으로, 협의 완료 후 설치하여 측정할 예정이다.`;
 const stAt=(i,until)=>{const st=i.state&&i.state!=='정상'?i.state:null;if(st==='종료'&&i.endDate&&until&&until<i.endDate)return null;return st;};
-const ST=[{k:'안전',i:'●'},{k:'주의',i:'▲'},{k:'경고',i:'◆'},{k:'위험',i:'✖'}];
+/* 판정 (회사 기준): 안전 = 1차 관리기준 이하 · 주의 = 1차 초과~2차 이하 · 특별관리 = 2차 초과~3차 이하 · 위험 = 3차 초과 */
+const ST=[{k:'안전',i:'●'},{k:'주의',i:'▲'},{k:'특별관리',i:'◆'},{k:'위험',i:'✖'}];
 const CAT=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'];
 const SEQ=['#84b9f3','#519ced','#257de0','#2370cd','#1757ac','#0e3d7e'];
 const STC=['#0aac23','#fbb315','#f18a59','#dc3c3d'];
@@ -327,7 +330,8 @@ const mval=(t,v)=>sgForce(t)?sgKN(t,v):v;
 const vunit=t=>sgForce(t)?'kN':t.unit;
 /* 표에 보여줄 값 : 변위량(변화 기준) 또는 측정값 */
 const shownOf=(inst,type,r)=>r?(type.basis==='change'?metricOf(inst,type,r):type.basis==='ratio'?mval(sgT(type,inst.siteId),r.value-base0(inst)):mval(type,r.value)):null;
-function levelOf(m,c){if(m==null)return 9;if(!c)return 0;const a=Math.abs(m)+1e-12;return a>c[2]?3:a>c[1]?2:a>c[0]?1:0;}
+/* 기준치와 같으면 아래 단계 (1차 '이하' = 안전, 2차 '이하' = 주의, 3차 '이하' = 특별관리) — 소수 계산 오차는 무시 */
+function levelOf(m,c){if(m==null)return 9;if(!c)return 0;const q=v=>+(+v).toFixed(9),a=q(Math.abs(m)),gt=k=>c[k]!=null&&c[k]!==''&&isFinite(+c[k])&&a>q(c[k]);return gt(2)?3:gt(1)?2:gt(0)?1:0;}
 const munit=t=>t.basis==='ratio'?'%':t.unit;
 /* 소수 자리: 변형률계 축력(kN)은 소수 2자리 */
 const vdec=t=>t&&t.code==='SG'&&sgForce(t)?2:t.dec;
@@ -2083,7 +2087,7 @@ const TX=[
  {k:'act4',g:'제4장 대응방안',l:'관리체계 표 (4단계)',kind:'grid',cols:['관리체계','절대치 관리체계','계측관리체계','시공관리 및 대책'],def:[
   ['평 상 시\n(안전)','계측치 ≤ 제1차기준치','- 정상계측 및 보고','- 주변침하정도, 흙막이벽체 균열여부\n- 인접건물의 균열정도'],
   ['제1단계\n(주의)','제1차기준치 < 계측치\n≤ 제2차기준치','- 보고\n- 계측기기의 점검 및 재측정\n- 요인 분석 및 보고','- 주변침하, 흙막이벽체 균열정도\n- 인접건물의 균열정도\n- 대책공의 검토준비'],
-  ['제2단계\n(경고)','제2차기준치 < 계측치\n≤ 제3차기준치','- 계측체제의 강화 → 측정빈도의 강화\n- 요인 분석\n- 관리기준치 검토\n- 해당구간의 계측기 및 측점 추가','- 현장상황의 점검 및 강화\n- 대책공의 실시\n  → 흙막이벽 배면의 그라우팅\n  → 버팀보, 띠장의 보강\n  → 건물주변의 지반보강, 차수공법'],
+  ['제2단계\n(특별관리)','제2차기준치 < 계측치\n≤ 제3차기준치','- 계측체제의 강화 → 측정빈도의 강화\n- 요인 분석\n- 관리기준치 검토\n- 해당구간의 계측기 및 측점 추가','- 현장상황의 점검 및 강화\n- 대책공의 실시\n  → 흙막이벽 배면의 그라우팅\n  → 버팀보, 띠장의 보강\n  → 건물주변의 지반보강, 차수공법'],
   ['제3단계\n(위험)','계측치 > 제3차기준치','- 계측체제의 강화\n- 관리기준치 검토\n- 예측관리기법 채택\n- 재설계, 대책공 실시, 확인','- 공사중지, 현장점검\n- 대책공의 실시결과 검토\n- 예측관리기법에 의한 대책\n  → 버팀재 설치간격의 변경\n  → 시공법의 변경\n  → 굴착깊이의 감소']]},
  {k:'roles',g:'제4장 대응방안',l:'단계별 기관 조치 (행 = 1·2·3차 초과시)',kind:'grid',cols:['계측사','시공사','건설사업관리단','발주처'],def:[
   ['- 측정기기 점검 및 재측정(센서, 케이블 점검)\n- 필요시 추가 설치\n- 주변지반 및 시설물 일체 점검(육안점검)','- 시설물 점검, 지반 정밀관찰\n- 본사 기술진 현장조사 및 시설물 이상유무 확인 → 의견서 제출','- 시설물 점검, 지반 정밀관찰, 작업주의 지시\n- 비상주 건설사업관리기술인 현장정밀조사 → 설계도서 검토 → 원인분석 → 필요시 보완공법 검토\n- 이상징후 발견시 : 지원업무수행자 즉시 보고','- 현장 상황 조사'],
@@ -2946,7 +2950,7 @@ function buildReport0(site){
    </section><section class="pg">${H2(n2+'.2 계측관리 기준')}${SEC(n2+'.2.1','관리기준 설정 방향')}
    ${BOX(BUL(lines(T('critDir')).map(esc)))}
    <div class="flow f3"><div class="fb"><b>관리기준 조사</b><small>⋅ 국내/외 가시설 시공 중의 관리기준 조사<br>⋅ 유사현장 및 인접현장의 적용사례 조사</small></div><div class="fa">▶</div><div class="fb main"><b>관리기준 설정</b><small>⋅ 본 현장에 적합한 관리기준 제시</small></div></div>
-   ${SEC(n2+'.2.2','현장 관리기준치')}<table class="g crit"><thead><tr><th rowspan="2">계측기 종류</th><th colspan="3">관리 기준치</th><th rowspan="2">비 고</th></tr><tr><th>1차 (주의)</th><th>2차 (경고)</th><th>3차 (위험)</th></tr></thead>
+   ${SEC(n2+'.2.2','현장 관리기준치')}<table class="g crit"><thead><tr><th rowspan="2">계측기 종류</th><th colspan="3">관리 기준치</th><th rowspan="2">비 고</th></tr><tr><th>1차 (주의)</th><th>2차 (특별관리)</th><th>3차 (위험)</th></tr></thead>
    ${types.map(t=>{const rows=critRows(t);return rows.map((rw,j)=>`<tr>${j?'':`<td class="c" rowspan="${rows.length}"><b>${esc(t.name)}</b></td>`}${rw.slice(0,3).map(x=>`<td class="c">${esc(x)}</td>`).join('')}<td class="c">${esc(rw[3])}</td></tr>`).join('');}).join('')}</table>
    ${LY('wall')&&types.some(t=>t.hCoef)?`<table class="g half wall"><thead><tr><th>벽체 종류</th><th>제 원</th><th>변위량</th><th>비 고</th></tr></thead><tr><td class="c">강성벽체</td><td class="c">t=600mm 콘크리트연속벽</td><td class="c">0.0020H</td><td class="c" rowspan="3">H = 최대굴착깊이</td></tr><tr><td class="c">보통벽체</td><td class="c">t=400mm 콘크리트연속벽</td><td class="c">0.0025H</td></tr><tr><td class="c">연성벽체</td><td class="c">엄지말뚝+토류벽</td><td class="c">0.0030H</td></tr></table>`:''}
    <p class="note">${esc(String(site.critNote==null?DEF_CRITNOTE:site.critNote).replace('표준매뉴얼 중 P.174 중','표준매뉴얼 P.174 중'))}</p></section>`;
@@ -2969,7 +2973,7 @@ function buildReport0(site){
     const A=T('act4'),RO=T('roles');let first=true;
     if(LY('ch4')){m+=`<section class="pg">${CH(CN.ch4,esc(T('ch4')))}<table class="g act4"><thead><tr>${TX.find(x=>x.k==='act4').cols.map((c,k)=>`<th${k===0?' style="width:12%"':k===1?' style="width:20%"':k===2?' style="width:30%"':''}>${c}</th>`).join('')}</tr></thead>${A.map((a,k)=>`<tr><td class="c lv${Math.min(k,3)}"><b>${cellH(a[0])}</b></td><td class="c">${cellH(a[1])}</td><td>${cellH(a[2])}</td><td>${cellH(a[3])}</td></tr>`).join('')}</table></section>`;first=false;}
     if(LY('roles'))RO.forEach((cells,k)=>{const lv=k+1;/* 쪽 배치: [대응방안 표] [1차 + 2차] [3차] — 대응방안 표는 따로, 1·2차는 한 쪽, 3차는 따로 */
-      const brk=k%2===0;m+=`<section class="${brk?'pg':''} role">${first&&k===0?CH(CN.ch4,esc(T('ch4'))):''}<div class="role-h lv${Math.min(lv,3)}">${lv}차 관리기준치 초과시 <small>(${lv}단계 : ${['주의','경고','위험'][k]||''}단계)</small></div><table class="g roles"><tr><th>계 측 사</th><th>시 공 사</th></tr><tr><td>${cellH(cells[0])}</td><td>${cellH(cells[1])}</td></tr><tr><th>건설사업관리단</th><th>발 주 처</th></tr><tr><td>${cellH(cells[2])}</td><td>${cellH(cells[3])}</td></tr></table></section>`;});
+      const brk=k%2===0;m+=`<section class="${brk?'pg':''} role">${first&&k===0?CH(CN.ch4,esc(T('ch4'))):''}<div class="role-h lv${Math.min(lv,3)}">${lv}차 관리기준치 초과시 <small>(${lv}단계 : ${['주의','특별관리','위험'][k]||''}단계)</small></div><table class="g roles"><tr><th>계 측 사</th><th>시 공 사</th></tr><tr><td>${cellH(cells[0])}</td><td>${cellH(cells[1])}</td></tr><tr><th>건설사업관리단</th><th>발 주 처</th></tr><tr><td>${cellH(cells[2])}</td><td>${cellH(cells[3])}</td></tr></table></section>`;});
   }
   /* 제5장 */
   m+=`<section class="pg">${CH(c5,esc(T('ch5')))}<p class="period">■ 계측기간 : ${kdot(r.start)} ~ ${kdot(r.end)} ${FIN?'(최종)':isMon(site)?`(${monLab(r)})`:`(제 ${r.round} 회)`}</p>`;
@@ -3284,7 +3288,7 @@ function buildPlan0(site){
   /* 제4장 계측관리 기준 */
   h+=`<section class="pg">${CH(4,'계측관리 기준 및 적용')}${SEC('4.1','계측관리 기준')}
    ${BOX(`<p class="bul"><b>▪ 계측관리기준치 설정검토</b></p><p class="para">계측관리 기준 설정방법은 확립된 방법은 없으며 다음과 같은 방법에 의해서 일반적으로 설정되고 있는 실정이다.</p><ol class="ol"><li>과거의 유사한 시공 실적에 의거해서 정하는 방법</li><li>같은 현장에서의 시공 실적으로부터 그 후의 관리 기준을 정하는 방법</li><li>수치해석에 의거해서 정하는 방법</li><li>주변 구조물의 안전 확보를 위한 기준에 의거해서 정하는 방법</li></ol>`)}
-   ${SEC('4.2','당 현장 적용기준표')}<table class="g crit"><thead><tr><th rowspan="2">계측기 종류</th><th colspan="3">관리 기준치</th><th rowspan="2">비 고</th></tr><tr><th>1차 (주의)</th><th>2차 (경고)</th><th>3차 (위험)</th></tr></thead>
+   ${SEC('4.2','당 현장 적용기준표')}<table class="g crit"><thead><tr><th rowspan="2">계측기 종류</th><th colspan="3">관리 기준치</th><th rowspan="2">비 고</th></tr><tr><th>1차 (주의)</th><th>2차 (특별관리)</th><th>3차 (위험)</th></tr></thead>
    ${types.map(t=>{const rows=critRows(t);return rows.map((rw,j)=>`<tr>${j?'':`<td class="c" rowspan="${rows.length}"><b>${esc(t.name)}</b></td>`}${rw.slice(0,3).map(x=>`<td class="c">${esc(x)}</td>`).join('')}<td class="c">${esc(rw[3])}</td></tr>`).join('');}).join('')}</table>
    <p class="note">${esc(String(site.critNote==null?DEF_CRITNOTE:site.critNote).replace('표준매뉴얼 중 P.174 중','표준매뉴얼 P.174 중'))}</p></section>`;
   /* 제5장 계측관리 체계 */
