@@ -8961,6 +8961,13 @@ function renderQuoteList() {
 /* ═══════════════════════════════════════════════════════════
    📜 계약서 자동 생성 (견적 → 계약서)
    ═══════════════════════════════════════════════════════════ */
+/* 사업자등록번호: 숫자만 쳐도 000-00-00000 */
+function ctBizFmt(v){
+  const d = String(v||'').replace(/\D/g,'').slice(0,10);
+  if(d.length <= 3) return d;
+  if(d.length <= 5) return d.slice(0,3)+'-'+d.slice(3);
+  return d.slice(0,3)+'-'+d.slice(3,5)+'-'+d.slice(5);
+}
 function ctTogglePeriod(){
   var on = document.getElementById('ct-use-period')?.checked;
   var box = document.getElementById('ct-period-box');
@@ -9040,7 +9047,7 @@ function openContractFromQuote(editId){
           <div style="font-size:11px;font-weight:800;color:#1e40af;margin-bottom:6px;">📋 발주자(상대방) 정보</div>
           <input id="ct-cli-name" placeholder="회사명" style="width:100%;box-sizing:border-box;margin-bottom:5px;padding:8px 10px;border:1px solid #e5e7eb;border-radius:6px;font-size:12px;outline:none;font-family:'Noto Sans KR',sans-serif;"/>
           <input id="ct-cli-owner" placeholder="대표자명" style="width:100%;box-sizing:border-box;margin-bottom:5px;padding:8px 10px;border:1px solid #e5e7eb;border-radius:6px;font-size:12px;outline:none;font-family:'Noto Sans KR',sans-serif;"/>
-          <input id="ct-cli-bizno" placeholder="사업자등록번호" style="width:100%;box-sizing:border-box;margin-bottom:5px;padding:8px 10px;border:1px solid #e5e7eb;border-radius:6px;font-size:12px;outline:none;font-family:'Noto Sans KR',sans-serif;"/>
+          <input id="ct-cli-bizno" placeholder="사업자등록번호 (숫자만 입력)" inputmode="numeric" maxlength="12" oninput="this.value=ctBizFmt(this.value)" style="width:100%;box-sizing:border-box;margin-bottom:5px;padding:8px 10px;border:1px solid #e5e7eb;border-radius:6px;font-size:12px;outline:none;font-family:'Noto Sans KR',sans-serif;"/>
           <input id="ct-cli-addr" placeholder="주소" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #e5e7eb;border-radius:6px;font-size:12px;outline:none;font-family:'Noto Sans KR',sans-serif;"/>
         </div>
 
@@ -9127,7 +9134,7 @@ function generateContract(editId){
   // 발주자(상대방) 정보
   const cliName = (document.getElementById('ct-cli-name')?.value || q.clientName || '').trim();
   const cliOwner = (document.getElementById('ct-cli-owner')?.value || '').trim();
-  const cliBizno = (document.getElementById('ct-cli-bizno')?.value || '').trim();
+  const cliBizno = ctBizFmt((document.getElementById('ct-cli-bizno')?.value || '').trim());
   const cliAddr = (document.getElementById('ct-cli-addr')?.value || '').trim();
 
   // 결제 조건 문구
