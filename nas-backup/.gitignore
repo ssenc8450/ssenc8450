@@ -2,3 +2,4 @@ key.json
 *.json.tmp
 backups/
 __pycache__/
+mail.env

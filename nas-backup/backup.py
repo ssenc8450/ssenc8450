@@ -34,6 +34,14 @@ MINUTE = int(os.environ.get("BACKUP_MINUTE", "0"))
 KEEP_DAYS = int(os.environ.get("KEEP_DAYS", "60"))
 RUN_ON_START = os.environ.get("RUN_ON_START", "0") == "1"
 TZ = ZoneInfo(os.environ.get("TZ", "Asia/Seoul"))
+# 메일 알림 (mail.env 에 넣음 — 비밀번호가 들어 있으니 NAS 안에만 둘 것)
+MAIL_TO = os.environ.get("MAIL_TO", "").strip()
+MAIL_USER = os.environ.get("MAIL_USER", "").strip()
+MAIL_PASS = os.environ.get("MAIL_PASS", "").strip()
+SMTP_HOST = os.environ.get("SMTP_HOST", "smtp.daum.net")
+SMTP_PORT = int(os.environ.get("SMTP_PORT", "465"))
+MAIL_ON = os.environ.get("MAIL_ON", "all")  # all = 매일 / fail = 실패할 때만 / off
+RUNLOG = []
 
 # 앱 [백업 복원]이 받는 항목 (index.html SSENC_BACKUP_KEYS 와 같음 — 그 밖의 항목도 함께 넣어 둠)
 FS = "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents/" % PROJECT
@@ -47,6 +55,7 @@ def now():
 def log(msg):
     line = "[%s] %s" % (now().strftime("%Y-%m-%d %H:%M:%S"), msg)
     print(line, flush=True)
+    RUNLOG.append(line)
     try:
         os.makedirs(OUT, exist_ok=True)
         with open(os.path.join(OUT, "backup_log.txt"), "a", encoding="utf-8") as f:
@@ -211,6 +220,47 @@ def run_once(s=None):
     log("백업 끝 (문서 %d개, %.0f초)" % (total, time.time() - t0))
 
 
+def send_mail(ok, ymd):
+    if MAIL_ON == "off" or not (MAIL_TO and MAIL_USER and MAIL_PASS):
+        return
+    if MAIL_ON == "fail" and ok:
+        return
+    import smtplib
+    from email.mime.text import MIMEText
+    from email.header import Header
+    subj = ("✅ 신성이앤씨 백업 완료 " if ok else "⚠️ 신성이앤씨 백업 실패 ") + ymd
+    body = "\n".join(RUNLOG) + "\n\n백업 위치: NAS 공유 폴더 > docker > ssenc-backup > backups > daily > " + ymd
+    m = MIMEText(body, "plain", "utf-8")
+    m["Subject"] = Header(subj, "utf-8")
+    m["From"] = MAIL_USER
+    m["To"] = MAIL_TO
+    try:
+        if SMTP_PORT == 465:
+            sv = smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=60)
+        else:
+            sv = smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=60); sv.starttls()
+        sv.login(MAIL_USER, MAIL_PASS)
+        sv.sendmail(MAIL_USER, [x.strip() for x in MAIL_TO.split(",") if x.strip()], m.as_string())
+        sv.quit()
+        log("  알림 메일 보냄 → %s" % MAIL_TO)
+    except Exception as e:
+        log("  ⚠ 알림 메일 보내기 실패: %s (mail.env 의 주소·앱 비밀번호, 다음 메일 SMTP 사용 설정 확인)" % e)
+
+
+def run_and_report():
+    del RUNLOG[:]
+    ymd = now().strftime("%Y-%m-%d")
+    ok = True
+    try:
+        run_once()
+    except Exception:
+        ok = False
+        log("백업 실패:\n" + traceback.format_exc())
+    if any("실패" in l or "⚠" in l for l in RUNLOG):
+        ok = False
+    send_mail(ok, ymd)
+
+
 def next_run():
     n = now()
     t = n.replace(hour=HOUR, minute=MINUTE, second=0, microsecond=0)
@@ -220,17 +270,17 @@ def next_run():
 def main():
     if not os.path.exists(KEY):
         log("⚠ 비밀키 파일이 없습니다: %s (설치방법 2단계 참고)" % KEY); time.sleep(3600); sys.exit(1)
+    if "--test-mail" in sys.argv:
+        del RUNLOG[:]; log("메일 알림 시험입니다."); send_mail(True, now().strftime("%Y-%m-%d")); return
     if RUN_ON_START or "--now" in sys.argv:
-        try: run_once()
-        except Exception: log("백업 실패:\n" + traceback.format_exc())
+        run_and_report()
         if "--now" in sys.argv: return
     while True:
         t = next_run()
         log("다음 백업: %s" % t.strftime("%Y-%m-%d %H:%M"))
         while now() < t:
             time.sleep(min(600, max(1, (t - now()).total_seconds())))
-        try: run_once()
-        except Exception: log("백업 실패:\n" + traceback.format_exc())
+        run_and_report()
 
 
 if __name__ == "__main__":

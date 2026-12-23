@@ -11,6 +11,9 @@ services:
       BACKUP_MINUTE: "0"
       KEEP_DAYS: "60"        # 60일치 보관
       RUN_ON_START: "1"      # 켤 때 한 번 바로 백업 (확인용, 확인 끝나면 "0" 으로)
+      MAIL_ON: "all"         # 알림 메일: all = 매일 / fail = 실패할 때만 / off = 안 보냄
+    env_file:
+      - ./mail.env           # 메일 주소·앱 비밀번호 (NAS 안에만 둘 것)
     volumes:
       - ./backup.py:/app/backup.py:ro
       - ./key.json:/app/key.json:ro
