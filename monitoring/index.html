@@ -230,8 +230,6 @@ const negoLine=(nos,memo)=>`${nos.join(', ')} 계측기는 설치 협의 중${me
 const stAt=(i,until)=>{const st=i.state&&i.state!=='정상'?i.state:null;if(st==='종료'&&i.endDate&&until&&until<i.endDate)return null;return st;};
 /* 판정 (회사 기준): 안전 = 1차 관리기준 이하 · 주의 = 1차 초과~2차 이하 · 특별관리 = 2차 초과~3차 이하 · 위험 = 3차 초과 */
 const JDG_TBL=`<table class="g jdg" style="margin-top:3mm"><colgroup><col style="width:16%"><col span="4" style="width:21%"></colgroup><thead><tr><th>판정 구분</th><th>안전</th><th>주의</th><th>특별관리</th><th>위험</th></tr></thead><tr><th>기 준</th><td class="c">1차 관리기준 이하</td><td class="c">1차 관리기준 초과 ~<br>2차 관리기준 이하</td><td class="c">2차 관리기준 초과 ~<br>3차 관리기준 이하</td><td class="c">3차 관리기준 초과</td></tr></table>`;
-/* 직인 아래 반투명 흰 원: 회사명 끝 글자가 인주 밑에 깔린 것처럼 흐려짐 */
-const SVEIL='<svg class="sveil" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#fff" fill-opacity=".55"/></svg>';
 const ST=[{k:'안전',i:'●'},{k:'주의',i:'▲'},{k:'특별관리',i:'◆'},{k:'위험',i:'✖'}];
 const CAT=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'];
 const SEQ=['#84b9f3','#519ced','#257de0','#2370cd','#1757ac','#0e3d7e'];
@@ -2918,8 +2916,8 @@ function buildReport0(site){
    <table class="sinfo"><tr><th>공 사 명</th><td>${esc(ttl(site))}</td></tr><tr><th>${FIN?'보고 구분':isMon(site)?'보고 월':'보고 회차'}</th><td>${FIN?'최종 보고':isMon(site)?monLab(r):`제 ${r.round} 회`}</td></tr><tr><th>계측 기간</th><td>${kdot(r.start)} ~ ${kdot(r.end)}</td></tr>${site.client?`<tr><th>발 주 처</th><td>${esc(site.client)}</td></tr>`:''}${site.builder?`<tr><th>시 공 사</th><td>${esc(site.builder)}</td></tr>`:''}</table>
    <div class="sdate">${kdot(r.date)}</div>
    <div class="sco"><div class="sbox">
-     <div class="cname">${(()=>{const ch=[...co.replace(/\s+/g,'')];const last=ch.pop()||'';return ch.map(c=>`<span>${esc(c)}</span>`).join('')+`<span class="slast">${esc(last)}${stampSrc()?`${SVEIL}<img class="stamp" src="${stampSrc()}">`:''}</span>`;})()}</div>${st.ceo?`<div class="ceo">대표 ${esc(st.ceo)}</div>`:''}${r.peOn&&(r.peName||'').trim()?(()=>{const ch=[...r.peName.replace(/\s+/g,'')],last=ch.pop();
-       return `<div class="pe"><span class="pt">${esc(st.peTitle||'토질및기초기술사')}</span>${ch.map(c=>`<span>${esc(c)}</span>`).join('')}<span class="slast">${esc(last)}${st.peStamp?`${SVEIL}<img class="stamp pst" src="${st.peStamp}">`:''}</span>${st.peStamp?'':'<span class="pin">(인)</span>'}</div>`;})():''}</div></div></section>`;
+     <div class="cname">${(()=>{const ch=[...co.replace(/\s+/g,'')];const last=ch.pop()||'';return ch.map(c=>`<span>${esc(c)}</span>`).join('')+`<span class="slast">${esc(last)}${stampSrc()?`<img class="stamp" src="${stampSrc()}">`:''}</span>`;})()}</div>${st.ceo?`<div class="ceo">대표 ${esc(st.ceo)}</div>`:''}${r.peOn&&(r.peName||'').trim()?(()=>{const ch=[...r.peName.replace(/\s+/g,'')],last=ch.pop();
+       return `<div class="pe"><span class="pt">${esc(st.peTitle||'토질및기초기술사')}</span>${ch.map(c=>`<span>${esc(c)}</span>`).join('')}<span class="slast">${esc(last)}${st.peStamp?`<img class="stamp pst" src="${st.peStamp}">`:''}</span>${st.peStamp?'':'<span class="pin">(인)</span>'}</div>`;})():''}</div></div></section>`;
   /* 목차 */
   const c5=CN.ch5;
   const toc=[[CN.ch1,'ch1',['1.1 과업배경 및 범위','1.2 과업구간']],[CN.ch2,'ch2',[`${CN.ch2}.1 계측관리 기본방향`,`${CN.ch2}.2 계측관리 기준`]],[CN.ch3,'ch3',[`${CN.ch3}.1 계측기 계획수량 및 설치현황`]]];
@@ -3023,7 +3021,7 @@ table.sinfo{margin:14mm auto 0;border-collapse:collapse;font-size:11pt;min-width
 .sco .pe{margin-top:14mm;font-size:13pt;font-weight:800;display:flex;justify-content:flex-end;white-space:nowrap;align-items:center;gap:4mm}.sco .pe .pt{font-size:10.5pt;margin-right:auto}.sco .pe .pin{font-size:10pt;font-weight:600;margin-left:-3mm}
 .sco .ceo{font-size:11pt;font-weight:600;margin-top:4px;text-align:right}
 /* 직인: 오른쪽 끝 '씨' 위에, 글자보다 크게 겹쳐 찍음 (빨간 인주만, 나머지 투명) */
-.sco .slast{position:relative;display:inline-block}.sco .sveil{position:absolute;left:50%;top:50%;width:18mm;height:18mm;transform:translate(-48%,-52%);z-index:1;pointer-events:none;overflow:visible}.sco .stamp{position:absolute;left:50%;top:50%;width:18mm;height:18mm;max-width:none;transform:translate(-48%,-52%);object-fit:contain;z-index:2;opacity:.95;pointer-events:none}
+.sco .slast{position:relative;display:inline-block}.sco .stamp{position:absolute;left:50%;top:50%;width:18mm;height:18mm;max-width:none;transform:translate(-20%,-52%);object-fit:contain;z-index:2;opacity:.95;pointer-events:none}
 /* 목차 */
 .toc-t{text-align:center;font-size:22pt;font-weight:800;letter-spacing:4px;margin:16mm 0 14mm;color:#0d1b2a}
 .toc .t1{font-size:13pt;font-weight:700;margin:14px 0 6px 10mm;padding-bottom:4px;border-bottom:1px solid #c9ced6}.toc .t1 span{display:inline-block;min-width:22mm;color:#0d1b2a}
@@ -3237,7 +3235,7 @@ function buildPlan0(site){
    ${P.to?`<p class="body" style="font-weight:700">${esc(P.to)} 貴中</p>`:''}
    <p class="body">${keepEnd(esc(`귀사에서 시행하고 있는 “${ttl(site)}”에 따른 계측 용역에 대하여 발주자측에서 제공한 설계도서를 참조하여 본 계측관리계획서를 제출합니다.`))}</p>
    <div class="sdate">${esc(P.date)}</div>
-   <div class="sco">${C.addr?`<div class="caddr">${esc(C.addr)}</div>`:''}<div class="sbox"><div class="cname">${(()=>{const ch=[...co.replace(/\s+/g,'')];const last=ch.pop()||'';return ch.map(c=>`<span>${esc(c)}</span>`).join('')+`<span class="slast">${esc(last)}${C.stamp?`${SVEIL}<img class="stamp" src="${C.stamp}">`:''}</span>`;})()}</div>${C.ceo?`<div class="ceo">대표 ${esc(C.ceo)}</div>`:''}</div></div></section>`;
+   <div class="sco">${C.addr?`<div class="caddr">${esc(C.addr)}</div>`:''}<div class="sbox"><div class="cname">${(()=>{const ch=[...co.replace(/\s+/g,'')];const last=ch.pop()||'';return ch.map(c=>`<span>${esc(c)}</span>`).join('')+`<span class="slast">${esc(last)}${C.stamp?`<img class="stamp" src="${C.stamp}">`:''}</span>`;})()}</div>${C.ceo?`<div class="ceo">대표 ${esc(C.ceo)}</div>`:''}</div></div></section>`;
   const toc=[['과업개요',['1.1 계측의 목적','1.2 과업의 내용']],['계측관리 계획',['2.1 계측 항목 선정','2.2 계측 계획 수량','2.3 측정 빈도','2.4 계측기 설치시기','2.5 지반굴착 시 발생하는 문제점','2.6 계측기 위치 결정','2.7 계측기 설치 위치도']],
    ['계측기 설치 및 측정',types.map((t,k)=>`3.${k+1} ${t.name}`)],['계측관리 기준 및 적용',['4.1 계측관리 기준','4.2 당 현장 적용기준표']],['계측관리 체계',['5.1 계측관리 흐름도','5.2 관리 체계']]];
   h+=`<section class="pg toc"><div class="toc-t">목 &nbsp;&nbsp; 차</div>${toc.map(([n,s],k)=>`<div class="t1"><span>제 ${k+1} 장</span> ${esc(n)}</div>${s.map(x=>`<div class="t2">${esc(x)}</div>`).join('')}`).join('')}</section>`;
