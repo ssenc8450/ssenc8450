@@ -1,0 +1,237 @@
+# -*- coding: utf-8 -*-
+"""(주)신성이앤씨 앱 자료 → NAS 자동 백업
+
+매일 정해진 시각(기본 23시, 한국 시간)에 Firebase 클라우드에서 모든 자료를 받아 NAS에 저장합니다.
+  backups/daily/2026-12-23/신성이앤씨_전체백업_2026-12-23.json   ← 앱 [백업 복원]에 그대로 넣을 수 있는 파일
+  backups/daily/2026-12-23/계측/...json                            ← 계측 보고서 자료 (현장별)
+  backups/daily/2026-12-23/원본/...json                            ← 클라우드 문서 원본 그대로
+  backups/daily/2026-12-23/파일목록.json                           ← 그날 클라우드에 있던 첨부파일 목록
+  backups/files/...                                                ← 사진·도면·직인·서류 (새로 생긴 것만 받아 쌓음, 지우지 않음)
+  backups/backup_log.txt                                           ← 실행 기록
+KEEP_DAYS(기본 60)일이 지난 daily 폴더는 자동으로 지웁니다.
+
+비밀키(key.json)는 NAS 안에만 두세요. 이 파일이 있으면 회사 자료를 모두 읽을 수 있습니다.
+"""
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import sys
+import time
+import traceback
+import urllib.parse
+from zoneinfo import ZoneInfo
+
+PROJECT = os.environ.get("FB_PROJECT", "program-c8a24")
+BUCKET = os.environ.get("FB_BUCKET", "program-c8a24.firebasestorage.app")
+COLLECTIONS = [c for c in os.environ.get("FB_COLLECTIONS", "userdata,userdata_backup").split(",") if c]
+MAIN_DOC = os.environ.get("MAIN_DOC", "ssenc8450")
+KEY = os.environ.get("KEY_FILE", "/app/key.json")
+OUT = os.environ.get("BACKUP_DIR", "/backup")
+HOUR = int(os.environ.get("BACKUP_HOUR", "23"))
+MINUTE = int(os.environ.get("BACKUP_MINUTE", "0"))
+KEEP_DAYS = int(os.environ.get("KEEP_DAYS", "60"))
+RUN_ON_START = os.environ.get("RUN_ON_START", "0") == "1"
+TZ = ZoneInfo(os.environ.get("TZ", "Asia/Seoul"))
+
+# 앱 [백업 복원]이 받는 항목 (index.html SSENC_BACKUP_KEYS 와 같음 — 그 밖의 항목도 함께 넣어 둠)
+FS = "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents/" % PROJECT
+GCS = "https://storage.googleapis.com/storage/v1/b/%s/o" % urllib.parse.quote(BUCKET, safe="")
+
+
+def now():
+    return dt.datetime.now(TZ)
+
+
+def log(msg):
+    line = "[%s] %s" % (now().strftime("%Y-%m-%d %H:%M:%S"), msg)
+    print(line, flush=True)
+    try:
+        os.makedirs(OUT, exist_ok=True)
+        with open(os.path.join(OUT, "backup_log.txt"), "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+
+
+def session():
+    from google.oauth2 import service_account
+    from google.auth.transport.requests import AuthorizedSession
+    cred = service_account.Credentials.from_service_account_file(KEY, scopes=[
+        "https://www.googleapis.com/auth/datastore",
+        "https://www.googleapis.com/auth/devstorage.read_only",
+    ])
+    return AuthorizedSession(cred)
+
+
+def val(v):
+    """Firestore 값 → 파이썬 값"""
+    if "stringValue" in v: return v["stringValue"]
+    if "integerValue" in v: return int(v["integerValue"])
+    if "doubleValue" in v: return v["doubleValue"]
+    if "booleanValue" in v: return v["booleanValue"]
+    if "nullValue" in v: return None
+    if "timestampValue" in v: return v["timestampValue"]
+    if "mapValue" in v: return {k: val(x) for k, x in (v["mapValue"].get("fields") or {}).items()}
+    if "arrayValue" in v: return [val(x) for x in (v["arrayValue"].get("values") or [])]
+    for k in ("referenceValue", "bytesValue"):
+        if k in v: return v[k]
+    if "geoPointValue" in v: return v["geoPointValue"]
+    return None
+
+
+def get_json(s, url, **kw):
+    for n in range(4):
+        r = s.get(url, timeout=120, **kw)
+        if r.status_code == 200:
+            return r.json()
+        if r.status_code in (429, 500, 502, 503, 504) and n < 3:
+            time.sleep(5 * (n + 1)); continue
+        raise RuntimeError("%s → HTTP %s %s" % (url.split("?")[0], r.status_code, r.text[:300]))
+
+
+def list_docs(s, col):
+    docs, tok = {}, None
+    while True:
+        p = {"pageSize": 300}
+        if tok: p["pageToken"] = tok
+        j = get_json(s, FS + urllib.parse.quote(col), params=p)
+        for d in j.get("documents") or []:
+            docs[d["name"].rsplit("/", 1)[1]] = {k: val(x) for k, x in (d.get("fields") or {}).items()}
+        tok = j.get("nextPageToken")
+        if not tok: return docs
+
+
+def wjson(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+def safe(name):
+    return "".join(c if c not in '\\:*?"<>|' else "_" for c in name)
+
+
+def msr_join(docs, did):
+    """계측 자료: 큰 문서는 {id}, {id}_p1, _p2 … 로 나뉘어 있음 → 합쳐서 JSON 으로"""
+    d = docs.get(did) or {}
+    n = int(d.get("n") or 1)
+    s = (d.get("d") or "") + "".join((docs.get("%s_p%d" % (did, k)) or {}).get("d") or "" for k in range(1, n))
+    try:
+        return json.loads(s) if s else None
+    except Exception:
+        return {"_parse_error": True, "raw": s}
+
+
+def backup_storage(s, day_dir):
+    base = os.path.join(OUT, "files")
+    items, tok = [], None
+    while True:
+        p = {"maxResults": 1000, "fields": "items(name,size,md5Hash,updated),nextPageToken"}
+        if tok: p["pageToken"] = tok
+        j = get_json(s, GCS, params=p)
+        items += j.get("items") or []
+        tok = j.get("nextPageToken")
+        if not tok: break
+    new = 0
+    for it in items:
+        dst = os.path.join(base, *[safe(x) for x in it["name"].split("/") if x not in ("", ".", "..")])
+        if os.path.exists(dst) and os.path.getsize(dst) == int(it.get("size") or -1):
+            continue
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        r = s.get(GCS + "/" + urllib.parse.quote(it["name"], safe="") + "?alt=media", timeout=300, stream=True)
+        if r.status_code != 200:
+            log("  첨부파일 받기 실패: %s (HTTP %s)" % (it["name"], r.status_code)); continue
+        with open(dst + ".tmp", "wb") as f:
+            for ch in r.iter_content(1 << 16): f.write(ch)
+        os.replace(dst + ".tmp", dst)
+        new += 1
+    wjson(os.path.join(day_dir, "파일목록.json"), items)
+    return len(items), new
+
+
+def prune():
+    root = os.path.join(OUT, "daily")
+    if not os.path.isdir(root): return 0
+    cut = now().date() - dt.timedelta(days=KEEP_DAYS)
+    n = 0
+    for name in os.listdir(root):
+        try:
+            d = dt.date.fromisoformat(name)
+        except ValueError:
+            continue
+        if d < cut:
+            shutil.rmtree(os.path.join(root, name), ignore_errors=True); n += 1
+    return n
+
+
+def run_once(s=None):
+    t0 = time.time()
+    ymd = now().strftime("%Y-%m-%d")
+    day = os.path.join(OUT, "daily", ymd)
+    log("백업 시작 → %s" % day)
+    s = s or session()
+    os.makedirs(day, exist_ok=True)
+    total = 0
+    for col in COLLECTIONS:
+        try:
+            docs = list_docs(s, col)
+        except Exception as e:
+            log("  %s 읽기 실패: %s" % (col, e)); continue
+        for did, f in docs.items():
+            wjson(os.path.join(day, "원본", col, safe(did) + ".json"), f)
+        total += len(docs)
+        log("  %s: 문서 %d개" % (col, len(docs)))
+        if col != "userdata": continue
+        main = docs.get(MAIN_DOC)
+        if main:
+            data = {k: v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) for k, v in main.items() if v is not None}
+            wjson(os.path.join(day, "신성이앤씨_전체백업_%s.json" % ymd),
+                  {"_version": 1, "_exportedAt": now().isoformat(), "_company": "(주)신성이앤씨", "_source": "NAS 자동백업", "data": data})
+            log("  현장관리 앱 자료: %d개 항목" % len(data))
+        else:
+            log("  ⚠ userdata/%s 문서를 찾지 못함" % MAIN_DOC)
+        g = MAIN_DOC + "_msr"
+        if g in docs:
+            wjson(os.path.join(day, "계측", "회사설정_현장목록.json"), msr_join(docs, g))
+            sites = [d for d in docs if d.startswith(g + "_s_") and not re.search(r"_p\d+$", d)]
+            for d in sites:
+                wjson(os.path.join(day, "계측", "현장_" + safe(d[len(g + "_s_"):]) + ".json"), msr_join(docs, d))
+            log("  계측 보고서 자료: 현장 %d곳" % len(sites))
+    try:
+        n, new = backup_storage(s, day)
+        log("  첨부파일: 클라우드 %d개, 새로 받은 것 %d개" % (n, new))
+    except Exception as e:
+        log("  첨부파일 백업 실패: %s" % e)
+    gone = prune()
+    if gone: log("  %d일 지난 백업 %d개 삭제" % (KEEP_DAYS, gone))
+    log("백업 끝 (문서 %d개, %.0f초)" % (total, time.time() - t0))
+
+
+def next_run():
+    n = now()
+    t = n.replace(hour=HOUR, minute=MINUTE, second=0, microsecond=0)
+    return t if t > n else t + dt.timedelta(days=1)
+
+
+def main():
+    if not os.path.exists(KEY):
+        log("⚠ 비밀키 파일이 없습니다: %s (설치방법 2단계 참고)" % KEY); time.sleep(3600); sys.exit(1)
+    if RUN_ON_START or "--now" in sys.argv:
+        try: run_once()
+        except Exception: log("백업 실패:\n" + traceback.format_exc())
+        if "--now" in sys.argv: return
+    while True:
+        t = next_run()
+        log("다음 백업: %s" % t.strftime("%Y-%m-%d %H:%M"))
+        while now() < t:
+            time.sleep(min(600, max(1, (t - now()).total_seconds())))
+        try: run_once()
+        except Exception: log("백업 실패:\n" + traceback.format_exc())
+
+
+if __name__ == "__main__":
+    main()

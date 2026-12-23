@@ -1,0 +1,18 @@
+# 유그린 NAS Docker 앱 → 프로젝트 → 만들기 에 붙여 넣기
+# 이 파일과 같은 폴더에 backup.py, key.json(비밀키) 을 넣어 두세요.
+services:
+  ssenc-backup:
+    image: python:3.12-slim
+    container_name: ssenc-backup
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Seoul
+      BACKUP_HOUR: "23"      # 매일 23시
+      BACKUP_MINUTE: "0"
+      KEEP_DAYS: "60"        # 60일치 보관
+      RUN_ON_START: "1"      # 켤 때 한 번 바로 백업 (확인용, 확인 끝나면 "0" 으로)
+    volumes:
+      - ./backup.py:/app/backup.py:ro
+      - ./key.json:/app/key.json:ro
+      - ./backups:/backup
+    command: sh -c "pip install -q --no-cache-dir --root-user-action=ignore google-auth requests && python -u /app/backup.py"
