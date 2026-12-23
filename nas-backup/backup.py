@@ -38,6 +38,7 @@ TZ = ZoneInfo(os.environ.get("TZ", "Asia/Seoul"))
 MAIL_TO = os.environ.get("MAIL_TO", "").strip()
 MAIL_USER = os.environ.get("MAIL_USER", "").strip()
 MAIL_PASS = os.environ.get("MAIL_PASS", "").strip()
+MAIL_LOGIN = os.environ.get("MAIL_LOGIN", "").strip()  # 접속 아이디가 주소와 다를 때만
 SMTP_HOST = os.environ.get("SMTP_HOST", "smtp.daum.net")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "465"))
 MAIL_ON = os.environ.get("MAIL_ON", "all")  # all = 매일 / fail = 실패할 때만 / off
@@ -239,7 +240,15 @@ def send_mail(ok, ymd):
             sv = smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=60)
         else:
             sv = smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=60); sv.starttls()
-        sv.login(MAIL_USER, MAIL_PASS)
+        try:
+            sv.login(MAIL_LOGIN or MAIL_USER, MAIL_PASS)
+        except smtplib.SMTPAuthenticationError:
+            # 다음 메일은 '@daum.net' 없는 아이디로 접속하기도 함 → 한 번 더
+            if MAIL_LOGIN or "@" not in MAIL_USER: raise
+            sv.quit()
+            sv = smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=60) if SMTP_PORT == 465 else smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=60)
+            if SMTP_PORT != 465: sv.starttls()
+            sv.login(MAIL_USER.split("@")[0], MAIL_PASS)
         sv.sendmail(MAIL_USER, [x.strip() for x in MAIL_TO.split(",") if x.strip()], m.as_string())
         sv.quit()
         log("  알림 메일 보냄 → %s" % MAIL_TO)
