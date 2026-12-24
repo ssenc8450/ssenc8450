@@ -112,7 +112,7 @@ table.gridt{width:auto}table.gridt td{padding:3px 4px}table.gridt th{text-align:
 @media(max-width:640px){.grid2,.grid3{grid-template-columns:1fr}main{padding:10px}nav{top:86px}}
 html.embed body{font-family:'Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:#f0f4f8}html.embed header{position:static;background:#fff;color:#0f172a;border-bottom:1px solid var(--line);padding:8px 12px}html.embed header h1,html.embed #backApp{display:none}html.embed #siteCnt{color:#64748b!important}html.embed #syncSt{color:#64748b}html.embed header select{flex:1;max-width:none;border:1px solid #cbd5e1;background:#f8fafc;padding:9px 10px;border-radius:10px}html.embed nav{top:0}html.embed dialog{margin:10px auto auto;max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px)}html.embed .dlg-b{padding-bottom:28px}html.embed main{padding-bottom:max(var(--navpad,190px),calc(env(safe-area-inset-bottom) + 170px))}html.embed body{min-height:100%}
 label.mini{display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:0;width:160px;flex:0 0 160px}label.mini input{width:100%;height:42px;box-sizing:border-box;margin:0}
-</style>
+@media (pointer:fine){.kbdBtn{display:none!important}}</style>
 </head>
 <body>
 <header>
@@ -947,7 +947,7 @@ function incSheet(i){const t=typeById(i.typeId),P=incState(i),ks=incShown(P),nre
   const foot=k=>{const m=mx(P.cols[k]);return m?`${sgn(m[1],vdec(t))}<div class="muted" style="font-size:11px">GL-${m[0]}m</div>`:'';};
   return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${esc(t.name)} ${esc(i.no)} <span class="muted" style="font-size:13px">${nrec}회 기록</span></h2><button class="btn pri" onclick="incSave('${i.id}')">💾 저장</button></div>
    <p class="muted">회사 엑셀처럼 <b>행 = 심도(m)</b>, <b>열 = 측정일</b>입니다. 맨 위에 측정일을 고르고 <b>0.5·1.5·2.5…m 실측 변위(${esc(t.unit)})</b>를 적어 주세요. <b>소수점 둘째 자리까지 치면 커서가 다음 실측 심도로 자동으로 내려갑니다</b>(Enter도 같음). 회색 <b>정수 심도(1·2·3…m)는 (위 + 아래) ÷ 2로 자동 계산</b>됩니다. 자동 칸도 눌러서 직접 고칠 수 있고(주황 표시), 지우면 다시 자동 계산됩니다. 하점(설치 심도)은 8.5m처럼 .5로 끝나게 적어 주세요. 엑셀에서 실측값 한 열(또는 여러 열)을 복사해 첫 칸에 붙여넣으면 .5 칸에 차례로 들어갑니다(0.5m 간격 전체를 붙여넣으면 그대로 들어갑니다). 빈 칸은 측정하지 않은 심도로 봅니다. 열 위의 ✕를 누른 측정일은 저장할 때 지워집니다. <b>보정계수</b> 칸에 계수를 적으면 그 열의 모든 심도 값 × 계수가 보고서·엑셀에 들어가고, 표에는 원래 잰 값이 그대로 남습니다(맨 아래 최대 변위는 보정 후 값).</p>
-   <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><label class="muted">설치 심도(m) <input id="incD" type="number" step="any" value="${esc(i.depth||20)}" style="width:80px"></label><label class="muted">간격(m) <input id="incS" type="number" step="any" value="${esc(i.interval||0.5)}" style="width:70px"></label><button class="btn sm" onclick="incDepthSet('${i.id}')">심도 칸 다시 만들기</button>
+   <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><label class="muted">설치 심도(m) <input id="incD" type="number" step="any" value="${esc(i.depth||20)}" style="width:80px"></label><label class="muted">간격(m) <input id="incS" type="number" step="any" value="${esc(i.interval||0.5)}" style="width:70px"></label><button class="btn sm" onclick="incDepthSet('${i.id}')">심도 칸 다시 만들기</button><button class="btn sm kbdBtn" onclick="kbdToggle(this)">${kbdLabel()}</button>
     ${P.cols.length>12?`<button class="btn sm" onclick="incGrab();MANP.all=!MANP.all;vInput()">${P.all?'최근 12회만 보기':`이전 기록까지 모두 보기 (${P.cols.length}열)`}</button>`:''}</div>
    <div class="tw" style="max-height:70vh;overflow:auto"><table class="t man inc" onpaste="incPaste(event)" oninput="incFoot(event)" onkeydown="incKey(event)"><thead><tr><th style="position:sticky;left:0;background:#f6f8fb;z-index:2">심도(m)</th>${ks.map(k=>{const c=P.cols[k];return `<th data-c="${k}"${c.del?' class="del"':''}><div style="display:flex;gap:4px;align-items:center">${mdIn(c.date,`data-c="${k}"`)}<button class="btn sm dan" title="이 측정일 지우기" onclick="incGrab();MANP.cols[${k}].del=!MANP.cols[${k}].del;vInput()">✕</button></div></th>`;}).join('')}</tr>
     <tr><th style="position:sticky;left:0;background:#f6f8fb;z-index:2;font-size:12px">보정계수<div class="muted" style="font-weight:400;font-size:10px">비우면 1</div></th>${ks.map(k=>`<th${P.cols[k].del?' class="del"':''}><input class="kf" data-c="${k}" type="number" step="any" inputmode="decimal" placeholder="1" value="${P.cols[k].k==null?'':P.cols[k].k}" style="text-align:right"></th>`).join('')}</tr></thead>
@@ -3691,15 +3691,23 @@ idbInit().then(async()=>{load();saveLocal();setTimeout(idbPrune,3000);render();
   /* 다른 기기 자료를 먼저 받고 나서 현장관리 앱 계측값을 붙여야 현장이 두 번 생기지 않음 */
   try{await cloudSync({pullOnly:true,render:false});}catch(e){}
   try{appEntry();appSyncAll();}catch(e){console.warn('앱 연동',e);}render();cloudSync();});
+/* 측정값 칸 자판: 숫자 자판('−' 없음) / 전화 자판('−'·'.' 있음) — 휴대폰마다 골라 씀 */
+function KBD(){try{return localStorage.getItem('msr_kbd')==='tel'?'tel':'decimal';}catch(e){return 'decimal';}}
+function kbdLabel(){return KBD()==='tel'?'⌨ 자판: 전화(− 있음) ▸ 숫자로':'⌨ 자판: 숫자 ▸ 전화(− 있음)로';}
+function kbdToggle(b){try{localStorage.setItem('msr_kbd',KBD()==='tel'?'decimal':'tel');}catch(e){}if(b)b.textContent=kbdLabel();
+  document.querySelectorAll('input[type=text][inputmode="decimal"],input[type=text][inputmode="tel"]').forEach(x=>x.setAttribute('inputmode',KBD()));
+  toast(KBD()==='tel'?'전화 자판으로 바꿨습니다. 칸을 눌러 − 와 . 키가 있는지 확인해 주세요':'숫자 자판으로 바꿨습니다');}
+/* 칸을 누르는 순간 고른 자판으로 (새로 그려진 칸도) */
+['touchstart','mousedown','focusin'].forEach(ev=>document.addEventListener(ev,e=>{const t=e.target;if(t&&t.tagName==='INPUT'&&t.type==='text'&&/^(decimal|tel)$/.test(t.getAttribute('inputmode')||'')&&t.getAttribute('inputmode')!==KBD())t.setAttribute('inputmode',KBD());},true));
 /* 휴대폰 숫자 자판에 '−' 키가 없는 경우(삼성 키보드 등): 숫자 칸을 누르면 자판 위에 [± 부호] 버튼 */
 (function(){
   const touch=matchMedia('(pointer:coarse)').matches||'ontouchstart' in window;if(!touch)return;
   const b=document.createElement('button');b.type='button';b.id='pmBtn';b.textContent='± 부호';
   b.style.cssText='position:fixed;right:10px;z-index:99999;display:none;padding:10px 16px;font-size:17px;font-weight:800;border-radius:10px;border:1px solid #1d4ed8;background:#2563eb;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25)';
   document.body.appendChild(b);let cur=null;
-  const isNum=e=>e&&e.tagName==='INPUT'&&!e.readOnly&&!e.disabled&&(e.type==='number'||/decimal|numeric/.test(e.getAttribute('inputmode')||''));
+  const isNum=e=>e&&e.tagName==='INPUT'&&!e.readOnly&&!e.disabled&&(e.type==='number'||/decimal|numeric|tel/.test(e.getAttribute('inputmode')||''));
   const place=()=>{const v=window.visualViewport;const bottom=v?(window.innerHeight-(v.height+v.offsetTop)):0;b.style.bottom=(bottom>60?bottom+10:90)+'px';/* 자판이 안 떠 있으면 아래 저장 버튼을 가리지 않게 조금 위로 */};
-  document.addEventListener('focusin',e=>{if(isNum(e.target)){cur=e.target;place();b.style.display='block';}});
+  document.addEventListener('focusin',e=>{if(isNum(e.target)&&!(e.target.type==='text'&&KBD()==='tel')){cur=e.target;place();b.style.display='block';}else if(isNum(e.target)){cur=e.target;b.style.display='none';}});
   document.addEventListener('focusout',()=>{setTimeout(()=>{if(!isNum(document.activeElement)){b.style.display='none';cur=null;}},150);});
   if(window.visualViewport){visualViewport.addEventListener('resize',place);visualViewport.addEventListener('scroll',place);}
   b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('mousedown',e=>e.preventDefault());
