@@ -970,7 +970,7 @@ function incKey(e){const el=e.target;if(e.key==='Enter'&&el.classList&&el.classL
 function incFoot(e){const el=e.target;if(el.classList&&el.classList.contains('kf')){incGrab();const k=+el.dataset.c,c=MANP.cols[k],i=S.instruments.find(x=>x.id===MANP.id),t=typeById(i.typeId),kk=+c.k||1,pts=Object.keys(c.vals).map(z=>[+z,kMul(c.vals[z],kk)]),f=$('#incF'+k);if(f)f.innerHTML=pts.length?(m=>`${sgn(m[1],vdec(t))}<div class="muted" style="font-size:11px">GL-${m[0]}m</div>`)(profileSummary(pts)):'';return;}
   if(!el.classList||!el.classList.contains('pc'))return;if(el.classList.contains('auto'))el.dataset.man='1';incGrab();
   if(el.classList.contains('auto')){const fx=MANP.cols[+el.dataset.c].fixed||{};el.classList.toggle('fix',!!fx[MANP.depths[+el.dataset.r]]);}
-  if(!el.classList.contains('auto')&&e.inputType!=='deleteContentBackward'&&/^[-+]?\d*\.\d{2}$/.test(el.value.trim()))incNext(el);const k=+el.dataset.c,c=MANP.cols[k];const i=S.instruments.find(x=>x.id===MANP.id),t=typeById(i.typeId);
+  if(!el.classList.contains('auto')&&e.inputType!=='deleteContentBackward'&&e.inputType!=='insertReplacementText'&&/^[-+]?\d*\.\d{2}$/.test(el.value.trim())){window.INC_LAST={el,t:Date.now()};incNext(el);}const k=+el.dataset.c,c=MANP.cols[k];const i=S.instruments.find(x=>x.id===MANP.id),t=typeById(i.typeId);
   document.querySelectorAll(`#incB input.pc.auto[data-c="${k}"]`).forEach(a=>{const z=MANP.depths[+a.dataset.r];if(c.fixed&&c.fixed[z])return;const v=c.vals[z];a.value=v==null?'':fmt(v,vdec(t));});
   const kk=+c.k||1,pts=Object.keys(c.vals).map(z=>[+z,kMul(c.vals[z],kk)]);const f=$('#incF'+k);if(f)f.innerHTML=pts.length?(m=>`${sgn(m[1],vdec(t))}<div class="muted" style="font-size:11px">GL-${m[0]}m</div>`)(profileSummary(pts)):'';}
 function incPaste(e){const el=e.target;if(!el.classList||!el.classList.contains('pc'))return;const txt=(e.clipboardData||window.clipboardData).getData('text');if(!/[\t\n]/.test(txt.trim()))return;
@@ -3691,6 +3691,28 @@ idbInit().then(async()=>{load();saveLocal();setTimeout(idbPrune,3000);render();
   /* 다른 기기 자료를 먼저 받고 나서 현장관리 앱 계측값을 붙여야 현장이 두 번 생기지 않음 */
   try{await cloudSync({pullOnly:true,render:false});}catch(e){}
   try{appEntry();appSyncAll();}catch(e){console.warn('앱 연동',e);}render();cloudSync();});
+/* 휴대폰 숫자 자판에 '−' 키가 없는 경우(삼성 키보드 등): 숫자 칸을 누르면 자판 위에 [± 부호] 버튼 */
+(function(){
+  const touch=matchMedia('(pointer:coarse)').matches||'ontouchstart' in window;if(!touch)return;
+  const b=document.createElement('button');b.type='button';b.id='pmBtn';b.textContent='± 부호';
+  b.style.cssText='position:fixed;right:10px;z-index:99999;display:none;padding:10px 16px;font-size:17px;font-weight:800;border-radius:10px;border:1px solid #1d4ed8;background:#2563eb;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25)';
+  document.body.appendChild(b);let cur=null;
+  const isNum=e=>e&&e.tagName==='INPUT'&&!e.readOnly&&!e.disabled&&(e.type==='number'||/decimal|numeric/.test(e.getAttribute('inputmode')||''));
+  const place=()=>{const v=window.visualViewport;const bottom=v?(window.innerHeight-(v.height+v.offsetTop)):0;b.style.bottom=(bottom>60?bottom+10:90)+'px';/* 자판이 안 떠 있으면 아래 저장 버튼을 가리지 않게 조금 위로 */};
+  document.addEventListener('focusin',e=>{if(isNum(e.target)){cur=e.target;place();b.style.display='block';}});
+  document.addEventListener('focusout',()=>{setTimeout(()=>{if(!isNum(document.activeElement)){b.style.display='none';cur=null;}},150);});
+  if(window.visualViewport){visualViewport.addEventListener('resize',place);visualViewport.addEventListener('scroll',place);}
+  b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('mousedown',e=>e.preventDefault());
+  b.addEventListener('click',()=>{const ae=document.activeElement;let el=isNum(ae)?ae:(cur&&cur.isConnected?cur:null);if(!el)return;
+    /* 지중경사계 표: 숫자를 다 치면 다음 칸으로 넘어가므로, 넘어온 빈 칸에서 누르면 방금 친 칸의 부호를 바꿈 */
+    const L=window.INC_LAST;let back=false;if(el.classList.contains('pc')&&!String(el.value).trim()&&L&&L.el.isConnected&&L.el!==el&&Date.now()-L.t<20000){el=L.el;back=true;}let v=String(el.value||'').trim();
+    if(el.type==='number'&&v===''&&el.validity&&el.validity.badInput)return;
+    v=v.startsWith('-')?v.slice(1):(v===''?'-':'-'+v);
+    if(el.type==='number'&&v==='-'){return;}
+    el.value=v;let ev;try{ev=new InputEvent('input',{bubbles:true,inputType:'insertReplacementText'});}catch(_){ev=new Event('input',{bubbles:true});}el.dispatchEvent(ev);el.dispatchEvent(new Event('change',{bubbles:true}));
+    if(back){if(window.INC_LAST)window.INC_LAST.t=Date.now();ae&&ae.focus&&ae.focus();return;}el.focus();
+    try{if(el.type!=='number')el.setSelectionRange(v.length,v.length);}catch(_){}});
+})();
 </script>
 </body>
 </html>
