@@ -2901,7 +2901,7 @@ function dsPages(s,t,until,first){
   const bar=`<div class="dsp-t${prof?' k':''}">${esc(s.title)}</div>`;
   const info=prof?`<table class="dsp-g">${s.info.reduce((a,x,k)=>{if(k%2===0)a.push([x]);else a[a.length-1].push(x);return a;},[]).map(p=>`<tr>${p.map(([k,v])=>`<th>${esc(k)}</th><td>${esc(ymdS(v==null?'':v))}</td>`).join('')}</tr>`).join('')}</table>`
     :`<div class="dsp-i">${s.info.map(([k,v])=>`<div><b>${esc(k)}</b> : ${esc(ymdS(v==null?'':v))}</div>`).join('')}</div>`;
-  const head=`<thead>${s.head.map(h=>`<tr>${h.map(x=>`<th>${esc(ymdS(x))}${typeof x==='string'&&isSlot(dtime(x))?` (${+dtime(x).slice(4)}회)`:''}</th>`).join('')}</tr>`).join('')}</thead>`;
+  const head=`<thead>${s.head.map(h=>`<tr>${h.map(x=>`<th>${prof&&/^\d{4}\/\d/.test(String(ymdS(x)))?(v=>`${esc(v.slice(0,4))}<br>${esc(v.slice(5))}`)(String(ymdS(x))):esc(ymdS(x))}${typeof x==='string'&&isSlot(dtime(x))?` (${+dtime(x).slice(4)}회)`:''}</th>`).join('')}</tr>`).join('')}</thead>`;
   /* 줄이 많으면 그래프를 낮춰 한 쪽에 들어가게 (원본 엑셀처럼) */
   const many=s.rows.length>40,sgc=t.code==='SG',chartH=sgc?(many?280:340):many?190:250,chartMM=hasChart?(sgc?(many?74:88):many?52:66):0,infoMM=prof?s.info.length/2*6+3:s.info.length*4.6+3,headMM=s.head.length*(prof?9:6.5)+(s.sub?5:0);
   const avail1=PAGE_MM-(first?16:0)-11-infoMM-chartMM-headMM,availN=PAGE_MM-11-headMM;
