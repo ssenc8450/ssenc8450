@@ -3782,6 +3782,22 @@ function requireLogin(appType){
 }
 
 window._appNavStack = window._appNavStack || [];
+// ☁ 계측 보고서 자동 동기화: 아직 클라우드에 안 올라간 계측 자료가 있으면(msr_dirty),
+//   계측 보고서 화면을 열지 않아도 뒤에서 조용히 불러 올림 (로그인된 뒤, 2분마다 확인)
+function msrBgSync(){
+  try{
+    if(!(window.fbAuth && window.fbAuth.currentUser)) return;
+    if(!localStorage.getItem('msr_dirty')) return;
+    var f=document.getElementById('msrFrame'); if(!f) return;
+    if(f._ready && f.contentWindow && typeof f.contentWindow.cloudSync==='function'){ f.contentWindow.cloudSync({render:false}); return; }
+    if(f.getAttribute('src')) return; // 불러오는 중
+    f.onload=function(){ f._ready=true; };
+    f.src='monitoring/index.html?embed=1&v='+Date.now();
+  }catch(e){ console.warn('계측 자동 동기화', e); }
+}
+setTimeout(msrBgSync, 8000);
+setInterval(msrBgSync, 120000);
+window.addEventListener('online', function(){ setTimeout(msrBgSync, 3000); });
 // 📑 계측 보고서 — 현장관리 앱 안의 한 화면(msrApp)으로 열림. 내용은 monitoring/ 화면을 그대로 넣어 씀
 // (같은 저장소를 쓰므로 현장·계측값을 자동으로 읽어 감)
 function openMsrReport(curSite){

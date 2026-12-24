@@ -288,7 +288,7 @@ function load(obj){
   (S.instruments||[]).forEach(i=>{if(i.state&&i.state!=='정상')return;const g=(i.log||[]).filter(l=>/계측\s*종료/.test(l.text||'')).slice(-1)[0];if(g&&/^계측\s*종료$/.test(String(g.text).trim())){i.state='종료';i.endDate=g.date;}});
 }
 let RTMP=0;/* 지난 회차 파일을 만드는 동안(회차 설정을 잠깐 바꿔 둠)에는 저장하지 않음 */
-function save(){if(RTMP)return;saveLocal();if(typeof syncSoon==='function')syncSoon();}
+function save(){if(RTMP)return;saveLocal();try{localStorage.setItem('msr_dirty',String(Date.now()));}catch(e){}if(typeof syncSoon==='function')syncSoon();}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S,(k,v)=>{if(IDB&&typeof v==='string'&&(v.startsWith('data:image')||v.startsWith('data:application/vnd.openxml'))){const r=imgKey(v);if(!IMGC[r]){IMGC[r]=v;idbPut(r,v);}return r;}return v;}));}catch(e){alert('저장 공간이 부족합니다. 사진 수를 줄이거나 백업 후 오래된 현장을 정리하세요.');}}
 const typeById=id=>S.types.find(t=>t.id===id);
 const siteById=id=>S.sites.find(s=>s.id===id);
@@ -3691,11 +3691,17 @@ async function cloudSync(opt){opt=opt||{};if(RTMP){syncSoon();return;}
   if(!fbHost()){syUI('off');return;}
   if(!fbw()){syUI('login','현장관리 앱에서 구글 로그인을 하면 컴퓨터·휴대폰이 같은 자료를 씁니다.');return;}
   if(syBusy){syQueued=true;return;}syBusy=true;syUI('busy');
-  try{await upImages();const changed=await cloudPull();if(!opt.pullOnly)await cloudPush();syUI('ok');
+  let d0=null;try{d0=localStorage.getItem('msr_dirty');}catch(e){}
+  try{await upImages();const changed=await cloudPull();if(!opt.pullOnly){await cloudPush();/* 올리는 동안 또 바뀌지 않았으면 '안 올린 자료 없음' */try{if(localStorage.getItem('msr_dirty')===d0)localStorage.removeItem('msr_dirty');}catch(e){}}syUI('ok');syFail=0;clearTimeout(syRetry);
     if(changed&&opt.render!==false){const a=document.activeElement;if(!($('#dlg').open||(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.closest('#main'))))render();else toast('다른 기기에서 바뀐 내용을 받았습니다');}
-  }catch(e){console.warn('동기화',e);syUI('err',e.message);if(opt.manual)alert('동기화 실패: '+e.message);}
+  }catch(e){console.warn('동기화',e);syUI('err',e.message);if(opt.manual)alert('동기화 실패: '+e.message);
+    /* 실패하면 저절로 다시: 30초 → 1분 → 2분 → 5분마다 */if(e.message!=='login'){syFail++;clearTimeout(syRetry);syRetry=setTimeout(()=>cloudSync({render:false}),Math.min(300,30*Math.pow(2,syFail-1))*1000);}}
   finally{syBusy=false;if(syQueued){syQueued=false;setTimeout(()=>cloudSync(),500);}}}
+let syFail=0,syRetry=null;
 function syncSoon(){clearTimeout(syTimer);syTimer=setTimeout(()=>cloudSync(),2500);}
+/* 인터넷이 다시 연결되면 · 화면을 떠날 때 바로 올림 */
+window.addEventListener('online',()=>cloudSync({render:false}));
+window.addEventListener('pagehide',()=>{try{if(localStorage.getItem('msr_dirty'))cloudSync({render:false});}catch(e){}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')cloudSync();else if(syTimer){clearTimeout(syTimer);cloudSync({render:false});}});
 setInterval(()=>{if(document.visibilityState==='visible')cloudSync();},90000);
 
