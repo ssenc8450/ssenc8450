@@ -2003,7 +2003,7 @@ function typeBullets0(t,ss,site){if(isFin(site))return finBullets(t,ss,site);
     const vals=meas.map(s=>shownOf(s.inst,t,s.cur));V['범위']=rg(vals,vdec(t));
     {/* 전회 대비 변화량 (금회 − 전회) */const pr=meas.filter(s=>s.prev).map(s=>({d:dday(s.prev.date),v:shownOf(s.inst,t,s.cur)-shownOf(s.inst,t,s.prev)})).filter(x=>isFinite(x.v));
      if(pr.length){const lo=Math.min(...pr.map(x=>x.v)),hi=Math.max(...pr.map(x=>x.v)),ds=[...new Set(pr.map(x=>x.d))];
-       V['전회']=`, ${isMon(site)&&meas.every(s=>!s.prev||s.prev.init)?'초기치':`${isMon(site)?'전월':'전회'}${ds.length===1?`(${(+ds[0].slice(5,7))}.${ds[0].slice(8,10)}.)`:''}`} 대비 변화량은 ${lo===hi?sgn(lo,vdec(t))+u:`${sgn(lo,vdec(t))}${u} ~ ${sgn(hi,vdec(t))}${u}`}`;}else V['전회']='';}V['측정범위']=rg(meas.map(s=>mval(t,+s.cur.value)),vdec(t));
+       V['전회']=`, ${isMon(site)&&meas.every(s=>!s.prev||s.prev.init)?'초기치':`${isMon(site)?'전월':'전회'}`} 대비 변화량은 ${lo===hi?sgn(lo,vdec(t))+u:`${sgn(lo,vdec(t))}${u} ~ ${sgn(hi,vdec(t))}${u}`}`;}else V['전회']='';}V['측정범위']=rg(meas.map(s=>mval(t,+s.cur.value)),vdec(t));
     {/* 초기치 대비 변위량 (금회 − 초기치) */const iv=meas.map(s=>mval(t,+s.cur.value-base0(s.inst))).filter(x=>x!=null&&isFinite(x));
      const lo=iv.length?Math.min(...iv):0,hi=iv.length?Math.max(...iv):0,d=vdec(t);
      V['초기']=iv.length?`, 초기치 대비 변위량은 ${lo===hi?sgn(lo,d)+u:`${sgn(lo,d)}${u} ~ ${sgn(hi,d)}${u}`}`:'';
@@ -2027,7 +2027,7 @@ function typeBullets0(t,ss,site){if(isFin(site))return finBullets(t,ss,site);
 /* 이번 회차 보고서에 들어갈 항목 소견(직접 고친 것이 있으면 그것) */
 const typeSts=(site,t)=>{const r=rcfg(site);return instsOf(site.id).filter(i=>i.typeId===t.id).map(i=>statusOf(i,r.end));};
 const opGen=(site,t)=>{const r=rcfg(site);return typeBullets(t,typeSts(site,t),site).concat(String(r.notes[t.id]||'').split(/\n/).map(x=>x.trim().replace(/^▪\s*/,'')).filter(Boolean)).join('\n');};
-const opLines=(site,t)=>{const r=rcfg(site),o=r.ops&&r.ops[t.id];/* 등록 계측기 없이 설치 협의중 번호만 있으면 협의중 문장만 */if(!(o!=null&&o.trim())&&!instsOf(site.id).some(i=>i.typeId===t.id)&&negoX(site,t).length)return [negoLine(negoX(site,t),site.ngoM)];const L=degSp(o!=null&&o.trim()?sgFix(t,o):opGen(site,t)).split('\n').map(x=>x.trim().replace(/^▪\s*/,'')).filter(Boolean);
+const opLines=(site,t)=>{const r=rcfg(site),o=r.ops&&r.ops[t.id];/* 등록 계측기 없이 설치 협의중 번호만 있으면 협의중 문장만 */if(!(o!=null&&o.trim())&&!instsOf(site.id).some(i=>i.typeId===t.id)&&negoX(site,t).length)return [negoLine(negoX(site,t),site.ngoM)];const L=degSp(o!=null&&o.trim()?sgFix(t,o):opGen(site,t)).replace(/(전회|전월|전주)\s*\(\d{1,2}\.\s?\d{1,2}\.?\)/g,'$1').split('\n').map(x=>x.trim().replace(/^▪\s*/,'')).filter(Boolean);
   /* 직접 고친 소견이어도 설치 협의중 번호가 빠져 있으면 협의중 문장을 덧붙임 */
   if(o!=null&&o.trim()){const miss=negoMiss(site,t,L.join('\n'));if(miss.length)L.push(negoLine(miss,site.ngoM||''));}
   return L;};
@@ -2175,7 +2175,7 @@ function finBullets(t,ss,site){const r=rcfg(site),u=vunit(t),nm=finName(t);
   const E=finEnd(ss),RW=E?'최종':'최근';const jd=fmax>0?`${RW} 계측 결과 일부 계측기가 ${fmax}차 관리기준치를 초과한 것으로 나타났다.`:hmax>0?'계측기간 중 일부 계측기에서 관리기준치를 초과한 바 있으나, '+RW+' 계측 결과는 1차 관리기준치 이내로 나타났다.':'계측기간 동안 1차 관리기준치 이내로 안정적으로 관리되었다.';
   let pv='';if(t.mode==='profile'){/* 지중경사계: 마지막 측정의 전회 대비 변화량 */const pr=[];F.forEach(({s})=>{const by=[];readsOf(s.inst.id,r.end).forEach(q=>{if(by.length&&dday(by[by.length-1].date)===dday(q.date))by[by.length-1]=q;else by.push(q);});
     if(by.length<2)return;const a=by[by.length-2],b=by[by.length-1],v=shownOf(s.inst,t,b)-shownOf(s.inst,t,a);if(isFinite(v))pr.push({d:dday(a.date),v});});
-    if(pr.length){const lo=Math.min(...pr.map(x=>x.v)),hi=Math.max(...pr.map(x=>x.v)),ds=[...new Set(pr.map(x=>x.d))];pv=`, 전회${ds.length===1?`(${(+ds[0].slice(5,7))}.${ds[0].slice(8,10)}.)`:''} 대비 변화량은 ${lo===hi?sgn(lo,vdec(t))+u:`${sgn(lo,vdec(t))}${u} ~ ${sgn(hi,vdec(t))}${u}`}`;}}
+    if(pr.length){const lo=Math.min(...pr.map(x=>x.v)),hi=Math.max(...pr.map(x=>x.v)),ds=[...new Set(pr.map(x=>x.d))];pv=`, 전회 대비 변화량은 ${lo===hi?sgn(lo,vdec(t))+u:`${sgn(lo,vdec(t))}${u} ~ ${sgn(hi,vdec(t))}${u}`}`;}}
   const res=`${t.basis==='value'?'계측기간 중 '+nm:'초기치 대비 '+(E?'최종 ':'누적 ')+nm}은 ${rg(vals)}${pv}로 ${jd}`;
   /* 주간 소견 양식이 여러 줄이면(목적 / 결과 / 현장담당자 육안 관찰…) 결과 줄만 최종 결과로 바꾸고 나머지 줄은 그대로 */
   const nF=nSpots(t,F.map(x=>x.s.inst));
