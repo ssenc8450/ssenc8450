@@ -3626,8 +3626,8 @@ function hs(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeA
 /* 사진은 동기화 전에 Storage 주소로 바뀜. 올리기에 실패한 사진만 그대로(data:) 보냄 — 예전엔 빼고 보내서 다른 기기에 사진이 안 갔음 */
 const noImg=(k,v)=>v;
 async function fsReq(id,opt){const w=fbw();if(!w)throw new Error('login');const t=await w.fbAuth.currentUser.getIdToken();
-  const r=await fetch(FSREST+encodeURIComponent(id),Object.assign({},opt,{headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'}}));
-  if(r.status===404&&!opt)return null;if(!r.ok)throw new Error(r.status===403?'권한 없음 (Firebase 규칙)':r.status===401?'로그인 만료':'클라우드 오류 '+r.status);return r.json();}
+  let r;try{r=await fetch(FSREST+encodeURIComponent(id),Object.assign({},opt,{headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'}}));}catch(e){throw new Error('인터넷 연결이 안 됨 — 연결되면 자동으로 다시 올립니다');}
+  if(r.status===404&&!opt)return null;if(!r.ok){let m='';try{m=((await r.json()).error||{}).message||'';}catch(e){}throw new Error((r.status===403?'권한 없음 (Firebase 규칙)':r.status===401?'로그인 만료 — 현장관리 앱에서 다시 로그인':r.status===429?'클라우드 하루 사용량 한도 초과 (오후 5시쯤 풀림)':r.status===400&&/exceeds|too big|maximum/i.test(m)?'자료가 너무 큼':'클라우드 오류 '+r.status)+(m?' · '+m.slice(0,120):''));}return r.json();}
 async function fsGet(id){const j=await fsReq(id);if(!j)return null;const o={};Object.entries(j.fields||{}).forEach(([k,v])=>o[k]=v.stringValue!=null?v.stringValue:v.integerValue!=null?+v.integerValue:v.doubleValue!=null?v.doubleValue:null);return o;}
 async function fsSet(id,o){const fields={};Object.keys(o).forEach(k=>{const v=o[k];fields[k]=typeof v==='number'?{integerValue:String(Math.round(v))}:{stringValue:String(v)};});await fsReq(id,{method:'PATCH',body:JSON.stringify({fields})});}
 const PART=250000;
