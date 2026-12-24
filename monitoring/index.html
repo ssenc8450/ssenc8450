@@ -182,6 +182,8 @@ const elTLv=()=>{const t=S.types.find(x=>x.code==='T');return t&&full3(t.levels)
 function elPatch(t){if(!t||t.code!=='EL')return;const d=Object.getOwnPropertyDescriptor(t,'unit');if(d&&d.get)return;
   Object.defineProperty(t,'unit',{get(){return elDeg(this.__sid)?'°':'mm';},set(v){},enumerable:true,configurable:true});}
 function elPatchAll(){if(!S||!S.types)return;
+  /* 지중경사계 대표값 기준 변경(양수 최대 / 모두 음수면 최소) — 저장된 측정값 한 번 다시 계산 */
+  if(S.profV!==2&&Array.isArray(S.readings)){S.readings.forEach(r=>{if(Array.isArray(r.profile)&&r.profile.length){const b=profileSummary(r.profile);r.value=b[1];r.depth=b[0];}});S.profV=2;}
   /* 판정 이름: 2단계 '경고' → '특별관리' (회사 기준표) — 직접 고쳐 저장한 관리체계 표에도 반영 */
   if(S.texts&&Array.isArray(S.texts.act4))S.texts.act4.forEach(row=>{if(Array.isArray(row)&&typeof row[0]==='string')row[0]=row[0].replace(/\(\s*경\s*고\s*\)/,'(특별관리)');});
   /* 주간보고서 제목 칸에 최종보고서 제목을 넣은 경우 바로잡음 (최종은 titleF) */if(S.settings&&/최종/.test(S.settings.title||''))S.settings.title='계측주간보고서';
@@ -338,7 +340,11 @@ const munit=t=>t.basis==='ratio'?'%':t.unit;
 const vdec=t=>t&&t.code==='SG'&&sgForce(t)?2:t.dec;
 const mdec=t=>t.basis==='ratio'?1:vdec(t);
 function pill(l,txt){return l===9?`<span class="st st9">${txt?esc(txt):'– 미측정'}</span>`:`<span class="st st${l}">${ST[l].i} ${ST[l].k}</span>`;}
-function profileSummary(pts){let best=null;pts.forEach(p=>{if(!best||Math.abs(p[1])>Math.abs(best[1]))best=p;});return best||[0,0];}
+/* 지중경사계 대표값 (회사 기준): 양수가 하나라도 있으면 양수 중 최대값, 모두 0 이하이면 가장 작은 값(음수 최대) */
+function profileSummary(pts){if(!pts||!pts.length)return [0,0];const pos=pts.filter(p=>+p[1]>0);
+  if(pos.length)return pos.reduce((a,b)=>+b[1]>+a[1]?b:a);return pts.reduce((a,b)=>+b[1]<+a[1]?b:a);}
+/* 판정(안전·주의…)은 놓치지 않게 심도 전체의 절대값 최대로 */
+function profAbs(pts){let m=0;(pts||[]).forEach(p=>{if(Math.abs(+p[1])>Math.abs(m))m=+p[1];});return m;}
 /* 변화속도: rateDays 이전(또는 직전) 측정과 비교 */
 function rateVal(inst,type,rs){
   if(rs.length<2)return null;const cur=rs[rs.length-1],D=+type.rateDays||7;
@@ -358,6 +364,7 @@ function statusOf(inst,until){
   const state=stAt(inst,until);
   let level=state?9:levelOf(m,c);
   if(!state&&level!==9&&rc&&rv!=null)level=Math.max(level,levelOf(rv,rc));
+  if(!state&&level!==9&&c&&type.mode==='profile'&&type.basis==='change'&&cur&&cur.profile)level=Math.max(level,levelOf(profAbs(cur.profile),c));
   return {inst,type,cur,prev,m,c,rc,rv,level,state,count:rs.length};
 }
 /* 각도(°) → 1/n 표기 */
@@ -1943,7 +1950,7 @@ const PW=site=>isMon(site)?{p:'전월',c:'금월',w:'월간'}:(+site.freq||7)===
    {항목} {개소} {측정개소} {범위} {측정범위} {최대} {허용비} {판정} {금주} {주간} {목적} */
 const DEF_OP={
  INC:'당 현장 터파기(굴착공사) 시 발생하는 지반의 거동을 확인하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석하였다.\n초기치 대비 변위량은 {범위}{전회}로 나타났으며, 최대 변위량 및 {주간} 변위량 {판정}\n굴착공사로 인한 {항목}의 수평변위량이 증가될 가능성이 있으므로, 현장담당자는 인접도로, 배면지반 등에 대한 지속적인 육안 관찰이 필요한 것으로 사료된다.',
- W:'터파기(굴착공사) 시 발생하는 수위의 변화를 확인하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석하였다.\n{금주} 수위는 {측정범위}로 나타났으며, 변화량에 따른 {판정}\n굴착공사로 인하여 급격한 수위 변화가 발생될 수 있으므로, 현장관계자는 인접지반 및 인접구조물 등에 대한 육안 관찰과 주의 깊은 계측 관리가 필요한 것으로 사료된다.',
+ W:'터파기(굴착공사) 시 발생하는 수위의 변화를 확인하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석하였다.\n{금주} 수위는 {측정범위}로 나타났으며{변동}, 변화량에 따른 {판정}\n굴착공사로 인하여 급격한 수위 변화가 발생될 수 있으므로, 현장관계자는 인접지반 및 인접구조물 등에 대한 육안 관찰과 주의 깊은 계측 관리가 필요한 것으로 사료된다.',
  SE:'터파기(굴착공사) 시 발생하는 인접지반의 침하 여부를 확인하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석하였다.\n초기치 대비 변위량은 {범위}로 나타났으며, {판정}\n현장담당자는 굴착공사로 인한 계측기 설치 구역 외 인접도로, 배면지반 등에 대한 지속적인 육안 관찰이 필요한 것으로 사료된다.',
  T:'터파기(굴착공사) 시 인접 구조물에 발생되는 변위량(각변위)을 확인하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, 초기치 대비 변위량은 {범위}로 {판정}',
  C:'터파기(굴착공사) 시 인접 구조물에 발생된 균열의 변위량을 확인하기 위해 설치된 {항목} {개소}개소에 대하여 측정·분석한 결과, 초기치 대비 변위량은 {범위}로 {판정}',
@@ -1976,6 +1983,10 @@ function typeBullets0(t,ss,site){if(isFin(site))return finBullets(t,ss,site);
     {/* 전회 대비 변화량 (금회 − 전회) */const pr=meas.filter(s=>s.prev).map(s=>({d:dday(s.prev.date),v:shownOf(s.inst,t,s.cur)-shownOf(s.inst,t,s.prev)})).filter(x=>isFinite(x.v));
      if(pr.length){const lo=Math.min(...pr.map(x=>x.v)),hi=Math.max(...pr.map(x=>x.v)),ds=[...new Set(pr.map(x=>x.d))];
        V['전회']=`, ${isMon(site)&&meas.every(s=>!s.prev||s.prev.init)?'초기치':`${isMon(site)?'전월':'전회'}${ds.length===1?`(${(+ds[0].slice(5,7))}.${ds[0].slice(8,10)}.)`:''}`} 대비 변화량은 ${lo===hi?sgn(lo,vdec(t))+u:`${sgn(lo,vdec(t))}${u} ~ ${sgn(hi,vdec(t))}${u}`}`;}else V['전회']='';}V['측정범위']=rg(meas.map(s=>mval(t,+s.cur.value)),vdec(t));
+    {/* 초기치 대비 변위량 (금회 − 초기치) */const iv=meas.map(s=>mval(t,+s.cur.value-base0(s.inst))).filter(x=>x!=null&&isFinite(x));
+     const lo=iv.length?Math.min(...iv):0,hi=iv.length?Math.max(...iv):0,d=vdec(t);
+     V['초기']=iv.length?`, 초기치 대비 변위량은 ${lo===hi?sgn(lo,d)+u:`${sgn(lo,d)}${u} ~ ${sgn(hi,d)}${u}`}`:'';
+     V['변동']=(V['전회']||'')+(V['초기']||'')+((V['전회']||V['초기'])?'로':'');}
     const mx=meas.reduce((p,s)=>Math.abs(shownOf(s.inst,t,s.cur))>Math.abs(shownOf(p.inst,t,p.cur))?s:p);
     V['최대']=`${fmt(shownOf(mx.inst,t,mx.cur),vdec(t))}${u}(${mx.inst.no})`;
     const mr=meas.reduce((p,s)=>Math.abs(s.m||0)>Math.abs(p.m||0)?s:p);V['허용비']=t.basis==='ratio'&&mr.m!=null?`허용치 대비 최대 ${fmt(Math.abs(mr.m),1)}%(${mr.inst.no})`:'';
