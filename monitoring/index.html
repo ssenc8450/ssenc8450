@@ -235,6 +235,7 @@ const JDG_TBL=`<table class="g jdg" style="margin-top:3mm"><colgroup><col style=
 const ST=[{k:'안전',i:'●'},{k:'주의',i:'▲'},{k:'특별관리',i:'◆'},{k:'위험',i:'✖'}];
 const CAT=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'];
 const SEQ=['#84b9f3','#519ced','#257de0','#2370cd','#1757ac','#0e3d7e'];
+const PROFC=['#1f6fd1','#2ca02c','#ff8c00','#8e44ad','#00a3b4','#8c564b','#e377c2','#b8a600'];
 const STC=['#0aac23','#fbb315','#f18a59','#dc3c3d'];
 
 /* ================= 유틸 ================= */
@@ -394,14 +395,19 @@ function legendP(series,crit){
   return h+'</div>';
 }
 function timeChart(o){
-  const W=o.W||760,H=o.H||290,L=60,R=74,T=12,B=30;
+  const W=o.W||760,H=o.H||290,L=60,R=74,T=12,B=30;const G=o.g||{};
+  if(G.x0){const a=dday(G.x0);o.series=o.series.map(se=>Object.assign({},se,{pts:se.pts.filter(p=>dday(p[0])>=a)}));}
+  if(G.x1){const b=dday(G.x1);o.series=o.series.map(se=>Object.assign({},se,{pts:se.pts.filter(p=>dday(p[0])<=b)}));}
   const all=[];o.series.forEach(s=>s.pts.forEach(p=>all.push(p)));
   if(!all.length)return '<div class="empty">표시할 데이터가 없습니다</div>';
-  const tsArr=all.map(p=>dt(p[0]));let t0=Math.min(...tsArr),t1=Math.max(...tsArr);if(t0===t1){t0-=3*864e5;t1+=3*864e5;}
+  const tsArr=all.map(p=>dt(p[0]));let t0=Math.min(...tsArr),t1=Math.max(...tsArr);if(G.x0)t0=Math.min(t0,dt(G.x0));if(G.x1)t1=Math.max(t1,dt(G.x1));/* 왼쪽 끝 = 초기측정일(첫 측정). 한 번뿐이면 오른쪽으로 7일만 늘림 */if(t0===t1)t1=t0+7*864e5;
   const ys=all.map(p=>p[1]);let lo=Math.min(0,...ys),hi=Math.max(0,...ys);
   const c=o.crit;
   if(c){/* 범위는 최소 3차 관리기준까지 (부호 있는 값은 ± 모두) */const c3=Math.max(...c.map(v=>Math.abs(+v||0)))*1.05;hi=Math.max(hi,c3);if(o.signed)lo=Math.min(lo,-c3);}
   if(o.sym){/* ± 모두 보이게(EL-BEAM): 0을 가운데로 */const m=Math.max(Math.abs(lo),Math.abs(hi),c?Math.max(...c.map(v=>Math.abs(+v||0)))*1.08:0)||1;lo=-m;hi=m;}
+  if(G.y0!=null&&G.y0!==''&&G.y1!=null&&G.y1!==''&&+G.y1>+G.y0){const a=+G.y0,b=+G.y1,st=+G.st>0&&(b-a)/+G.st<=60?+G.st:niceStep(b-a,8);o.fix=[a,b,st];}
+  else if(+G.st>0&&o.fix&&(o.fix[1]-o.fix[0])/+G.st<=60)o.fix=[o.fix[0],o.fix[1],+G.st];
+  else if(+G.st>0&&!o.fix){const t2=ticks(lo,hi,5);const st=+G.st;if((t2.max-t2.min)/st<=60)o.fix=[Math.floor(t2.min/st)*st,Math.ceil(t2.max/st)*st,st];}
   let tk=ticks(lo,hi,c?6:5);if(o.fix){const [a,b,st]=o.fix;const out=[];for(let v=Math.ceil(a/st-1e-9)*st;v<=b+st*1e-6;v+=st)out.push(+v.toFixed(10));tk={min:a,max:b,ticks:out,step:st};}const dd=stepDec(tk.step);
   const x=t=>L+(t-t0)/(t1-t0)*(W-L-R),y=v=>T+(tk.max-v)/(tk.max-tk.min)*(H-T-B);
   const labEvery=(H-T-B)/Math.max(1,tk.ticks.length-1)<13?2:1;
@@ -440,24 +446,37 @@ function profileChart(o){
   return s+'</svg>';
 }
 /* 계측항목 하나의 경시변화 차트(최대 6개 계측기씩 분할) */
+/* 그래프는 초기측정일부터 (그 전 측정값은 그리지 않음) */
+function fromIni(inst,rs){const d=inst&&iniDate(inst);if(!d)return rs;const a=dday(d);return rs.filter(r=>dday(r.date)>=a);}
+/* 현장 › 항목별 그래프 범위·눈금 (비우면 자동) */
+function gScale(t,inst){const st=inst&&siteById(inst.siteId);return (st&&st.gScale&&st.gScale[t.id])||{};}
+function gDlg(){rSave();const site=curSite(),ts=[...new Set(instsOf(site.id).map(i=>i.typeId))].map(typeById).filter(t=>t&&t.mode!=='profile');const G=site.gScale||{};
+  const inp=(id,k,v,ph,ty)=>`<input data-g="${id}" data-k="${k}" type="${ty||'number'}" step="any" value="${esc(v==null?'':v)}" placeholder="${ph}" style="width:${ty==='date'?140:84}px">`;
+  openDlg('📈 그래프 범위 · 눈금',`<p class="muted">경시변화 그래프(제5장·부록 데이터시트)의 범위입니다. <b>비워 두면 자동</b>: 가로축은 계측기의 <b>초기측정일부터</b> 시작하고, 세로축은 관리기준치까지 보이게 잡습니다.</p>
+   <div style="overflow-x:auto"><table class="tbl" style="min-width:640px"><tr><th>항목</th><th>시작일</th><th>끝일</th><th>세로 최소</th><th>세로 최대</th><th>눈금 간격</th></tr>
+   ${ts.map(t=>{const g=G[t.id]||{};return `<tr><td><b>${esc(t.name)}</b><div class="muted" style="font-size:11px">${esc(t.code==='W'?'수위 (m)':munit(t))}</div></td><td>${inp(t.id,'x0',g.x0,'',"date")}</td><td>${inp(t.id,'x1',g.x1,'',"date")}</td><td>${inp(t.id,'y0',g.y0,'자동')}</td><td>${inp(t.id,'y1',g.y1,'자동')}</td><td>${inp(t.id,'st',g.st,'자동')}</td></tr>`;}).join('')}</table></div>
+   <p class="muted" style="font-size:12px">세로 최소·최대는 둘 다 적어야 적용됩니다. 눈금 간격만 적으면 자동 범위에 그 간격으로 눈금을 그립니다.</p>
+   <div class="row" style="justify-content:flex-end;gap:8px;margin-top:10px"><button class="btn" onclick="gSave(true)">모두 자동으로</button><button class="btn pri" onclick="gSave()">저장</button></div>`);}
+function gSave(clear){const site=curSite();if(clear)delete site.gScale;else{const G={};document.querySelectorAll('[data-g]').forEach(e=>{const v=e.value.trim();if(v==='')return;(G[e.dataset.g]=G[e.dataset.g]||{})[e.dataset.k]=e.type==='date'?v:+v;});if(Object.keys(G).length)site.gScale=G;else delete site.gScale;}
+  save();closeDlg();toast(clear?'그래프 범위를 자동으로 되돌렸습니다':'그래프 범위를 저장했습니다');if(typeof rPreview==='function'&&S.tab==='report')rPreview();}
 function typeCharts(type,insts,until,opt){
   opt=opt||{};const out=[];const per=opt.per||6;
   for(let g=0;g<insts.length;g+=per){
     const grp=insts.slice(g,g+per);
     /* 변형률계 + 그래프 단위 축력: 허용치 대비 % 대신 축력(kN)으로, 관리기준선 = 허용치 × 단계 % */
     if(type.code==='SG'&&type.basis==='ratio'&&sgChartU(type)==='kN'){
-      const series=grp.map((inst,i)=>({name:inst.no,color:CAT[i],pts:readsOf(inst.id,until).slice(-(opt.last||9999)).map(r=>[r.date,sgKN(type,r.value-base0(inst))]).filter(p=>p[1]!=null&&isFinite(p[1]))}));
+      const series=grp.map((inst,i)=>({name:inst.no,color:CAT[i],pts:fromIni(inst,readsOf(inst.id,until)).slice(-(opt.last||9999)).map(r=>[r.date,sgKN(type,r.value-base0(inst))]).filter(p=>p[1]!=null&&isFinite(p[1]))}));
       const ck=inst=>{const c=critOf(inst,type),d=+inst.design;if(!c||!d)return null;const x=c.map(v=>sgConv(type,d*v/100,'kN'));return x.every(v=>v!=null)?x:null;};
       const cl=grp.map(ck),same=cl.every(c=>JSON.stringify(c)===JSON.stringify(cl[0]));
       const M=Math.max(sgRange(grp,type,'kN'),...cl.filter(Boolean).map(c=>Math.abs(c[2])));
       const crit=same&&cl[0]?cl[0].map(x=>{const y=+x.toFixed(2);return Math.abs(y)>M?x:y;}):null;
-      out.push({title:insts.length>per?`(${g/per+1}/${Math.ceil(insts.length/per)})`:'',html:legend(series,crit)+timeChart({series,crit,signed:true,fix:[-M,M,sgStep('kN',M)],yTitle:'축력 (kN)',unit:'kN',dec:2,W:opt.W,H:opt.H})});
+      out.push({title:insts.length>per?`(${g/per+1}/${Math.ceil(insts.length/per)})`:'',html:legend(series,crit)+timeChart({series,crit,signed:true,fix:[-M,M,sgStep('kN',M)],yTitle:'축력 (kN)',unit:'kN',dec:2,W:opt.W,H:opt.H,g:gScale(type,grp[0])})});
       continue;}
-    const series=grp.map((inst,i)=>({name:inst.no,color:CAT[i],pts:readsOf(inst.id,until).slice(-(opt.last||9999)).map(r=>[r.date,metricOf(inst,type,r)]).filter(p=>p[1]!=null)}));
+    const series=grp.map((inst,i)=>({name:inst.no,color:CAT[i],pts:fromIni(inst,readsOf(inst.id,until)).slice(-(opt.last||9999)).map(r=>[r.date,metricOf(inst,type,r)]).filter(p=>p[1]!=null)}));
     const cs=grp.map(i=>JSON.stringify(critOf(i,type)));const same=cs.every(c=>c===cs[0]);
     let crit=same?critOf(grp[0],type):null;
     const title=(type.mode==='profile'?'최대변위':BASIS[type.basis])+' ('+munit(type)+')';
-    out.push({title:insts.length>per?`(${g/per+1}/${Math.ceil(insts.length/per)})`:'',html:legend(series,crit)+timeChart({series,crit,signed:type.basis!=='value'&&type.basis!=='ratio',sym:type.code==='EL',yTitle:title,unit:munit(type),dec:mdec(type),W:opt.W,H:opt.H})});
+    out.push({title:insts.length>per?`(${g/per+1}/${Math.ceil(insts.length/per)})`:'',html:legend(series,crit)+timeChart({series,crit,signed:type.basis!=='value'&&type.basis!=='ratio',sym:type.code==='EL',yTitle:title,unit:munit(type),dec:mdec(type),W:opt.W,H:opt.H,g:gScale(type,grp[0])})});
   }
   return out;
 }
@@ -466,7 +485,8 @@ function profileOf(inst,until,n){
 }
 function profSer(rs){
   const k=rs.length;
-  return rs.map((r,i)=>({name:r.date,color:SEQ[SEQ.length-k+i],pts:r.profile}));
+  /* 날짜마다 다른 색 (가장 최근 = 검정) — 변위 진행을 구분해 보이게 */
+  return rs.map((r,i)=>({name:r.date,color:i===k-1?'#111111':PROFC[i%PROFC.length],pts:r.profile}));
 }
 
 /* ================= 이미지 ================= */
@@ -1854,7 +1874,7 @@ function vReport(){stampFix();setTimeout(mapFix,50);{const s0=curSite(),a=s0&&(s
     ${[0,1,2,3].map(k=>{const p=r.photos[k]||{};return slot(p.img,p.cap,`pickImage(d=>{rSave();const r=rcfg(curSite());r.photos[${k}]=Object.assign(r.photos[${k}]||{},{img:d});save();vReport();})`,`rSave();rcfg(curSite()).photos[${k}]=null;save();vReport()`,'rCap'+k);}).join('')}</div></div>
    <div class="card"><h2>제5장 계측 결과 소견</h2><p class="muted">항목별 분석 소견(▪ 한 줄에 한 항목)은 <b>기본 문구</b>에 이번 측정값을 넣어 자동으로 채워집니다. 이번 회차만 고치려면 아래에서 바로 고치세요. 매번 쓰는 문구 자체를 바꾸려면 <a href="#" onclick="event.preventDefault();rSave();S.sub=S.sub||{};S.sub.admin='types';go('admin')">⚙ 관리자 › 계측항목·관리기준</a>에서 항목별로 고치고 저장하세요.</p>
     ${types.map(t=>{const g=opGen(site,t),o=r.ops&&r.ops[t.id],ed=o!=null&&o.trim();return `<label style="display:block;margin-bottom:10px"><span class="row" style="justify-content:space-between"><b>${esc(t.name)} 분석 소견</b>${t.code==='EL'?` <select style="width:auto;display:inline-block;padding:2px 6px;margin-left:6px;font-size:13px" title="소견의 대상" onchange="elTgSet(this.value)">${EL_TG.map(v=>`<option${elTg(site.id)===v?' selected':''}>${v}</option>`).join('')}</select> <select style="width:auto;display:inline-block;padding:2px 6px;font-size:13px" title="공사 종류" onchange="elWkSet(this.value)">${EL_WK.map(v=>`<option value="${v}"${elWk(site.id)===v?' selected':''}>${v||'공사 종류 없음'}</option>`).join('')}</select>`:''}<span class="muted" id="opst_${t.id}">${ed?'✎ 이번 회차 직접 수정함':'기본 문구 자동'}</span></span><textarea data-op="${t.id}" data-gen="${esc(g)}" style="min-height:110px">${esc(ed?sgFix(t,o):g)}</textarea>${ed?`<button class="btn sm" style="margin-top:4px" onclick="event.preventDefault();delete rcfg(curSite()).ops['${t.id}'];save();vReport()">↺ 기본 문구로 되돌리기</button>`:''}</label>`;}).join('')}
-    <div class="row" style="align-items:center;margin:4px 0 12px"><button class="btn" onclick="rSave();negoDlg()">🤝 설치 협의중 계측기 지정</button><span class="muted" style="font-size:12.5px">${(()=>{const n=instsOf(site.id).filter(isNego);return n.length?'협의중: '+esc(n.map(i=>i.no).join(', ')):'시공사·건물주 등과 설치 협의 중인 계측기를 고르면 항목별 소견과 종합 소견에 번호와 함께 들어갑니다.';})()}</span></div>
+    <div class="row" style="align-items:center;margin:4px 0 12px"><button class="btn" onclick="rSave();negoDlg()">🤝 설치 협의중 계측기 지정</button><button class="btn" onclick="gDlg()">📈 그래프 범위 · 눈금</button><span class="muted" style="font-size:12.5px">${(()=>{const n=instsOf(site.id).filter(isNego);return n.length?'협의중: '+esc(n.map(i=>i.no).join(', ')):'시공사·건물주 등과 설치 협의 중인 계측기를 고르면 항목별 소견과 종합 소견에 번호와 함께 들어갑니다.';})()}</span></div>
     <h3>종합 분석 소견</h3><textarea id="rOp" style="min-height:140px" placeholder="비워두면 자동 작성된 소견이 들어갑니다">${esc(opClean(r.opinion,site))}</textarea>
     <div class="row" style="margin-top:8px"><button class="btn" onclick="rSave();$('#rOp').value=autoOpinion(curSite());rSave();rPreview()">✨ 종합 소견 자동 작성</button></div></div>
    ${roundCard(site)}<div class="card"><div id="rChk"></div><div class="row"><button class="btn" onclick="rPreview()">↻ 미리보기</button><button class="btn pri" onclick="rPdf()">📄 PDF 받기</button><button class="btn" onclick="rPrint()">🖨 인쇄</button><button class="btn" onclick="rHtml()">HTML 저장</button><button class="btn" onclick="rHwpx()">📝 한글(HWPX) 저장</button><button class="btn pri" onclick="rAll()">📦 이번 회차 전부 받기 (한글+엑셀)</button><button class="btn" onclick="dsDialog()">📊 엑셀 데이터시트 (회사 양식)</button><button class="btn" onclick="rCsv()">엑셀(CSV) 저장</button><span style="flex:1"></span>${isFin(site)?'':`<button class="btn" onclick="rNext()">${isMon(site)?'다음 달로 ›':'다음 회차로 ›'}</button>`}</div>
@@ -2859,19 +2879,19 @@ const sgRange=(L,t,unit)=>{unit=unit||sgChartU(t);const l3=full3(t.levels)?+t.le
 const sgStep=(unit,M)=>unit==='MPa'?25:niceStep(2*M,16);
 function dsChart(s,t,until,H){const L=s.insts||(s.inst?[s.inst]:[]);if(!L.length)return '';
   /* 변형률계: 관리자에서 고른 단위(응력 MPa / 축력 kN), 축 ±3차 관리기준치, 응력은 눈금 25 */
-  if(t.code==='SG'){const U=sgChartU(t),cv=v=>U==='kN'?sgKN(t,v):v;const series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:readsOf(i.id,until).map(r=>[r.date,cv(r.value-base0(i))]).filter(p=>p[1]!=null&&isFinite(p[1]))}));
+  if(t.code==='SG'){const U=sgChartU(t),cv=v=>U==='kN'?sgKN(t,v):v;const series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:fromIni(i,readsOf(i.id,until)).map(r=>[r.date,cv(r.value-base0(i))]).filter(p=>p[1]!=null&&isFinite(p[1]))}));
     const ds=L.map(i=>+i.design||0),lv=full3(t.levels)?t.levels.map(Number):null;const M=sgRange(L,t,U);const crit=ds[0]&&ds.every(d=>d===ds[0])&&lv?lv.map(v=>{const x=sgConv(t,ds[0]*v/100,U);if(x==null)return null;const y=+x.toFixed(2);return Math.abs(y)>M?x:y;}):null;
-    return `<div class="dsp-c">${L.length>1?legend(series,null):''}${timeChart({series,crit:crit&&crit.every(x=>x!=null)?crit:null,signed:true,fix:[-M,M,sgStep(U,M)],yTitle:U==='kN'?'축력 (kN)':`응력 (${t.unit})`,unit:U,dec:vdec(t),W:700,H})}</div>`;}
+    return `<div class="dsp-c">${L.length>1?legend(series,null):''}${timeChart({series,crit:crit&&crit.every(x=>x!=null)?crit:null,signed:true,fix:[-M,M,sgStep(U,M)],yTitle:U==='kN'?'축력 (kN)':`응력 (${t.unit})`,unit:U,dec:vdec(t),W:700,H,g:gScale(t,L[0])})}</div>`;}
   /* 지하수위계: 날짜별 수위(측정치) 그대로, 축은 0 ~ −20 m 고정 (양수로 적은 깊이는 지표 아래로 보고 −로 그림) */
-  if(t.code==='W'){const lv=v=>v==null||v===''||!isFinite(+v)?null:(+v>0?-v:+v);const series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:readsOf(i.id,until).map(r=>[r.date,lv(r.value)]).filter(p=>p[1]!=null)}));
+  if(t.code==='W'){const lv=v=>v==null||v===''||!isFinite(+v)?null:(+v>0?-v:+v);const series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:fromIni(i,readsOf(i.id,until)).map(r=>[r.date,lv(r.value)]).filter(p=>p[1]!=null)}));
     const mn=Math.min(-20,...series.flatMap(x=>x.pts.map(p=>Math.floor(p[1]/2)*2)));
-    return `<div class="dsp-c">${L.length>1?legend(series,null):''}${timeChart({series,signed:true,fix:[mn,0,2],yTitle:'수위 (m)',unit:'m',dec:2,W:700,H})}</div>`;}
-  let series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:readsOf(i.id,until).map(r=>[r.date,metricOf(i,t,r)]).filter(p=>p[1]!=null)}));
+    return `<div class="dsp-c">${L.length>1?legend(series,null):''}${timeChart({series,signed:true,fix:[mn,0,2],yTitle:'수위 (m)',unit:'m',dec:2,W:700,H,g:gScale(t,L[0])})}</div>`;}
+  let series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:fromIni(i,readsOf(i.id,until)).map(r=>[r.date,metricOf(i,t,r)]).filter(p=>p[1]!=null)}));
   /* 허용치(설계값)가 없어 비율을 못 내면 측정값 그대로 그림 */
-  if(!series.some(x=>x.pts.length)){series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:readsOf(i.id,until).map(r=>[r.date,r.value])}));
-    return `<div class="dsp-c">${L.length>1?legend(series,null):''}${timeChart({series,signed:true,yTitle:`측정값 (${t.unit})`,unit:t.unit,dec:vdec(t),W:700,H})}</div>`;}
+  if(!series.some(x=>x.pts.length)){series=L.map((i,k)=>({name:i.no,color:CAT[k%CAT.length],pts:fromIni(i,readsOf(i.id,until)).map(r=>[r.date,r.value])}));
+    return `<div class="dsp-c">${L.length>1?legend(series,null):''}${timeChart({series,signed:true,yTitle:`측정값 (${t.unit})`,unit:t.unit,dec:vdec(t),W:700,H,g:gScale(t,L[0])})}</div>`;}
   const cs=L.map(i=>JSON.stringify(critOf(i,t)));const crit=cs.every(c=>c===cs[0])?critOf(L[0],t):null;
-  return `<div class="dsp-c">${L.length>1?legend(series,null):''}${timeChart({series,crit,signed:t.basis!=='value'&&t.basis!=='ratio',sym:t.code==='EL',yTitle:(t.mode==='profile'?'최대변위':BASIS[t.basis])+' ('+munit(t)+')',unit:munit(t),dec:mdec(t),W:700,H})}</div>`;}
+  return `<div class="dsp-c">${L.length>1?legend(series,null):''}${timeChart({series,crit,signed:t.basis!=='value'&&t.basis!=='ratio',sym:t.code==='EL',yTitle:(t.mode==='profile'?'최대변위':BASIS[t.basis])+' ('+munit(t)+')',unit:munit(t),dec:mdec(t),W:700,H,g:gScale(t,L[0])})}</div>`;}
 function dsPages(s,t,until,first){
   const dc=c=>s.dec&&s.dec[c]!==undefined?s.dec[c]:(s.dec&&s.dec.length?s.dec[s.dec.length-1]:vdec(t));
   const cell=(v,c)=>v==null||v===''?'<td></td>':typeof v==='number'?`<td>${c===0&&t.mode==='profile'?fmt(v,1):fmt(v,dc(c)??vdec(t))}</td>`:`<td>${esc(ymdS(v))}</td>`;
