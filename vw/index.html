@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>진동현 측정 기록</title>
+<meta name="theme-color" content="#12372f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../icon-192-v2.png">
+<style>
+:root{--ink:#14211e;--sub:#5a6864;--bg:#f3f5f4;--line:#d5dcd9;--deep:#12372f;--go:#0b6b54;--amber:#ffc83d;--bad:#a92c17}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;word-break:keep-all;overflow-wrap:break-word}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+header{background:var(--deep);color:#fff;padding:12px 16px 0}
+.hd{max-width:720px;margin:auto}
+.hd>div{display:flex;gap:10px;align-items:center}
+h1{font-size:17px;margin:0;flex:1}
+#net{font-size:12px;color:#b9d3cb;text-align:right}
+header select{width:100%;margin:10px 0;padding:10px;border-radius:8px;border:0;background:#fff;color:var(--ink);font-weight:700}
+nav{display:flex}
+nav button{flex:1;background:none;border:0;border-bottom:4px solid transparent;color:#b9d3cb;padding:10px 0;min-height:46px}
+nav button.on{color:#fff;font-weight:700;border-color:var(--amber)}
+main{max-width:720px;margin:auto;padding:16px 16px 60px}
+h2{font-size:17px;margin:26px 0 8px}h2:first-child{margin-top:0}
+p{margin:8px 0}.m{color:var(--sub);font-size:14px}
+.b{background:#fff;border:1px solid #aebbb6;border-radius:8px;padding:10px 14px;min-height:46px}
+.b.p{background:var(--go);border-color:var(--go);color:#fff;font-weight:700}
+.b.d{color:var(--bad)}.b:disabled{opacity:.4;cursor:default}
+.r{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}.r>.g{flex:1}
+label{display:block;font-size:14px;color:var(--sub)}
+input,select,textarea{display:block;width:100%;padding:10px;border:1px solid #aebbb6;border-radius:8px;background:#fff;font-size:16px;color:var(--ink);min-height:46px}
+.r label{flex:1;min-width:128px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.two .w2{grid-column:1/-1}
+.bar{height:8px;background:var(--line);border-radius:4px;margin:14px 0 4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--go)}
+.start{width:100%;font-size:18px;min-height:58px;margin:12px 0}
+.ls{border-top:1px solid var(--line);margin-top:8px}
+.ls>button{display:flex;width:100%;gap:12px;align-items:center;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:11px 2px;min-height:58px}
+.ls .n{flex:1;min-width:0}.ls b{display:block}.ls small{color:var(--sub);font-size:13px}
+.ls .v{text-align:right;font-variant-numeric:tabular-nums}.ls .v small{display:block}
+.ck{width:24px;height:24px;border-radius:50%;border:2px solid #aebbb6;flex:none;text-align:center;line-height:20px;font-size:14px}.ok .ck{background:var(--go);border-color:var(--go);color:#fff}
+.no{font-size:38px;font-weight:800;line-height:1.15;margin:16px 0 0}
+.hz{margin-top:14px;color:var(--ink)}.hz em{font-style:normal;color:var(--sub);float:right}
+.hz input{font-size:34px;font-weight:700;text-align:right;padding:8px 14px;border-width:2px;font-variant-numeric:tabular-nums}
+.out{min-height:58px;margin:12px 0;font-size:15px}.out .big{font-size:24px;font-weight:800}
+.w{background:#fff1c7;border-left:4px solid var(--amber);padding:8px 10px;margin:6px 0;font-size:14px}
+.act{display:grid;grid-template-columns:1fr 2fr 1fr;gap:8px;margin-top:14px}.act .b{padding:10px 4px;min-height:56px}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}td .b{padding:6px 9px}th,td{padding:9px 5px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{color:var(--sub);font-weight:600}th:first-child,td:first-child{text-align:left}td .e{color:var(--bad);white-space:normal}
+dialog{border:0;border-radius:14px;padding:18px;width:min(520px,94vw);max-height:92vh;overflow:auto;color:var(--ink)}dialog::backdrop{background:#0009}
+dialog label{margin-bottom:10px}
+#toast{position:fixed;left:50%;top:64px;z-index:9;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:92vw}#toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header><div class="hd"><div><h1>진동현 측정 기록</h1><span id="net"></span></div><select id="site" aria-label="현장"></select><nav id="nav"></nav></div></header>
+<main id="main"></main>
+<dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script>
+'use strict';
+/* 저장 형식(localStorage vwlog_v1)
+   sites:[{id,name}] · sens:[{id,site,no,type:SG|L|X,loc,n,r0,k,e,unit}] · reads:[{id,sen,date,rd,hz:[],v,tp,memo,at}]
+   원래 잰 Hz만 저장하고 응력·하중은 볼 때마다 계산 → 설정을 고치면 전부 다시 계산됨 (v = 직접 적은 하중)
+   변형률계: 응력(MPa) = (Hz²/1000 − 초기Hz²/1000) × 게이지 계수 × 탄성계수 / 10⁶
+   하중계·기타: 값 = 계수 × (초기 평균 10³Hz² − 현재 평균 10³Hz²) */
+const KEY='vwlog_v1',$=s=>document.querySelector(s),TY={SG:'변형률계',L:'하중계',X:'간극수압계·기타'};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const pad=n=>String(n).padStart(2,'0'),today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());};
+const nk=s=>String(s??'').replace(/[\s\-_.()]/g,'').toUpperCase();
+const cmp=(a,b)=>a.no.localeCompare(b.no,'ko',{numeric:true});
+const f=(v,d)=>v==null||!isFinite(v)?'-':Number(v).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
+/* 숫자: 빈칸 null, 숫자가 아니면 NaN. "852,3"은 852.3, "1,234.5"는 1234.5 */
+function num(s){s=String(s??'').trim();if(!s)return null;if(/^-?\d+,\d{1,2}$/.test(s))s=s.replace(',','.');else if(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s))s=s.replace(/,/g,'');return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)?+s:NaN;}
+let D,tab='m',date=today(),rd=1,cur=null,draft={},bulk=null,hist=null;
+const blank=()=>({ver:1,sites:[],sens:[],reads:[],cur:null,unit:'hz'});
+function valid(o){return o&&['sites','sens','reads'].every(k=>Array.isArray(o[k]))&&o.sites.every(s=>s&&s.id&&typeof s.name==='string')&&o.sens.every(s=>s&&s.id&&typeof s.no==='string'&&TY[s.type])&&o.reads.every(r=>r&&r.sen&&/^\d{4}-\d\d-\d\d$/.test(r.date)&&Array.isArray(r.hz)&&r.hz.every(h=>h>0));}
+function load(){let raw=null;try{raw=localStorage.getItem(KEY);D=JSON.parse(raw);}catch(e){D=null;}
+  if(!valid(D)){if(raw){try{localStorage.setItem(KEY+'_broken',raw);}catch(e){}}D=blank();}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(D));return true;}catch(e){alert('저장하지 못했습니다. 휴대폰 저장 공간을 확인하고, 지금 바로 [내보내기]에서 백업 파일을 받아 주세요.');return false;}}
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t.h);t.h=setTimeout(()=>t.classList.remove('on'),1800);}
+const site=()=>D.sites.find(s=>s.id===D.cur),sen=id=>D.sens.find(s=>s.id===id),list=()=>D.sens.filter(s=>s.site===D.cur).sort((a,b)=>Object.keys(TY).indexOf(a.type)-Object.keys(TY).indexOf(b.type)||cmp(a,b));
+const ord=r=>r.date+'#'+r.rd,readsOf=id=>D.reads.filter(r=>r.sen===id).sort((a,b)=>ord(a)<ord(b)?-1:1);
+const at=(id,d=date,n=rd)=>D.reads.find(r=>r.sen===id&&r.date===d&&r.rd===n);
+const dg=h=>h*h/1000,un=()=>D.unit==='dg'?'10³Hz²':'Hz',show=h=>h==null?'':String(+(D.unit==='dg'?dg(h):h).toFixed(2)),toHz=(v,u=D.unit)=>v==null||!(v>0)?v:u==='dg'?+Math.sqrt(v*1000).toFixed(4):v;
+const mean=hz=>hz.reduce((a,h)=>a+dg(h),0)/hz.length,unit=s=>s.type==='SG'?'MPa':s.unit||'kN',isCal=s=>s.type==='SG'||(s.r0!=null&&s.k!=null);
+const rn=r=>r.date+(r.rd>1?` (${r.rd}회)`:'');
+/* 값 계산. {v, base:이번이 기준} */
+function calc(s,r){if(s.type==='SG'){let b=s.r0,base=false;if(b==null){const a=readsOf(s.id)[0];if(a&&ord(a)<ord(r))b=a.hz[0];else{b=r.hz[0];base=true;}}
+    return {v:(dg(r.hz[0])-dg(b))*(s.k??4.062)*(s.e??210000)/1e6,base};}
+  return {v:isCal(s)?s.k*(s.r0-mean(r.hz)):r.v??null};}
+function odd(s,hz,d,n){const w=[],p=readsOf(s.id).filter(r=>ord(r)<d+'#'+n).pop();hz.forEach((h,k)=>{const nm=hz.length>1?`게이지 ${k+1}: `:'';
+    if(h<300||h>7000)w.push(`${nm}${show(h)} ${un()} — 보통 범위(300 ~ 7,000 Hz) 밖입니다`);else if(p&&p.hz[k]&&Math.abs(h/p.hz[k]-1)>.1)w.push(`${nm}직전 ${show(p.hz[k])} → ${show(h)} ${un()} — Hz로 10% 넘게 차이 납니다`);});return w;}
+function put(s,d,n,o){let r=at(s.id,d,n);if(!r){r={id:uid(),sen:s.id,date:d,rd:n};D.reads.push(r);}Object.assign(r,o,{at:new Date().toISOString()});return r;}
+
+/* ---------- 화면 ---------- */
+function render(){if(!site())D.cur=D.sites[0]?.id||null;
+  $('#site').innerHTML=D.sites.map(s=>`<option value="${s.id}"${s.id===D.cur?' selected':''}>${esc(s.name)}</option>`).join('')+`<option value="+">${D.sites.length?'＋ 새 현장':'현장을 먼저 만들어 주세요'}</option>`;
+  $('#nav').innerHTML=[['m','측정'],['h','기록'],['s','계측기'],['x','내보내기']].map(([k,v])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${v}</button>`).join('');
+  $('#main').innerHTML=tab==='x'?vX():!site()?`<h2>현장을 만들어 시작하세요</h2><p>현장 이름을 정하고 계측기 번호를 넣으면 바로 측정값을 저장할 수 있습니다.</p><button class="b p start" onclick="newSite()">＋ 현장 만들기</button>`:tab==='m'?vM():tab==='h'?vH():vS();
+  if(tab==='m'&&cur)prev();}
+function go(t){tab=t;cur=null;bulk=null;hist=null;render();scrollTo(0,0);}
+$('#site').onchange=e=>{if(e.target.value==='+'){newSite();return;}D.cur=e.target.value;cur=null;bulk=null;hist=null;save();render();};
+function dlg(h){$('#dlg').innerHTML=h;if(!$('#dlg').open)$('#dlg').showModal();}
+const shut=()=>$('#dlg').close();
+$('#dlg').addEventListener('close',()=>render());
+function newSite(){dlg(`<form onsubmit="event.preventDefault();addSite()"><h2>새 현장</h2><label>현장 이름<input id="sn" required maxlength="80"></label><div class="r"><button class="b p">만들기</button><button type="button" class="b" onclick="shut()">취소</button></div></form>`);}
+function addSite(){const n=$('#sn').value.trim();if(!n)return;if(D.sites.some(s=>s.name===n)){alert('같은 이름의 현장이 있습니다');return;}const s={id:uid(),name:n};D.sites.push(s);D.cur=s.id;save();tab='s';cur=null;shut();}
+
+/* 측정 */
+function vM(){const L=list();if(!L.length)return `<h2>계측기가 없습니다</h2><p>번호를 한 번만 등록해 두면 다음부터는 순서대로 값만 적으면 됩니다.</p><button class="b p start" onclick="go('s');addSens()">＋ 계측기 등록</button>`;
+  const s=L.find(x=>x.id===cur);if(s)return vOne(s,L);cur=null;const dn=L.filter(x=>at(x.id)).length,nx=L.find(x=>!at(x.id));
+  let h=`<div class="r"><label>측정일<input type="date" value="${date}" onchange="if(this.value){date=this.value;render()}"></label><label>회차<select onchange="rd=+this.value;render()">${[1,2,3,4,5].map(n=>`<option value="${n}"${n===rd?' selected':''}>${n}회</option>`).join('')}</select></label><label>측정기 화면 단위<select onchange="D.unit=this.value;draft={};save();render()"><option value="hz">Hz</option><option value="dg"${D.unit==='dg'?' selected':''}>10³Hz² (Digit)</option></select></label></div>
+   <div class="bar"><i style="width:${dn/L.length*100}%"></i></div><div class="m">${L.length}대 중 ${dn}대 저장${dn===L.length?'. 모두 끝났습니다.':`, ${L.length-dn}대 남음`}</div>${nx?`<button class="b p start" onclick="open1('${nx.id}')">${dn?'이어서 측정':'측정 시작'}: ${esc(nx.no)}</button>`:''}<div class="ls">`;
+  L.forEach(x=>{const r=at(x.id);h+=`<button class="${r?'ok':''}" onclick="open1('${x.id}')"><span class="ck">${r?'✓':''}</span><span class="n"><b>${esc(x.no)}</b><small>${TY[x.type]}${x.loc?' · '+esc(x.loc):''}</small></span><span class="v">${r?`${r.hz.map(show).join(' / ')}<small>${f(calc(x,r).v,2)} ${esc(unit(x))}</small>`:'<small>미측정</small>'}</span></button>`;});return h+'</div>';}
+function open1(id){cur=id;render();scrollTo(0,0);$('.hz input')?.focus();}
+const dk=s=>[s.id,date,rd].join();
+function vOne(s,L){const i=L.indexOf(s),r=at(s.id),p=readsOf(s.id).filter(q=>ord(q)<date+'#'+rd).pop(),d=draft[dk(s)]||{hz:r?r.hz.map(show):[],v:r?.v??'',tp:r?.tp??'',memo:r?.memo??''};
+  let h=`<div class="r"><button class="b" onclick="cur=null;render()">목록</button><span class="g m" style="text-align:center;align-self:center">${date}${rd>1?` ${rd}회`:''}<br>${i+1} / ${L.length}</span><button class="b" onclick="edSen('${s.id}')">설정</button></div><div class="no">${esc(s.no)}</div><div class="m">${TY[s.type]}${s.loc?' · '+esc(s.loc):''}${r?' · 저장된 값 있음':''}</div>`;
+  for(let k=0;k<s.n;k++)h+=`<label class="hz">${s.n>1?`게이지 ${k+1} `:'측정값 '}(${un()})${p?.hz[k]?`<em>직전 ${show(p.hz[k])}</em>`:''}<input class="ch" inputmode="decimal" autocomplete="off" enterkeyhint="${k<s.n-1?'next':'done'}" value="${esc(d.hz[k])}" oninput="prev()" onkeydown="key(event,${k})"></label>`;
+  if(!isCal(s))h+=`<label class="hz">${s.type==='L'?'하중':'값'} (${esc(unit(s))})<em>선택</em><input id="iv" inputmode="text" autocomplete="off" value="${esc(d.v)}" oninput="prev()" onkeydown="key(event,99)"></label>`;
+  return h+`<div class="out" id="out" aria-live="polite"></div><div class="two"><label>온도 ℃ (선택)<input id="it" inputmode="text" autocomplete="off" value="${esc(d.tp)}" oninput="prev()"></label><label>메모 (선택)<input id="im" maxlength="200" value="${esc(d.memo)}" oninput="prev()"></label></div>
+   <div class="act"><button class="b" onclick="step(-1)"${i?'':' disabled'}>이전</button><button class="b p" onclick="keep()">저장하고 다음</button><button class="b" onclick="step(1)"${i<L.length-1?'':' disabled'}>건너뛰기</button></div>`;}
+const form=()=>({hz:[...document.querySelectorAll('.ch')].map(e=>e.value.trim()),v:$('#iv')?.value.trim()??'',tp:$('#it').value.trim(),memo:$('#im').value.trim()});
+function prev(){const s=sen(cur);if(!s||!$('#out'))return;const d=form();if(d.hz.some(Boolean)||d.v||d.tp||d.memo)draft[dk(s)]=d;else delete draft[dk(s)];
+  const hz=d.hz.map(x=>toHz(num(x)));let h='';if(hz.every(x=>x>0)){const c=calc(s,{date,rd,hz,v:num(d.v)});
+    if(s.type!=='SG')h+=`<div>평균 ${f(mean(hz),2)} ×10³Hz²</div>`;if(c.v!=null&&isCal(s))h+=`<div class="big">${f(c.v,2)} ${esc(unit(s))}</div>`;
+    if(c.base)h+='<div class="w">첫 측정값이라 응력 0의 기준이 됩니다. 초기값이 따로 있으면 [설정]에 넣어 주세요.</div>';odd(s,hz,date,rd).forEach(w=>h+=`<div class="w">${esc(w)}</div>`);}
+  $('#out').innerHTML=h;}
+function key(e,k){if(e.key!=='Enter')return;e.preventDefault();const a=document.querySelectorAll('.ch');if(a[k+1])a[k+1].focus();else keep();}
+function step(d){const L=list(),n=L[L.findIndex(x=>x.id===cur)+d];if(n)open1(n.id);}
+function keep(){const s=sen(cur),d=form(),raw=d.hz.map(num),v=num(d.v),tp=num(d.tp);
+  if(raw.some(x=>x==null)){alert(s.n>1?`게이지 ${s.n}개 값을 모두 적어 주세요`:'측정값을 적어 주세요. 이번에 재지 않으면 [건너뛰기]를 누르세요.');return;}
+  if(raw.some(x=>!(x>0))||Number.isNaN(v)||Number.isNaN(tp)){alert('측정값은 0보다 큰 숫자로, 온도와 하중은 숫자로 적어 주세요');return;}
+  const hz=raw.map(x=>toHz(x)),w=odd(s,hz,date,rd);if(w.length&&!confirm(`${s.no} 값을 확인해 주세요.\n\n${w.join('\n')}\n\n이대로 저장할까요?`))return;
+  const o={hz,tp,memo:d.memo};if(!isCal(s))o.v=v;put(s,date,rd,o);if(!save())return;delete draft[dk(s)];toast(s.no+' 저장됨');
+  const L=list(),i=L.indexOf(s),n=[...L.slice(i+1),...L.slice(0,i)].find(x=>!at(x.id));if(n)open1(n.id);else{cur=null;render();scrollTo(0,0);}}
+
+/* 기록 */
+function vH(){const L=list();if(!L.length)return '<p>등록된 계측기가 없습니다.</p>';const s=sen(hist)||L[0];hist=s.id;const R=readsOf(s.id);
+  return `<label>계측기<select onchange="hist=this.value;render()">${L.map(x=>`<option value="${x.id}"${x===s?' selected':''}>${esc(x.no)}${x.loc?' · '+esc(x.loc):''}</option>`).join('')}</select></label>${R.length?`<div class="tw"><table><tr><th>측정일</th><th>${un()}</th><th>${esc(unit(s))}</th><th>직전 대비</th><th></th></tr>${R.map((r,k)=>{const v=calc(s,r).v,p=k?calc(s,R[k-1]).v:null;return `<tr><td>${rn(r)}${r.memo||r.tp!=null?`<div class="m" style="white-space:normal">${esc([r.tp!=null?r.tp+'℃':'',r.memo].filter(Boolean).join(' · '))}</div>`:''}</td><td>${r.hz.map(show).join(' / ')}</td><td><b>${f(v,2)}</b></td><td>${v!=null&&p!=null?(v>p?'+':'')+f(v-p,2):'-'}</td><td><button class="b" onclick="fix('${r.id}')">수정</button> <button class="b d" onclick="delR('${r.id}')">삭제</button></td></tr>`;}).reverse().join('')}</table></div>`:'<p>아직 저장된 측정값이 없습니다.</p>'}`;}
+function fix(id){const r=D.reads.find(x=>x.id===id);date=r.date;rd=r.rd;tab='m';open1(r.sen);}
+function delR(id){const r=D.reads.find(x=>x.id===id);if(!confirm(`${sen(r.sen).no} ${rn(r)} 측정값을 삭제할까요?`))return;D.reads=D.reads.filter(x=>x!==r);save();render();}
+
+/* 계측기 */
+function vS(){const L=list();return `<div class="r"><button class="b p" onclick="addSens()">＋ 계측기 등록</button><button class="b" onclick="renSite()">현장 이름 바꾸기</button><button class="b d" onclick="delSite()">현장 삭제</button></div>${L.length?`<div class="ls">${L.map(s=>`<button onclick="edSen('${s.id}')"><span class="n"><b>${esc(s.no)}</b><small>${TY[s.type]}${s.n>1?` · 게이지 ${s.n}개`:''}${s.loc?' · '+esc(s.loc):''}</small></span><span class="v"><small>${s.type==='SG'?(s.r0?`초기 ${show(s.r0)} ${un()}`:'첫 측정값 기준'):isCal(s)?'자동 계산':'하중 직접 입력'}</small></span></button>`).join('')}</div>`:'<p>아직 등록된 계측기가 없습니다.</p>'}`;}
+const tyOpt=t=>Object.entries(TY).map(([k,v])=>`<option value="${k}"${k===t?' selected':''}>${v}</option>`).join(''),nOpt=n=>[1,2,3,4,5,6].map(k=>`<option${k===n?' selected':''}>${k}</option>`).join('');
+function addSens(){dlg(`<form onsubmit="event.preventDefault();addS2()"><h2>계측기 등록</h2><div class="two"><label>종류<select id="at" onchange="$('#an').value=this.value==='L'?3:1">${tyOpt('SG')}</select></label><label>게이지 수<select id="an">${nOpt(1)}</select></label></div><label>계측기 번호<textarea id="al" rows="5" required placeholder="SG1-1 ~ SG1-10&#10;SG2-1, 2단 버팀보"></textarea></label><p class="m">한 줄에 하나씩 적습니다. <b>SG1-1 ~ SG1-10</b>처럼 적으면 10대가 한꺼번에 등록됩니다. 쉼표 뒤에는 설치 위치를 적을 수 있습니다.</p><div class="r"><button class="b p">등록</button><button type="button" class="b" onclick="shut()">취소</button></div></form>`);}
+function names(t){const out=[];t.split(/\r?\n/).forEach(l=>{const [a,...b]=l.split(/[,\t]/),loc=b.join(',').trim(),no=a.trim();if(!no)return;const m=no.match(/^(.*?)(\d+)\s*[~∼～]\s*(.*?)(\d+)$/);
+    if(m&&(!m[3].trim()||nk(m[3])===nk(m[1]))&&+m[4]>=+m[2]&&+m[4]-+m[2]<300)for(let k=+m[2];k<=+m[4];k++)out.push([m[1]+String(k).padStart(m[2].length,'0'),loc]);else out.push([no,loc]);});return out;}
+function addS2(){const t=$('#at').value,n=t==='SG'?1:+$('#an').value,has=new Set(list().map(s=>nk(s.no)));let c=0,dup=[];names($('#al').value).forEach(([no,loc])=>{if(has.has(nk(no))){dup.push(no);return;}has.add(nk(no));D.sens.push({id:uid(),site:D.cur,no,loc,type:t,n,r0:null,k:null,e:null,unit:t==='SG'?'MPa':t==='L'?'kN':'kPa'});c++;});
+  if(!save())return;shut();toast(c+'대 등록됨');if(dup.length)alert('이미 있는 번호라 뺐습니다: '+dup.join(', '));}
+function edSen(id){const s=sen(id),SG=s.type==='SG';dlg(`<form onsubmit="event.preventDefault();edS2('${id}')"><h2>${esc(s.no)} 설정</h2><div class="two"><label>번호<input id="eo" required value="${esc(s.no)}"></label><label>설치 위치<input id="el" value="${esc(s.loc)}"></label>
+   ${SG?`<label class="w2">초기값 (Hz)<input id="er" inputmode="decimal" value="${s.r0??''}"></label><label>게이지 계수<input id="ek" inputmode="decimal" value="${s.k??''}" placeholder="4.062"></label><label>탄성계수 (MPa)<input id="ee" inputmode="decimal" value="${s.e??''}" placeholder="210000"></label></div><p class="m">응력 = (현재 − 초기) 10³Hz² × 게이지 계수 × 탄성계수 ÷ 10⁶. 초기값을 비우면 첫 측정값이 기준입니다. 게이지 계수는 센서 모델마다 다르니 성적서와 맞는지 확인하세요.</p>`
+   :`<label>게이지 수<select id="en">${nOpt(s.n)}</select></label><label>단위<input id="eu" value="${esc(s.unit)}"></label><label>초기(무하중) 평균 10³Hz²<input id="er" inputmode="decimal" value="${s.r0??''}"></label><label>계수 (단위 / 10³Hz²)<input id="ek" inputmode="text" value="${s.k??''}"></label></div><p class="m">센서 검교정 성적서의 값을 넣으면 자동 계산합니다. 값 = 계수 × (초기 평균 − 현재 평균). 단위를 kN으로 쓰는데 성적서가 ton 기준이면 계수에 9.80665를 곱하세요. 둘 다 비우면 하중을 직접 적습니다.</p>`}
+   <p class="m">설정을 바꾸면 이 계측기의 지난 응력·하중도 다시 계산됩니다. 측정한 Hz는 바뀌지 않습니다.</p><div class="r"><button class="b p">저장</button><button type="button" class="b" onclick="shut()">취소</button><span class="g"></span><button type="button" class="b d" onclick="delS('${id}')">삭제</button></div></form>`);}
+function edS2(id){const s=sen(id),g=q=>num($(q)?.value),no=$('#eo').value.trim(),r0=g('#er'),k=g('#ek'),e=g('#ee');if(!no)return;if(list().some(x=>x!==s&&nk(x.no)===nk(no))){alert('같은 번호의 계측기가 있습니다');return;}
+  if([r0,k,e].some(Number.isNaN)||(r0!=null&&r0<=0)||(e!=null&&e<=0)||k===0){alert('초기값과 탄성계수는 0보다 큰 숫자, 계수는 0이 아닌 숫자로 적어 주세요');return;}
+  if(s.type!=='SG'){if((r0==null)!==(k==null)){alert('초기 평균과 계수는 둘 다 넣거나 둘 다 비워 주세요');return;}const n=+$('#en').value;if(n!==s.n&&readsOf(id).length&&!confirm('이미 측정한 기록이 있습니다. 게이지 수를 바꾸면 지난 기록과 비교가 맞지 않을 수 있습니다. 바꿀까요?'))return;s.n=n;s.unit=$('#eu').value.trim()||'kN';}
+  Object.assign(s,{no,loc:$('#el').value.trim(),r0,k,e});draft={};if(save()){shut();toast('설정 저장됨');}}
+function delS(id){const s=sen(id),n=readsOf(id).length;if(!confirm(`${s.no}${n?`와 측정값 ${n}건을`:'을(를)'} 삭제할까요? 되돌릴 수 없습니다.`))return;D.reads=D.reads.filter(r=>r.sen!==id);D.sens=D.sens.filter(x=>x!==s);cur=null;save();shut();}
+function renSite(){const n=(prompt('현장 이름',site().name)||'').trim();if(!n)return;site().name=n;save();render();}
+function delSite(){const s=site(),L=list(),ids=new Set(L.map(x=>x.id)),n=D.reads.filter(r=>ids.has(r.sen)).length;if(!confirm(`'${s.name}' 현장의 계측기 ${L.length}대와 측정값 ${n}건을 모두 삭제할까요? 되돌릴 수 없습니다.`))return;D.reads=D.reads.filter(r=>!ids.has(r.sen));D.sens=D.sens.filter(x=>!ids.has(x.id));D.sites=D.sites.filter(x=>x!==s);D.cur=null;save();render();}
+
+/* 내보내기 · 넣기 */
+function vX(){let h='';if(site())h+=`<h2>엑셀로 받기</h2><p class="m">${esc(site().name)}의 측정값을 엑셀에서 열리는 CSV 파일로 받습니다.</p><div class="r"><button class="b p" onclick="csv(0)">전체 받기</button><button class="b" onclick="csv(1)">${date} 것만 받기</button></div>
+   <h2>측정기에 저장된 파일 넣기</h2><p class="m">줄마다 <b>계측기 번호와 측정값</b>이 있으면 읽습니다. 날짜가 없는 줄은 ${date} ${rd}회로, 제목 줄에 단위가 없으면 ${un()}로 읽습니다.</p><label class="b" style="display:inline-block;color:inherit;font-size:16px">파일 고르기 (CSV·TXT)<input type="file" accept=".csv,.txt,.dat" style="display:none" onchange="bFile(this)"></label><textarea id="bt" rows="5" style="margin:8px 0" placeholder="SG1-1, 852.3&#10;SG1-2, 901.7" aria-label="붙여넣기">${esc(bulk?.t)}</textarea><button class="b" onclick="bRead($('#bt').value)">읽어 보기</button>`+vB();
+  return h+`<h2>백업</h2><p class="m">측정값은 이 휴대폰의 이 브라우저에만 저장됩니다. 방문 기록·사이트 데이터를 지우거나 휴대폰을 바꾸면 사라지니 <b>측정을 마칠 때마다 백업 파일을 받아 두세요.</b></p><div class="r"><button class="b p" onclick="backup()">백업 파일 받기</button><label class="b" style="flex:none;color:inherit;font-size:16px">백업 불러오기<input type="file" accept=".json,application/json" style="display:none" onchange="restore(this)"></label></div><p class="m">현장 ${D.sites.length}곳, 계측기 ${D.sens.length}대, 측정값 ${D.reads.length}건</p>`;}
+async function out(name,txt,type){const b=new Blob([txt],{type}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);}
+const fn=s=>s.replace(/[\\/:*?"<>|]/g,'_');
+function csv(one){const L=list(),ids=new Map(L.map((s,k)=>[s.id,k])),R=D.reads.filter(r=>ids.has(r.sen)&&(!one||r.date===date)).sort((a,b)=>ids.get(a.sen)-ids.get(b.sen)||(ord(a)<ord(b)?-1:1));if(!R.length){alert('받을 측정값이 없습니다');return;}
+  const m=Math.max(...R.map(r=>r.hz.length)),q=v=>{if(typeof v==='string'&&/^[=+@]/.test(v))v="'"+v;return '"'+String(v??'').replace(/"/g,'""')+'"';},rows=[['계측기','종류','위치','측정일','회차',...Array.from({length:m},(_,k)=>m>1?`Hz ${k+1}`:'Hz'),'평균(10³Hz²)','값','단위','온도(℃)','메모']];
+  R.forEach(r=>{const s=sen(r.sen),v=calc(s,r).v;rows.push([s.no,TY[s.type],s.loc,r.date,r.rd,...Array.from({length:m},(_,k)=>r.hz[k]),+mean(r.hz).toFixed(3),v==null?'':+v.toFixed(3),v==null?'':unit(s),r.tp,r.memo]);});out(fn(`진동현_${site().name}_${one?date:'전체_'+today()}.csv`),'\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n'),'text/csv');}
+function backup(){out(`진동현_백업_${today()}.json`,JSON.stringify(D),'application/json');}
+async function restore(i){const x=i.files[0];i.value='';if(!x)return;let o;try{o=JSON.parse(await x.text());}catch(e){}if(!valid(o)){alert('이 프로그램의 백업 파일이 아닙니다');return;}
+  if(!confirm(`백업 파일(현장 ${o.sites.length}곳, 측정값 ${o.reads.length}건)로 바꿉니다. 지금 있는 현장 ${D.sites.length}곳, 측정값 ${D.reads.length}건은 지워집니다. 계속할까요?`))return;const old=D;D=Object.assign(blank(),o);if(!save()){D=old;return;}draft={};bulk=null;render();toast('백업을 불러왔습니다');}
+async function bFile(i){const x=i.files[0];if(!x)return;const b=await x.arrayBuffer();let t=new TextDecoder('utf-8').decode(b);if(t.includes('\ufffd'))t=new TextDecoder('euc-kr').decode(b);bRead(t);}
+function cells(l){if(!/[\t,;]/.test(l))return l.trim().split(/\s+/);const sp=l.includes('\t')?'\t':l.includes(';')?';':',';const o=[];let c='',q=false;for(let k=0;k<l.length;k++){const ch=l[k];if(ch==='"'){if(q&&l[k+1]==='"'){c+='"';k++;}else q=!q;}else if(ch===sp&&!q){o.push(c.trim());c='';}else c+=ch;}o.push(c.trim());return o;}
+function dOf(s){const m=s.match(/^(\d{4}|\d{2})[-./]\s?(\d{1,2})[-./]\s?(\d{1,2})(?!\d)/);if(!m)return null;const y=+m[1]<100?2000+ +m[1]:+m[1],d=new Date(y,m[2]-1,+m[3]);return d.getMonth()===m[2]-1&&d.getDate()===+m[3]?y+'-'+pad(+m[2])+'-'+pad(+m[3]):null;}
+function bRead(t){const by=new Map(list().map(s=>[nk(s.no),s])),rows=[];let hc=-1,hu=null,hn=-1,tc=-1;t.replace(/^\ufeff/,'').split(/\r?\n/).filter(l=>l.trim()).forEach(l=>{const c=cells(l);let s,a=0,e=0;
+    out:for(let p=0;p<c.length;p++)for(let w=Math.min(3,c.length-p);w>0;w--){const x=by.get(nk(c.slice(p,p+w).join('')));if(x){s=x;a=p;e=p+w;break out;}}
+    if(!s){const di=c.findIndex(x=>/digit|디지트|10\^?[3³]|hz(²|\^?2)/i.test(x)),hz=c.findIndex(x=>/hz|freq|주파수/i.test(x)&&!/hz(²|\^?2)|10\^?[3³]/i.test(x));if(hz>=0||di>=0){hu=hz>=0?'hz':'dg';hc=hz>=0?hz:di;tc=c.findIndex(x=>/temp|온도/i.test(x));hn=c.length;}else rows.push({l,bad:'등록된 번호를 찾지 못함'});return;}
+    const sh=hn>=0?c.length-hn:0,from=hc>=0?hc+sh:e,v=[],d=c.map((x,k)=>k<a||k>=e?dOf(x):null).find(Boolean)||date;for(let k=from;k<c.length&&v.length<s.n;k++){if(tc>=0&&k===tc+sh)continue;const x=num(c[k]);if(x>0)v.push(x);else if(hc>=0||x!=null&&!dOf(c[k])&&!/^\d{1,2}:\d\d/.test(c[k]))break;}
+    const hz=v.map(x=>toHz(x,hu||D.unit)),tp=tc>=0?num(c[tc+sh]):null,r={s:s.id,no:s.no,d,hz,tp:Number.isNaN(tp)?null:tp};if(hz.length<s.n)r.bad=`측정값 ${s.n}개 중 ${hz.length}개만 찾음`;rows.push(r);});
+  const cnt={};rows.forEach(r=>{if(r.s&&!r.bad){const k=r.s+r.d;cnt[k]=(cnt[k]||0)+1;}});rows.forEach(r=>{if(!r.s||r.bad)return;if(cnt[r.s+r.d]>1){r.bad='같은 날 같은 번호가 여러 줄이라 넣지 않음';return;}r.odd=odd(sen(r.s),r.hz,r.d,rd);r.over=!!at(r.s,r.d,rd);});bulk={t,rows};render();}
+function vB(){if(!bulk)return '';const ok=bulk.rows.filter(r=>!r.bad);return `<h2>넣을 값 ${ok.length}개${bulk.rows.length>ok.length?`, 못 넣는 줄 ${bulk.rows.length-ok.length}개`:''}</h2><div class="tw"><table><tr><th>계측기</th><th>측정일</th><th>${un()}</th></tr>${bulk.rows.map(r=>`<tr><td>${esc(r.no||r.l.slice(0,18))}<div class="e">${esc([r.bad,...(r.odd||[]),r.over?'이미 있는 값을 바꿈':''].filter(Boolean).join(', '))}</div></td><td>${r.d||''}</td><td>${(r.hz||[]).map(show).join(' / ')}</td></tr>`).join('')}</table></div>${ok.length?`<button class="b p start" onclick="bSave()">${ok.length}개 저장</button>`:''}`;}
+function bSave(){const ok=bulk.rows.filter(r=>!r.bad),w=ok.filter(r=>r.odd.length).length,o=ok.filter(r=>r.over).length;if((w||o)&&!confirm(`${w?`확인이 필요한 값 ${w}개\n`:''}${o?`이미 있는 값을 바꾸는 것 ${o}개\n`:''}그대로 저장할까요?`))return;ok.forEach(r=>{const p={hz:r.hz};if(r.tp!=null)p.tp=r.tp;put(sen(r.s),r.d,rd,p);});if(!save())return;bulk=null;render();toast(ok.length+'개 저장됨');}
+
+/* 두 창에서 같이 열었을 때 옛 자료로 덮어쓰지 않게 */
+addEventListener('storage',e=>{if(e.key===KEY){load();if(!$('#dlg').open)render();}});
+load();render();navigator.storage?.persist?.().catch(()=>{});
+(async()=>{const n=$('#net'),say=t=>n.textContent=t;if(!('serviceWorker' in navigator)||!isSecureContext)return say('');
+  try{await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;say(await caches.match(new URL('./',location.href))?'인터넷 없이 사용 가능':'오프라인 준비 안 됨');}catch(e){say('오프라인 준비 안 됨');}})();
+</script>
+</body>
+</html>
