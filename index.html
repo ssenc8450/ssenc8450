@@ -1117,7 +1117,7 @@ html.theme-dark .leaflet-tile-pane img, html.theme-dark .leaflet-marker-pane img
       <div class="card" id="dashboardCard" style="margin-bottom:12px;">
         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
           <div class="sec-title" style="margin-bottom:0;"><i data-lucide="layout-dashboard"></i> 전체 현황</div>
-          <button id="archiveToggleBtn" style="width:auto; padding:4px 10px; font-size:11px; background:var(--bg); border:1px solid var(--border); border-radius:8px; color:var(--text-sub); cursor:pointer;">아카이브</button>
+          <button id="archiveToggleBtn" style="width:auto; padding:7px 12px; font-size:12px; background:var(--bg); border:1px solid var(--border); border-radius:8px; color:var(--text-sub); cursor:pointer;">아카이브</button>
         </div>
         <!-- 현장 검색 -->
         <div style="display:flex;gap:6px;margin-bottom:10px;">
@@ -7965,7 +7965,7 @@ function renderItems(){
       priceEl.placeholder = '단가';
       priceEl.style.textAlign = 'right';
       priceEl.style.flex = '1';
-      priceEl.style.paddingRight = '22px';
+      priceEl.style.paddingRight = '30px';
       priceEl.inputMode = 'decimal';
       bindCommaInput(priceEl, item.id, 'price');
       priceWrap.appendChild(priceEl);
@@ -7975,7 +7975,7 @@ function renderItems(){
       signBtn.type = 'button';
       signBtn.textContent = '±';
       signBtn.title = '음수(네고)/양수 전환';
-      signBtn.style.cssText = 'position:absolute;right:2px;top:50%;transform:translateY(-50%);width:18px;height:18px;padding:0;background:#f3f4f6;border:1px solid #d1d5db;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;color:#0d1b2a;line-height:1;';
+      signBtn.style.cssText = 'position:absolute;right:2px;top:50%;transform:translateY(-50%);width:26px;height:26px;padding:0;background:#f3f4f6;border:1px solid #d1d5db;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;color:#0d1b2a;line-height:1;';
       signBtn.addEventListener('click', function(e){
         e.preventDefault();
         const curr = parseFloat(String(item.price||'0').replace(/,/g,'')) || 0;
