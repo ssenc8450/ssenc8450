@@ -1957,10 +1957,12 @@ async function fillHtml(html){try{const mod=await fillMod();if(!mod.fillPages)re
     await Promise.all([...doc.images].map(im=>im.complete?0:new Promise(ok=>{im.onload=im.onerror=ok;})));await new Promise(ok=>setTimeout(ok,80));
     mod.fillPages(doc);const b=doc.body.innerHTML;return html.replace(/<body>[\s\S]*<\/body>/,()=>'<body>'+b+'</body>');}finally{f.remove();}}
   catch(e){console.warn('쪽 채우기 실패',e);return html;}}
-/* 파일 이름: (N회차)현장명-(주)신성이앤씨  ·  최종보고서는 (최종)현장명-(주)신성이앤씨 */
+/* 파일 이름: (N회차)공사명 주간계측보고서-(주)신성이앤씨  ·  월간 (YYYY년 M월)공사명 월간계측보고서  ·  최종 (최종)공사명 최종계측보고서 */
 function rName(site,ext){const r=rcfg(site),bad=/[\\/:*?"<>|]/g,co=(S.settings.company||'(주)신성이앤씨').replace(/㈜/g,'(주)').trim(),nm=(site.name||ttl(site)||'현장').trim();
   if(PLANMODE)return `(계측관리계획서)${nm}-${(planCo(site).name||co).replace(/㈜/g,'(주)').trim()}`.replace(bad,'_')+'.'+ext;
-  return `(${isFin(site)?'최종':isMon(site)?`${r.end.slice(0,4)}년 ${+r.end.slice(5,7)}월 월간`:r.round+'회차'})${nm}-${co}`.replace(bad,'_')+'.'+ext;}
+  /* 보고서: (N회차)공사명 주간계측보고서-(주)신성이앤씨 — 공사명(정식 명칭)이 비어 있으면 현장 약칭 */
+  const tn=(site.title||'').trim()||nm,kind=isFin(site)?'최종':isMon(site)?'월간':'주간';
+  return `(${isFin(site)?'최종':isMon(site)?`${r.end.slice(0,4)}년 ${+r.end.slice(5,7)}월`:r.round+'회차'})${tn} ${kind}계측보고서-${co}`.replace(bad,'_').replace(/\s+/g,' ')+'.'+ext;}
 function rHtml(){rSave();download(rName(curSite(),'html'),buildReport(curSite()),'text/html');}
 function rNext(){rSave();const site=curSite(),r=rcfg(site);if(r.edit){alert('지난 회차를 수정하는 중입니다. 먼저 [수정 마치기]를 누르세요.');return;}
   const nx=nextSpan(site,r),M=isMon(site);
