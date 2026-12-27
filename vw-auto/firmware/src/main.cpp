@@ -5,6 +5,7 @@
 #include <LittleFS.h>
 #include <TinyGsmClient.h>
 #include <Wire.h>
+#include <driver/gpio.h>
 #include <XPowersLib.h>
 #include <esp_sleep.h>
 #include <esp_timer.h>
@@ -23,11 +24,22 @@ TinyGsm modem(Serial1);
 TinyGsmClientSecure net(modem);
 
 static void sleepNow() {
-  digitalWrite(EN_12V, LOW);
-  pmu.disableDC3(); pmu.disableBLDO2();
+  digitalWrite(EN_12V, LOW); gpio_hold_en((gpio_num_t)EN_12V);   // 자는 동안에도 12V가 켜지지 않게 붙잡아 둠
+  pmu.disableDC3(); pmu.disableDC5(); pmu.disableBLDO1();          // 모뎀, 변환 모듈, 신호 변환 전원 끄기
   Serial.printf("sleep %u s\n", (unsigned)every); Serial.flush();
   esp_sleep_enable_timer_wakeup((uint64_t)every * 1000000ULL);
   esp_deep_sleep_start();
+}
+// 제조사 예제와 같은 전원 설정. DC1은 ESP32 전원이라 건드리지 않음
+static void powerSetup() {
+  pmu.disableDC2(); pmu.disableDC4(); pmu.disableALDO1(); pmu.disableALDO2(); pmu.disableALDO3(); pmu.disableALDO4();
+  pmu.disableBLDO2(); pmu.disableCPUSLDO(); pmu.disableDLDO1(); pmu.disableDLDO2();
+  pmu.setBLDO1Voltage(3300); pmu.enableBLDO1();        // 모뎀과 ESP32 사이 신호 변환. 꺼지면 통신 안 됨
+  pmu.setDC5Voltage(3300); pmu.enableDC5();            // DC5 단자: RS232 변환 모듈 전원
+  pmu.disableTSPinMeasure();                           // 배터리 온도센서가 없어 끄지 않으면 충전이 안 됨
+  pmu.setChargerConstantCurr(XPOWERS_AXP2101_CHG_CUR_500MA);
+  pmu.setChargeTargetVoltage(XPOWERS_AXP2101_CHG_VOL_4V2);
+  pmu.enableBattDetection(); pmu.enableBattVoltageMeasure();
 }
 static void onStuck(void *) { stuck = STUCK; esp_restart(); }
 
@@ -141,21 +153,22 @@ static void sendAll() {
   f.close(); LittleFS.remove("/q"); LittleFS.remove("/pos");
 }
 void setup() {
-  Serial.begin(115200);
-  pinMode(EN_12V, OUTPUT); digitalWrite(EN_12V, LOW);
+  Serial.begin(115200); Serial.setTxTimeoutMs(0);     // USB가 안 꽂혀 있어도 멈추지 않게
+  pinMode(EN_12V, OUTPUT); digitalWrite(EN_12V, LOW); gpio_hold_dis((gpio_num_t)EN_12V);
   bool hasPmu = pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, PMU_SDA, PMU_SCL);
   if (stuck == STUCK) { stuck = 0; sleepNow(); }      // 멈췄던 경우: 전원을 끄고 다음 차례까지 쉼
   esp_timer_handle_t h; esp_timer_create_args_t a = {}; a.callback = onStuck;
   if (esp_timer_create(&a, &h) == ESP_OK) esp_timer_start_once(h, 6ULL * 60 * 1000000);
+  if (hasPmu) { powerSetup(); delay(200); }
   LittleFS.begin(true);
 
   Reading r; r.batt = hasPmu && pmu.isBatteryConnect() ? pmu.getBattVoltage() / 1000.0f : NAN; r.rssi = 0;
-  digitalWrite(EN_12V, HIGH); delay(1500);
+  digitalWrite(EN_12V, HIGH); delay(3000);
   Serial2.begin(115200, SERIAL_8N1, RS_RX, RS_TX);
   uint32_t at = millis();
   measureAll(r);
   for (const Ch &c : r.ch) Serial.printf("ch%d %.2f Hz %.0f ohm %.1f C\n", c.c, c.hz, c.ohm, c.tc);
-  Serial2.end(); digitalWrite(EN_12V, LOW);
+  Serial2.end(); pinMode(RS_TX, INPUT); pinMode(RS_RX, INPUT); digitalWrite(EN_12V, LOW); pmu.disableDC5();
 
   uint32_t now = time(nullptr); bool timed = now > MIN_TIME, low = isfinite(r.batt) && r.batt < BATT_MIN;
   if (timed) { r.t = now - (millis() - at) / 1000; }
