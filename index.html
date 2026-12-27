@@ -21156,7 +21156,12 @@ window.addEventListener('load', function(){ setTimeout(injectHamburgers, 300); }
 </script>
 
 <!-- 하단 고정 탭 메뉴 -->
-<div id="bottomNav" style="display:none;position:fixed;left:16px;right:16px;bottom:calc(14px + max(env(safe-area-inset-bottom, 0px), 52px));z-index:999999;background:#fff;border:1px solid #eef1f6;border-radius:26px;box-shadow:0 6px 24px rgba(15,23,42,0.14);padding:10px 6px;font-family:'Noto Sans KR',sans-serif;transition:transform 0.3s ease, opacity 0.3s ease;">
+<style>
+/* 아래 메뉴 줄: 화면 아래쪽에 붙여서(떠 보이지 않게), 넓은 화면(PC)에서는 본문 폭에 맞춰 가운데 */
+#bottomNav{left:10px!important;right:10px!important;bottom:calc(8px + env(safe-area-inset-bottom, 0px))!important}
+@media (min-width:820px){#bottomNav{max-width:740px;margin:0 auto;left:0!important;right:0!important;bottom:12px!important}}
+</style>
+<div id="bottomNav" style="display:none;position:fixed;left:16px;right:16px;bottom:calc(8px + env(safe-area-inset-bottom, 0px));z-index:999999;background:#fff;border:1px solid #eef1f6;border-radius:26px;box-shadow:0 6px 24px rgba(15,23,42,0.14);padding:10px 6px;font-family:'Noto Sans KR',sans-serif;transition:transform 0.3s ease, opacity 0.3s ease;">
   <button onclick="navGo('home')" data-nav="home" style="flex:1;background:none;border:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;cursor:pointer;">
     <span style="font-size:20px;line-height:1;">🏠</span><span style="font-size:11px;font-weight:700;color:#94a3b8;">홈</span>
   </button>
@@ -21191,7 +21196,7 @@ function navHighlight(where){
   });
 }
 document.addEventListener('DOMContentLoaded', function(){
-  try { document.body.style.paddingBottom = '140px'; } catch(e){}
+  try { document.body.style.paddingBottom = '110px'; } catch(e){}
   // 드로어(더보기 메뉴)를 최상위(body)로 빼내어 어느 화면에서든 그 자리에서 열리게 함
   try {
     var ov = document.getElementById('drawerOverlay');
