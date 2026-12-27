@@ -7,7 +7,9 @@
   backups/daily/2026-12-23/원본/...json                            ← 클라우드 문서 원본 그대로
   backups/daily/2026-12-23/파일목록.json                           ← 그날 클라우드에 있던 첨부파일 목록
   backups/files/...                                                ← 사진·도면·직인·서류 (새로 생긴 것만 받아 쌓음, 지우지 않음)
+  보고서폴더/(계측) 공사명 - 시공사/보고서/(N회차)….pdf            ← 앱에서 받은 보고서 파일 (REPORT_DIR)
   backups/backup_log.txt                                           ← 실행 기록
+매일 계측 현장 자료가 클라우드에 제때 올라오는지 살펴, 늦은 현장은 메일로 알립니다(동기화 감시).
 KEEP_DAYS(기본 60)일이 지난 daily 폴더는 자동으로 지웁니다.
 
 비밀키(key.json)는 NAS 안에만 두세요. 이 파일이 있으면 회사 자료를 모두 읽을 수 있습니다.
@@ -43,6 +45,11 @@ SMTP_HOST = os.environ.get("SMTP_HOST", "smtp.daum.net")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "465"))
 MAIL_ON = os.environ.get("MAIL_ON", "all")  # all = 매일 / fail = 실패할 때만 / off
 RUNLOG = []
+WARN = []   # 동기화 감시 경고 (메일 맨 위에)
+# 보고서 보관 폴더 (docker-compose 에서 NAS 공유 폴더를 /reports 로 연결). 연결 안 했으면 backups/계측보고서
+REPORT_DIR = os.environ.get("REPORT_DIR", "/reports")
+# 동기화 감시: 측정 주기(일) + 이 일수가 지나도록 클라우드에 새 자료가 없으면 경고
+SYNC_GRACE = int(os.environ.get("SYNC_GRACE_DAYS", "3"))
 
 # 앱 [백업 복원]이 받는 항목 (index.html SSENC_BACKUP_KEYS 와 같음 — 그 밖의 항목도 함께 넣어 둠)
 FS = "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents/" % PROJECT
@@ -101,6 +108,9 @@ def get_json(s, url, **kw):
         raise RuntimeError("%s → HTTP %s %s" % (url.split("?")[0], r.status_code, r.text[:300]))
 
 
+UPD = {}  # 문서 이름 → 클라우드 마지막 수정 시각
+
+
 def list_docs(s, col):
     docs, tok = {}, None
     while True:
@@ -108,7 +118,9 @@ def list_docs(s, col):
         if tok: p["pageToken"] = tok
         j = get_json(s, FS + urllib.parse.quote(col), params=p)
         for d in j.get("documents") or []:
-            docs[d["name"].rsplit("/", 1)[1]] = {k: val(x) for k, x in (d.get("fields") or {}).items()}
+            nm = d["name"].rsplit("/", 1)[1]
+            docs[nm] = {k: val(x) for k, x in (d.get("fields") or {}).items()}
+            UPD[col + "/" + nm] = d.get("updateTime") or ""
         tok = j.get("nextPageToken")
         if not tok: return docs
 
@@ -160,7 +172,63 @@ def backup_storage(s, day_dir):
         os.replace(dst + ".tmp", dst)
         new += 1
     wjson(os.path.join(day_dir, "파일목록.json"), items)
+    try:
+        keep_reports(items, base)
+    except Exception as e:
+        log("  보고서 폴더 정리 실패: %s" % e)
     return len(items), new
+
+
+RPT = re.compile(r"^sitephotos/[^/]+/rpt__(.+?)__(.+)$")
+
+
+def keep_reports(items, base):
+    """앱에서 받은 보고서(rpt__폴더__파일) → 보고서폴더/폴더/보고서/파일 (같은 크기면 건너뜀, 바뀌었으면 덮어씀)"""
+    root = REPORT_DIR if os.path.isdir(REPORT_DIR) else os.path.join(OUT, "계측보고서")
+    n = 0
+    for it in items:
+        m = RPT.match(it["name"])
+        if not m: continue
+        src = os.path.join(base, *[safe(x) for x in it["name"].split("/") if x not in ("", ".", "..")])
+        if not os.path.exists(src): continue
+        folder, fname = safe(m.group(1)).strip(" ."), safe(m.group(2)).strip(" .")
+        if not folder or not fname or ".." in folder or ".." in fname: continue
+        dst = os.path.join(root, folder, "보고서", fname)
+        if os.path.exists(dst) and os.path.getsize(dst) == os.path.getsize(src): continue
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copyfile(src, dst + ".tmp"); os.replace(dst + ".tmp", dst)
+        log("  보고서 보관: %s/보고서/%s" % (folder, fname)); n += 1
+    if n: log("  보고서 파일 %d개를 %s 에 넣음" % (n, root))
+
+
+def ms_to_dt(v):
+    try:
+        return dt.datetime.fromtimestamp(int(v) / 1000, TZ)
+    except Exception:
+        return None
+
+
+def sync_watch(docs, g):
+    """계측 현장마다: 측정 주기 + SYNC_GRACE 일이 지나도록 클라우드에 새 자료가 없으면 경고"""
+    gd = msr_join(docs, g) or {}
+    idx = gd.get("idx") or {}
+    today = now().date()
+    for sid in idx:
+        d = msr_join(docs, g + "_s_" + sid)
+        if not isinstance(d, dict) or "site" not in d: continue
+        site = d.get("site") or {}
+        if site.get("closed"): continue
+        name = site.get("name") or site.get("title") or sid
+        per = 31 if site.get("rkind") == "month" else int(float(site.get("freq") or 7) or 7)
+        at = ms_to_dt((docs.get(g + "_s_" + sid) or {}).get("at") or idx.get(sid))
+        dev = (docs.get(g + "_s_" + sid) or {}).get("dev") or ""
+        dates = sorted(r.get("date") for r in (d.get("reads") or []) if r.get("date"))
+        last = dates[-1] if dates else None
+        if not at: continue
+        gap = (today - at.date()).days
+        if gap > per + SYNC_GRACE:
+            WARN.append("%s: 클라우드에 %d일째 새 자료 없음 (마지막 저장 %s%s, 마지막 측정일 %s, 측정 주기 %d일)"
+                        % (name, gap, at.strftime("%m-%d %H:%M"), (" · " + dev) if dev else "", last or "없음", per))
 
 
 def prune():
@@ -211,6 +279,11 @@ def run_once(s=None):
             for d in sites:
                 wjson(os.path.join(day, "계측", "현장_" + safe(d[len(g + "_s_"):]) + ".json"), msr_join(docs, d))
             log("  계측 보고서 자료: 현장 %d곳" % len(sites))
+            try:
+                sync_watch(docs, g)
+                log("  동기화 감시: %s" % ("이상 없음" if not WARN else "확인 필요 %d곳" % len(WARN)))
+            except Exception as e:
+                log("  동기화 감시 실패: %s" % e)
     try:
         n, new = backup_storage(s, day)
         log("  첨부파일: 클라우드 %d개, 새로 받은 것 %d개" % (n, new))
@@ -224,13 +297,19 @@ def run_once(s=None):
 def send_mail(ok, ymd):
     if MAIL_ON == "off" or not (MAIL_TO and MAIL_USER and MAIL_PASS):
         return
-    if MAIL_ON == "fail" and ok:
+    if MAIL_ON == "fail" and ok and not WARN:
         return
     import smtplib
     from email.mime.text import MIMEText
     from email.header import Header
-    subj = ("✅ 신성이앤씨 백업 완료 " if ok else "⚠️ 신성이앤씨 백업 실패 ") + ymd
-    body = "\n".join(RUNLOG) + "\n\n백업 위치: NAS 공유 폴더 > docker > ssenc-backup > backups > daily > " + ymd
+    subj = ("✅ 신성이앤씨 백업 완료 " if ok else "⚠️ 신성이앤씨 백업 실패 ") + ymd + (" · 동기화 확인 %d곳" % len(WARN) if WARN else "")
+    head = ""
+    if WARN:
+        head = ("■ 동기화 확인 필요 — 아래 현장은 측정 주기가 지났는데 클라우드에 새 자료가 없습니다.\n"
+                "  측정을 했다면 그 자료가 휴대폰·태블릿에만 있을 수 있습니다. 측정한 기기에서 앱을 열어\n"
+                "  [계측관리] → 관리자 → [☁ 지금 동기화]를 눌러 주세요. (측정을 쉬는 중이면 무시하세요)\n\n  - "
+                + "\n  - ".join(WARN) + "\n\n")
+    body = head + "\n".join(RUNLOG) + "\n\n백업 위치: NAS 공유 폴더 > docker > ssenc-backup > backups > daily > " + ymd
     m = MIMEText(body, "plain", "utf-8")
     m["Subject"] = Header(subj, "utf-8")
     m["From"] = MAIL_USER
@@ -258,6 +337,7 @@ def send_mail(ok, ymd):
 
 def run_and_report():
     del RUNLOG[:]
+    del WARN[:]
     ymd = now().strftime("%Y-%m-%d")
     ok = True
     try:

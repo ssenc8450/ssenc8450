@@ -11,11 +11,15 @@ services:
       BACKUP_MINUTE: "0"
       KEEP_DAYS: "60"        # 60일치 보관
       RUN_ON_START: "1"      # 켤 때 한 번 바로 백업 (확인용, 확인 끝나면 "0" 으로)
-      MAIL_ON: "all"         # 알림 메일: all = 매일 / fail = 실패할 때만 / off = 안 보냄
+      MAIL_ON: "all"         # 알림 메일: all = 매일 / fail = 실패·동기화 경고 때만 / off = 안 보냄
+      SYNC_GRACE_DAYS: "3"   # 동기화 감시: 측정 주기 + 3일 동안 클라우드에 새 자료가 없으면 메일로 알림
     env_file:
       - ./mail.env           # 메일 주소·앱 비밀번호 (NAS 안에만 둘 것)
     volumes:
       - ./backup.py:/app/backup.py:ro
       - ./key.json:/app/key.json:ro
       - ./backups:/backup
+      # 보고서 보관 폴더: 앱에서 받은 보고서를 「(계측) 공사명 - 시공사/보고서」에 넣을 NAS 공유 폴더.
+      # 왼쪽을 실제 폴더 경로로 바꾸세요(설치방법 '보고서 자동 보관' 참고). 이 줄이 없으면 backups/계측보고서 에 넣습니다.
+      - /volume1/계측보고서:/reports
     command: sh -c "pip install -q --no-cache-dir --root-user-action=ignore google-auth requests && python -u /app/backup.py"
