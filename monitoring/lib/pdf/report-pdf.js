@@ -390,7 +390,15 @@ class Renderer {
   }
   async image(el, s) {
     const src = el.currentSrc || el.src; if (!src) return;
-    const im = await this.embed(src); if (!im) return;
+    let im = await this.embed(src);
+    if (!im && el.complete && el.naturalWidth) {   /* 주소로 못 읽으면 화면에 뜬 그림을 옮겨 그려 봄 */
+      try {
+        const c = document.createElement('canvas'); c.width = el.naturalWidth; c.height = el.naturalHeight;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(el, 0, 0);
+        const url = c.toDataURL('image/jpeg', 0.9); im = await this.pdf.embedJpg(Uint8Array.from(atob(url.split(',')[1]), x => x.charCodeAt(0)));
+      } catch (e) { console.warn('PDF 그림 실패(화면 그림)', src.slice(0, 60), e); }
+    }
+    if (!im) { (this.o.onMissImg || (() => { }))(src); return; }
     const r = el.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return;
     const bl = parseFloat(s.borderLeftWidth) || 0, bt = parseFloat(s.borderTopWidth) || 0, pl = parseFloat(s.paddingLeft) || 0, ptp = parseFloat(s.paddingTop) || 0;
     const bx = r.left + bl + pl, by = r.top + bt + ptp, bw = r.width - bl - pl - (parseFloat(s.borderRightWidth) || 0) - (parseFloat(s.paddingRight) || 0), bh = r.height - bt - ptp - (parseFloat(s.borderBottomWidth) || 0) - (parseFloat(s.paddingBottom) || 0);

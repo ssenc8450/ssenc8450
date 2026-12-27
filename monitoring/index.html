@@ -2858,10 +2858,14 @@ async function osmMap(g){const lat=+(g.clat??g.lat),lng=+(g.clng??g.lng),key=[la
 async function rPdf(){rSave();if(!rGate())return;const site=curSite();try{const u8=await pdfMake(site);download(rName(site,'pdf'),u8,'application/pdf');toast('PDF 저장');}catch(e){console.error(e);alert('PDF를 만들지 못했습니다: '+(e&&e.message||e));}}
 async function pdfMake(site){toast('PDF 만드는 중…');let back=null;await planRot(site);
   try{const g=site.mapGeo;
-    if(g&&!g.baked&&site.mapImg&&g.lat!=null){toast('위치도 지도 그림 만드는 중…');
-      try{const o=await osmMap(g),g2=Object.assign({},g,{mx:o.mx,my:o.my});const img=await mapBake(o.img,g2,mapLabel(site,g));
-        back=[site.mapImg,site.mapGeo];site.mapImg=img;site.mapGeo=Object.assign(g2,{baked:1});}
-      catch(e){console.warn('위치도 변환 실패',e);alert('위치도 지도를 PDF에 넣지 못했습니다(인터넷 연결 확인).\n위치도를 캡처 이미지로 올리면 PDF에 들어갑니다. 나머지는 그대로 만듭니다.');}}
+    /* 위치도가 그림 데이터가 아니면(카카오 지도 주소 등) PDF에 못 들어가므로 먼저 그림으로 바꿈:
+       ① 카카오 지도 그림 그대로 합성 ② 카카오맵 타일로 다시 그림 (①②는 성공하면 저장해 다음부터 바로 씀) ③ OpenStreetMap 지도 */
+    if(site.mapImg&&(g&&!g.baked||!/^data:/.test(site.mapImg))){toast('위치도 지도 그림 만드는 중…');
+      let ok=false;
+      try{if(g&&!g.baked)ok=await mapToData(site);else{const r=await fetch(site.mapImg);if(r.ok){const b=await r.blob();site.mapImg=await new Promise(k=>{const fr=new FileReader();fr.onload=()=>k(fr.result);fr.readAsDataURL(b);});save();ok=true;}}}catch(e){console.warn('위치도 변환 실패(카카오)',e);}
+      if(!ok&&g&&g.lat!=null){try{const o=await osmMap(g),g2=Object.assign({},g,{mx:o.mx,my:o.my});const img=await mapBake(o.img,g2,mapLabel(site,g));
+        back=[site.mapImg,site.mapGeo];site.mapImg=img;site.mapGeo=Object.assign(g2,{baked:1});ok=true;}catch(e){console.warn('위치도 변환 실패(OSM)',e);}}
+      if(!ok)alert('위치도 지도를 PDF에 넣지 못했습니다(인터넷 연결 확인).\n[보고서] 탭 위치도 칸에서 [🗺 카카오맵]으로 다시 저장하거나, 지도 캡처 사진을 [사진 선택]으로 올리면 들어갑니다. 나머지는 그대로 만듭니다.');}
     const u8=await reportPdf(site,(i,n)=>{if(i===n||i%5===0)toast(`PDF 만드는 중… ${i}/${n}쪽`);});
     if(back){site.mapImg=back[0];site.mapGeo=back[1];back=null;}
     return u8;}
