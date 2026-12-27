@@ -138,8 +138,8 @@ if ('serviceWorker' in navigator) {
 #drawerPanel { padding-top:max(16px, calc(env(safe-area-inset-top) + 12px)) !important; padding-bottom:max(40px, calc(env(safe-area-inset-bottom) + 40px)) !important; }
 #quickMenuPanel { padding-top:env(safe-area-inset-top); padding-bottom:max(20px, calc(env(safe-area-inset-bottom) + 20px)); box-sizing:border-box; }
 @media (display-mode: fullscreen), (display-mode: standalone) {
-  #drawerPanel { padding-top:max(38px, calc(env(safe-area-inset-top) + 12px)) !important; padding-bottom:max(90px, calc(env(safe-area-inset-bottom) + 40px)) !important; }
-  #quickMenuPanel { padding-top:max(30px, env(safe-area-inset-top)) !important; padding-bottom:max(70px, calc(env(safe-area-inset-bottom) + 20px)) !important; }
+  #drawerPanel { padding-top:max(16px, calc(env(safe-area-inset-top) + 12px)) !important; padding-bottom:max(90px, calc(env(safe-area-inset-bottom) + 40px)) !important; }
+  #quickMenuPanel { padding-top:env(safe-area-inset-top) !important; padding-bottom:max(70px, calc(env(safe-area-inset-bottom) + 20px)) !important; }
 }
 #drawerPanel .menu-btns,
 #menuScreen #drawerPanel .menu-btns {
@@ -353,9 +353,9 @@ input, select, textarea { transition: border-color 0.15s ease, background 0.15s 
     /* 홈화면 앱(전체화면)으로 실행하면 화면이 휴대폰 상단 상태바 밑까지 그려짐.
        기기가 상태바 높이를 알려주지 않는 경우(삼성 인터넷 등)를 대비해 최소 여백 확보 */
     @media (display-mode: fullscreen), (display-mode: standalone) {
-      .app-back-bar { padding-top:max(32px, env(safe-area-inset-top)) !important; }
-      #msrHead { padding-top:max(34px, calc(env(safe-area-inset-top) + 8px)) !important; }
-      #menuTopBar { padding-top:max(36px, calc(14px + env(safe-area-inset-top))) !important; }
+      .app-back-bar { padding-top:max(8px, env(safe-area-inset-top)) !important; }
+      #msrHead { padding-top:calc(env(safe-area-inset-top) + 8px) !important; }
+      #menuTopBar { padding-top:calc(14px + env(safe-area-inset-top)) !important; }
     }
 
     .page { display:flex; flex-direction:column; min-height:100dvh; max-width:760px; margin:0 auto; }
@@ -21554,7 +21554,7 @@ document.addEventListener('DOMContentLoaded', function(){
     if(!m){
       m = document.createElement('div');
       m.id = 'siteProfitModal';
-      var st=document.createElement('style'); st.textContent='@media (display-mode: fullscreen), (display-mode: standalone){ .sp-head{ padding-top:max(32px, env(safe-area-inset-top)) !important; } }'; document.head.appendChild(st);
+      var st=document.createElement('style'); st.textContent='@media (display-mode: fullscreen), (display-mode: standalone){ .sp-head{ padding-top:max(10px, env(safe-area-inset-top)) !important; } }'; document.head.appendChild(st);
       m.style.cssText = 'position:fixed;inset:0;z-index:999999;background:#f1f5f9;overflow-y:auto;font-family:\'Noto Sans KR\',sans-serif;';
       document.body.appendChild(m);
     }
@@ -21988,7 +21988,7 @@ document.addEventListener('DOMContentLoaded', function(){
   var css = document.createElement('style');
   css.textContent = '.quick-menu-btn{position:relative;}'
     + '.quick-menu-btn::after{content:"";position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:var(--sync-dot,transparent);box-shadow:0 0 0 2px #0d1b2a;}';
-  css.textContent += '@media (display-mode: fullscreen), (display-mode: standalone){ .sp-head{ padding-top:max(32px, env(safe-area-inset-top)) !important; } }';
+  css.textContent += '@media (display-mode: fullscreen), (display-mode: standalone){ .sp-head{ padding-top:max(10px, env(safe-area-inset-top)) !important; } }';
   document.head.appendChild(css);
 
   function paint(){
@@ -22381,7 +22381,7 @@ document.addEventListener('DOMContentLoaded', function(){
   </div>
 </div>
 <style>
-@media (display-mode: fullscreen), (display-mode: standalone){ #cashModal .sp-head{ padding-top:max(32px, env(safe-area-inset-top)) !important; } }
+@media (display-mode: fullscreen), (display-mode: standalone){ #cashModal .sp-head{ padding-top:max(10px, env(safe-area-inset-top)) !important; } }
 #cashModal .cs-card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px;margin-bottom:12px;}
 #cashModal .cs-lb{display:block;font-size:11px;font-weight:700;color:#64748b;margin-bottom:4px;}
 #cashModal .cs-in{width:100%;box-sizing:border-box;padding:10px 11px;border:1.5px solid #e2e8f0;border-radius:9px;font-size:14px;font-family:'Noto Sans KR',sans-serif;background:#fff;color:#0f172a;outline:none;min-width:0;}
@@ -22709,7 +22709,7 @@ function __xsToast(m){ try{ if(typeof showQToast==='function') showQToast(m); }c
       + '#docModal .di:first-of-type{border-top:none;}'
       + '#docModal .dth{width:52px;height:52px;flex:0 0 52px;border-radius:8px;background:#f1f5f9 center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:22px;cursor:pointer;border:1px solid #e2e8f0;}'
       + '#docModal .dm{flex:0 0 auto !important;width:auto !important;min-width:0 !important;margin:0 !important;padding:6px 8px !important;border:1px solid #e2e8f0 !important;border-radius:7px !important;background:#fff !important;font-size:12px !important;cursor:pointer;box-shadow:none !important;}'
-      + '@media (display-mode: fullscreen), (display-mode: standalone){ #docModal .sp-head{ padding-top:max(32px, env(safe-area-inset-top)) !important; } }';
+      + '@media (display-mode: fullscreen), (display-mode: standalone){ #docModal .sp-head{ padding-top:max(10px, env(safe-area-inset-top)) !important; } }';
     document.head.appendChild(st);
   }
 
@@ -23416,7 +23416,7 @@ window.yearEndExport = function(){
         + '<div id="al-list" style="flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:6px 10px 30px;"></div>';
       document.body.appendChild(m);
       var st = document.createElement('style');
-      st.textContent = '@media (display-mode: fullscreen), (display-mode: standalone){ #actLogModal .sp-head{ padding-top:max(32px, env(safe-area-inset-top)) !important; } }'
+      st.textContent = '@media (display-mode: fullscreen), (display-mode: standalone){ #actLogModal .sp-head{ padding-top:max(10px, env(safe-area-inset-top)) !important; } }'
         + '#actLogModal .ar{background:#fff;border:1px solid #e8edf3;border-radius:10px;padding:8px 10px;margin-top:6px;font-size:12.5px;line-height:1.45;}'
         + '#actLogModal .ar .m{font-size:11px;color:#64748b;display:flex;flex-wrap:wrap;gap:4px 8px;}'
         + '#actLogModal .k{display:inline-block;padding:1px 6px;border-radius:5px;font-size:10.5px;font-weight:800;}';
