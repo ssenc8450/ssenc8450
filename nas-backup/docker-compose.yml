@@ -19,7 +19,7 @@ services:
       - ./backup.py:/app/backup.py:ro
       - ./key.json:/app/key.json:ro
       - ./backups:/backup
-      # 보고서 보관 폴더: 앱에서 받은 보고서를 「(계측) 공사명 - 시공사/보고서」에 넣을 NAS 공유 폴더.
-      # 왼쪽을 실제 폴더 경로로 바꾸세요(설치방법 '보고서 자동 보관' 참고). 이 줄이 없으면 backups/계측보고서 에 넣습니다.
-      - /volume1/계측보고서:/reports
+      # (선택) 보고서를 다른 공유 폴더에 넣으려면 아래 줄 맨 앞 # 를 지우고 왼쪽을 그 폴더 경로로 바꾸세요.
+      # 그대로 두면 backups/계측보고서 에 넣습니다.
+      # - /volume1/계측보고서:/reports
     command: sh -c "pip install -q --no-cache-dir --root-user-action=ignore google-auth requests && python -u /app/backup.py"
