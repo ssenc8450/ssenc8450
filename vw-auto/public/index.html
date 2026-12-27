@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>진동현 자동계측</title><meta name="theme-color" content="#12372f">
+<style>
+:root{--ink:#14211e;--sub:#5a6864;--bg:#f3f5f4;--line:#d5dcd9;--deep:#12372f;--go:#0b6b54;--amber:#ffc83d;--bad:#a92c17;--s1:#257de0}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;word-break:keep-all;overflow-wrap:break-word}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+header{background:var(--deep);color:#fff;padding:12px 16px}header>div{max-width:900px;margin:auto;display:flex;gap:10px;align-items:center}h1{font-size:18px;margin:0;flex:1}header .b{background:none;color:#fff;border-color:#5f8a7e}
+main{max-width:900px;margin:auto;padding:16px 16px 60px}h2{font-size:18px;margin:28px 0 6px}h2:first-child{margin-top:0}h3{font-size:16px;margin:0}
+.m{color:var(--sub);font-size:14px}.b{background:#fff;border:1px solid #aebbb6;border-radius:8px;padding:8px 14px;min-height:44px}.b.p{background:var(--go);border-color:var(--go);color:#fff;font-weight:700}.b.d{color:var(--bad)}
+.r{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.g{flex:1}
+.demo{background:var(--amber);padding:8px 16px;text-align:center;font-size:14px}
+.al{background:#fff;border-left:5px solid var(--bad);padding:10px 12px;margin:8px 0;display:flex;gap:10px;align-items:center}
+.lg{background:#fff;border:1px solid var(--line);border-radius:10px;margin:10px 0;overflow:hidden}.lh{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line)}
+.sn{display:flex;width:100%;gap:12px;align-items:center;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:11px 14px;min-height:58px}.sn:last-child{border:0}.sn small{display:block;color:var(--sub);font-size:13px}.sn .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}.sn .v small{font-weight:400}
+.st{flex:none;width:74px;text-align:center;border-radius:6px;padding:3px 0;font-size:13px;font-weight:700;background:#e6ece9}.l0{background:#d9efe6;color:#0b5541}.l1{background:#fff1c7;color:#5c4300}.l2{background:#ffd9b8;color:#6b2f00}.l3{background:var(--bad);color:#fff}
+dialog{border:0;border-radius:14px;padding:18px;width:min(720px,96vw);max-height:94vh;overflow:auto;color:var(--ink)}dialog::backdrop{background:#0009}
+label{display:block;font-size:14px;color:var(--sub)}input,select{display:block;width:100%;padding:9px;border:1px solid #aebbb6;border-radius:8px;background:#fff;font-size:16px;color:var(--ink);min-height:44px}.f{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.f .w{grid-column:1/-1}.lm{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tw{overflow:auto;max-height:260px}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{color:var(--sub);position:sticky;top:0;background:#fff}th:first-child,td:first-child{text-align:left}
+#ch{position:relative;margin:10px 0}#ch svg{display:block;width:100%;touch-action:pan-y}#tip{position:absolute;top:0;background:var(--ink);color:#fff;font-size:13px;padding:5px 9px;border-radius:6px;pointer-events:none;display:none;white-space:nowrap}
+code{background:#eef2f0;padding:8px;display:block;word-break:break-all;border-radius:6px;margin:8px 0}
+</style>
+</head>
+<body>
+<div class="demo" id="demo" hidden>가상 데이터로 보여주는 연습 화면입니다. 실제 측정값이 아닙니다.</div>
+<header><div><h1>진동현 자동계측</h1><span id="who"></span></div></header><main id="main"></main><dialog id="dlg"></dialog>
+<script src="core.js"></script>
+<script>
+'use strict';
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),TY={SG:'변형률계',L:'하중계',X:'간극수압계·기타'};
+const f=(v,d=2)=>v==null||!isFinite(v)?'-':Number(v).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d}),uid=()=>Math.random().toString(36).slice(2,10);
+const tm=t=>new Date(t*1000).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}),unit=s=>s.type==='SG'?'MPa':s.unit||'kN',LV=['정상','1차 초과','2차 초과','3차 초과'];
+const num=s=>{s=String(s??'').trim().replace(/,/g,'');return s===''?null:Number(s);};
+let S={loggers:[],alerts:[]},B=null,det=null,days=7,seq=0;
+
+/* ---------- 자료: 가상 / Firebase ---------- */
+function demoStore(){const now=Math.floor(Date.now()/1000/3600)*3600,N=30*24,hist={A:[],B:[]};let q=7;const rnd=()=>(q=q*16807%2147483647)/2147483647-.5;
+  for(let i=N;i>=0;i--){const p=(N-i)/N,T=5+6*Math.sin((i%24)/24*6.283),ch={};[[1,850,58],[2,910,24],[3,790,8]].forEach(([c,h,d])=>ch[c]={hz:+(h+d*p*p+rnd()*1.2).toFixed(1),tp:+T.toFixed(1)});[4,5,6].forEach(c=>ch[c]={hz:+(2450-30*p+c+rnd()).toFixed(1),tp:+T.toFixed(1)});hist.A.push({t:now-i*3600,ch,batt:+(4.1-.15*p).toFixed(2),rssi:-83});if(i>9)hist.B.push({t:now-i*3600,ch:{1:{hz:+(1010+6*p+rnd()).toFixed(1),tp:4}},batt:3.6,rssi:-109});}
+  const sg=(id,no,c,r0,loc)=>({id,no,loc,type:'SG',ch:[c],r0,k:null,e:null,lim:[60,80,100]});
+  const L=[{id:'DEMO-01',name:'1단 버팀보',site:'연습 현장',every:3600,sensors:[sg('a','SG1-1',1,850,'북측'),sg('b','SG1-2',2,910,'동측'),sg('c','SG1-3',3,790,'남측'),{id:'d',no:'L-1',loc:'앵커 1단',type:'L',ch:[4,5,6],r0:6027,k:1.2,unit:'kN',lim:[200,260,320]}],last:hist.A.at(-1),seen:now},{id:'DEMO-02',name:'2단 버팀보',site:'연습 현장',every:3600,sensors:[sg('a','SG2-1',1,1010,'지하 신호 약함')],last:hist.B.at(-1),seen:hist.B.at(-1).t,lost:true}];
+  const v=VW.value(L[0].sensors[0],L[0].last.ch),al=[{id:'1',t:now-26*3600,dev:'DEMO-01',kind:'over',no:'SG1-1',lv:VW.level(L[0].sensors[0],v),v,unit:'MPa'},{id:'2',t:L[1].seen,dev:'DEMO-02',kind:'lost'}];
+  return {demo:true,start(){S.loggers=L;S.alerts=al;render();},async hist(id,d){return (id==='DEMO-01'?hist.A:id==='DEMO-02'?hist.B:[]).filter(r=>r.t>now-d*86400);},async save(id,o){const x=S.loggers.find(l=>l.id===id);x?Object.assign(x,o):S.loggers.push({id,...o});render();},async done(id){S.alerts=S.alerts.filter(a=>a.id!==id);render();},async key(){return '연습 화면에서는 비밀키를 만들지 않습니다';}};}
+function fireStore(cfg,emu){const app=FB.initializeApp(cfg),au=FB.getAuth(app),db=FB.getFirestore(app),fn=FB.getFunctions(app,'asia-northeast3');let off=[];
+  if(emu){FB.connectAuthEmulator(au,'http://127.0.0.1:9099',{disableWarnings:true});FB.connectFirestoreEmulator(db,'127.0.0.1',8080);FB.connectFunctionsEmulator(fn,'127.0.0.1',5001);window.testLogin=t=>FB.signInWithCredential(au,FB.GoogleAuthProvider.credential(t));}
+  const bad=e=>{$('#main').innerHTML=`<h2>자료를 볼 수 없습니다</h2><p>${e.code==='permission-denied'?'이 구글 계정은 아직 등록되지 않았습니다. 설치방법의 「볼 수 있는 사람 등록」을 확인하세요.':esc(e.message)}</p>`;};
+  return {start(){FB.onAuthStateChanged(au,u=>{off.forEach(x=>x());off=[];S={loggers:[],alerts:[]};$('#who').innerHTML=u?'<button class="b" onclick="B.out()">로그아웃</button>':'';if(!u){$('#main').innerHTML='<h2>로그인이 필요합니다</h2><button class="b p" onclick="B.login()">구글로 로그인</button>';return;}
+      off=[FB.onSnapshot(FB.collection(db,'loggers'),q=>{S.loggers=q.docs.map(d=>({id:d.id,...d.data()}));render();},bad),FB.onSnapshot(FB.query(FB.collection(db,'alerts'),FB.where('done','==',false),FB.limit(100)),q=>{S.alerts=q.docs.map(d=>({id:d.id,...d.data()}));render();},()=>{})];});},
+    login:()=>FB.signInWithPopup(au,new FB.GoogleAuthProvider()).catch(e=>alert('로그인하지 못했습니다: '+e.message)),out:()=>FB.signOut(au),
+    async hist(id,d){const q=await FB.getDocs(FB.query(FB.collection(db,'loggers',id,'reads'),FB.where('t','>',Math.floor(Date.now()/1000)-d*86400),FB.orderBy('t')));return q.docs.map(x=>x.data());},
+    save:(id,o)=>FB.setDoc(FB.doc(db,'loggers',id),o,{merge:true}),done:id=>FB.updateDoc(FB.doc(db,'alerts',id),{done:true}),key:async id=>(await FB.httpsCallable(fn,'newKey')({dev:id})).data.secret};}
+
+/* ---------- 화면 ---------- */
+function render(){const L=[...S.loggers].sort((a,b)=>(a.site||'').localeCompare(b.site||'','ko')||a.id.localeCompare(b.id,'ko',{numeric:true}));let h='';
+  if(S.alerts.length)h+=`<h2>확인할 알림 ${S.alerts.length}건</h2>`+[...S.alerts].sort((a,b)=>b.t-a.t).map(a=>`<div class="al"><div class="g"><b>${a.kind==='lost'?`${esc(name(a.dev))} 통신 끊김`:`${esc(a.no)} ${LV[a.lv]}`}</b><div class="m">${a.kind==='lost'?`마지막 수신 ${tm(a.t)}`:`${f(a.v)} ${esc(a.unit)} · ${tm(a.t)}`}</div></div><button class="b" onclick="act(B.done('${esc(a.id)}'))">확인함</button></div>`).join('');
+  let site=null;L.forEach(l=>{if(l.site!==site){site=l.site;h+=`<h2>${esc(site||'현장 미지정')}</h2>`;}const x=l.last;
+    h+=`<div class="lg"><div class="lh"><div class="g"><h3>${esc(l.name||l.id)}</h3><div class="m">${x?`${tm(x.t)} 측정 · 배터리 ${x.batt==null?'-':x.batt+'V'} · 신호 ${x.rssi==null?'-':x.rssi+'dBm'}`:'아직 받은 값 없음'}${l.lost?' · <b style="color:var(--bad)">통신 끊김</b>':''}</div></div><button class="b" onclick="edL('${esc(l.id)}')">설정</button></div>`+
+    ((l.sensors||[]).map(s=>{const v=x?VW.value(s,x.ch):null,n=VW.level(s,v),hz=x?VW.hzOf(s,x.ch):[];const no=!x?'대기':hz.some(q=>q==null)?'측정 실패':s.r0==null?'초기값 없음':'계산 불가';
+      return `<button class="sn" onclick="open1('${esc(l.id)}','${esc(s.id)}')"><span class="st ${l.lost&&!n?'':'l'+(n??'')}">${n==null?no:l.lost&&!n?'끊김':LV[n]}</span><span class="g"><b>${esc(s.no)}</b><small>${TY[s.type]}${s.loc?' · '+esc(s.loc):''}</small></span><span class="v">${v==null?'-':f(v)+' '+esc(unit(s))}<small>${hz.map(q=>q==null?'-':f(q,1)).join(' / ')} Hz</small></span></button>`;}).join('')||'<p class="m" style="padding:0 14px">설정에서 계측기를 넣어 주세요.</p>')+'</div>';});
+  $('#main').innerHTML=(h||'<h2>로거가 없습니다</h2><p>로거를 등록하고 비밀키를 만들면 값이 들어오기 시작합니다.</p>')+'<p><button class="b p" onclick="edL()">＋ 로거 등록</button></p>';}
+const lo=id=>S.loggers.find(l=>l.id===id),name=id=>lo(id)?.name||id;
+async function act(p){try{return await p;}catch(e){alert('처리하지 못했습니다: '+(e.message||e));throw e;}}
+function dlg(h){$('#dlg').innerHTML=h;if(!$('#dlg').open)$('#dlg').showModal();}const shut=()=>$('#dlg').close();
+$('#dlg').addEventListener('close',()=>{det=null;});
+
+async function open1(id,sid){const l=lo(id),s=l.sensors.find(x=>x.id===sid),me=++seq;det={id,sid,me};dlg('<p>불러오는 중…</p>');let R;try{R=await act(B.hist(id,days));}catch(e){shut();return;}if(!det||det.me!==me)return;
+  det.s=s;det.P=R.map(r=>({t:r.t,v:VW.value(s,r.ch),hz:VW.hzOf(s,r.ch),tp:r.ch[s.ch[0]]?.tp}));const n=det.P.filter(p=>p.v==null).length;
+  dlg(`<div class="r"><div class="g"><h2 style="margin:0">${esc(s.no)}</h2><div class="m">${TY[s.type]}${s.loc?' · '+esc(s.loc):''}</div></div><button class="b" onclick="shut()">닫기</button></div>
+   <div class="r" style="margin-top:10px"><select style="width:auto" aria-label="기간" onchange="days=+this.value;open1('${esc(id)}','${esc(sid)}')">${[1,7,30,90].map(d=>`<option value="${d}"${d===days?' selected':''}>최근 ${d}일</option>`).join('')}</select><button class="b" onclick="csv()">엑셀용 CSV 받기</button></div>
+   ${B.demo?'<div class="m">가상 데이터</div>':''}<div id="ch"></div>${n?`<p class="m">값을 계산하지 못한 측정 ${n}건은 그래프에서 비워 두었습니다.</p>`:''}
+   <div class="tw"><table><tr><th>측정 시각</th><th>Hz</th><th>${esc(unit(s))}</th><th>온도 ℃</th></tr>${[...det.P].reverse().slice(0,300).map(p=>`<tr><td>${tm(p.t)}</td><td>${p.hz.map(q=>q==null?'-':f(q,1)).join(' / ')}</td><td>${f(p.v)}</td><td>${p.tp??'-'}</td></tr>`).join('')}</table></div>`);chart();}
+function ticks(a,b,n){const r=(b-a)/n,m=10**Math.floor(Math.log10(r)),s=[1,2,5,10].map(x=>x*m).find(x=>x>=r),o=[];for(let v=Math.ceil(a/s)*s;v<=b+1e-9;v+=s)o.push(+v.toFixed(8));return o;}
+/* 한 계측기 = 선 하나. 관리기준은 점선과 글자로 표시 */
+function chart(){const P=det.P,s=det.s,V=P.filter(p=>p.v!=null),el=$('#ch');if(V.length<2){el.innerHTML='<p>그래프로 그릴 값이 아직 부족합니다.</p>';return;}
+  const W=Math.max(300,el.clientWidth),H=260,l=48,r=52,t=12,b=26,vs=V.map(p=>p.v);let lo_=Math.min(0,...vs),hi=Math.max(0,...vs);const span=hi-lo_||1;
+  const lim=(s.lim||[]).flatMap((x,i)=>x==null?[]:[[x,i+1],[-x,i+1]]).filter(([x])=>x>lo_-span*.35&&x<hi+span*.35);lim.forEach(([x])=>{lo_=Math.min(lo_,x);hi=Math.max(hi,x);});const pad=(hi-lo_||1)*.06;lo_-=pad;hi+=pad;
+  const t0=P[0].t,t1=P.at(-1).t,X=x=>l+(x-t0)/(t1-t0||1)*(W-l-r),Y=v=>t+(hi-v)/(hi-lo_)*(H-t-b),gap=(lo(det.id)?.every||3600)*3.5;let d='',pt=null;
+  P.forEach(p=>{if(p.v==null){pt=null;return;}d+=(pt!=null&&p.t-pt<gap?'L':'M')+X(p.t).toFixed(1)+' '+Y(p.v).toFixed(1);pt=p.t;});const tk=ticks(lo_,hi,5),nx=W<480?3:5;
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(s.no)} 변화 그래프, 아래 표에 같은 값이 있습니다"><g font-size="12" fill="#5a6864">${tk.map(v=>`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?'#8b9994':'#e3e8e6'}"/><text x="${l-6}" y="${Y(v)+4}" text-anchor="end">${+v.toFixed(4)}</text>`).join('')}${Array.from({length:nx},(_,i)=>t0+(t1-t0)*i/(nx-1)).map((x,i)=>`<text x="${X(x)}" y="${H-6}" text-anchor="${i===0?'start':i===nx-1?'end':'middle'}">${days===1?tm(x).split(' ').pop():new Date(x*1000).toLocaleDateString('ko-KR',{month:'numeric',day:'numeric'})}</text>`).join('')}${lim.map(([x,i])=>`<line x1="${l}" x2="${W-r}" y1="${Y(x)}" y2="${Y(x)}" stroke="#a92c17" stroke-dasharray="5 4"/><text x="${W-r+5}" y="${Y(x)+4}">${i}차</text>`).join('')}</g><path d="${d}" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><g id="cur" visibility="hidden"><line y1="${t}" y2="${H-b}" stroke="#5a6864"/><circle r="5" fill="var(--s1)" stroke="#fff" stroke-width="2"/></g></svg><div id="tip"></div>`;
+  const g=$('#cur'),tip=$('#tip'),sv=el.firstChild;sv.onpointermove=sv.onpointerdown=e=>{const bx=sv.getBoundingClientRect(),x=(e.clientX-bx.left)*W/bx.width,p=V.reduce((a,q)=>Math.abs(X(q.t)-x)<Math.abs(X(a.t)-x)?q:a),cx=X(p.t);g.setAttribute('visibility','visible');g.children[0].setAttribute('x1',cx);g.children[0].setAttribute('x2',cx);g.children[1].setAttribute('cx',cx);g.children[1].setAttribute('cy',Y(p.v));tip.style.display='block';tip.textContent=`${tm(p.t)}  ${f(p.v)} ${unit(s)}`;tip.style.left=Math.min(Math.max(0,cx-tip.offsetWidth/2),W-tip.offsetWidth)+'px';};sv.onpointerleave=()=>{g.setAttribute('visibility','hidden');tip.style.display='none';};}
+function csv(){const s=det.s,q=v=>'"'+String(v??'').replace(/^[=+@]/,"'$&").replace(/"/g,'""')+'"',D=new Date(),n=s.ch.length;const R=[['계측기','측정시각',...s.ch.map((_,i)=>n>1?`Hz ${i+1}`:'Hz'),'값','단위','온도(℃)'],...det.P.map(p=>[s.no,new Date(p.t*1000).toLocaleString('sv-SE').slice(0,16),...p.hz,p.v==null?'':+p.v.toFixed(3),unit(s),p.tp])];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+R.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv'}));a.download=`자동계측_${s.no.replace(/[\\/:*?"<>|]/g,'_')}_${D.toLocaleDateString('sv-SE')}.csv`;document.body.append(a);a.click();a.remove();}
+
+/* ---------- 설정 ---------- */
+function edL(id){const l=lo(id)||{};dlg(`<h2>${id?esc(l.name||id)+' 설정':'로거 등록'}</h2><form onsubmit="event.preventDefault();svL(${id?`'${esc(id)}'`:''})"><div class="f"><label>로거 ID<input id="li" required pattern="[A-Za-z0-9_\\-]{3,40}" title="영문·숫자 3자 이상" value="${esc(id)}" ${id?'disabled':'placeholder="LOG-01"'}></label><label>이름<input id="ln" value="${esc(l.name)}"></label><label>현장<input id="ls" required value="${esc(l.site)}"></label><label>측정 간격<select id="le">${[[600,'10분'],[3600,'1시간'],[21600,'6시간'],[43200,'12시간'],[86400,'하루']].map(([v,t])=>`<option value="${v}"${v===(l.every||3600)?' selected':''}>${t}</option>`).join('')}</select></label></div><p class="m">간격이 길수록 배터리가 오래 갑니다. 바꾼 간격은 로거가 다음에 접속할 때 적용됩니다.</p><div class="r"><button class="b p">저장</button><button type="button" class="b" onclick="shut()">닫기</button></div></form>
+   ${id?`<h2>계측기</h2>${(l.sensors||[]).map(s=>`<button class="sn" onclick="edS('${esc(id)}','${esc(s.id)}')"><span class="g"><b>${esc(s.no)}</b><small>${TY[s.type]} · 채널 ${s.ch.join(', ')}</small></span><span class="m">고치기</span></button>`).join('')}<p><button class="b" onclick="edS('${esc(id)}')">＋ 계측기 넣기</button></p><h2>로거 비밀키</h2><p class="m">로거 프로그램에 넣는 암호입니다. 새로 만들면 이전 키는 바로 못 쓰게 됩니다.</p><button class="b" onclick="mk('${esc(id)}')">비밀키 만들기</button><div id="kk"></div>`:''}`);}
+async function svL(id){const isNew=!id;id=id||$('#li').value.trim();if(isNew&&lo(id)){alert('이미 있는 로거 ID입니다');return;}const o={name:$('#ln').value.trim(),site:$('#ls').value.trim(),every:+$('#le').value};if(isNew)o.sensors=[];await act(B.save(id,o));isNew?edL(id):shut();}
+async function mk(id){if(!B.demo&&!confirm('새 비밀키를 만들까요? 이전 키를 넣은 로거는 전송이 막힙니다.'))return;const k=await act(B.key(id));$('#kk').innerHTML=`<code>${esc(k)}</code><p class="m">이 창을 닫으면 다시 볼 수 없습니다. 다른 사람에게 보내지 마세요.</p>`;}
+function edS(id,sid){const l=lo(id),s=(l.sensors||[]).find(x=>x.id===sid)||{type:'SG',ch:[],lim:[]},SG=s.type==='SG',b=sid&&l.last?VW.base(s,l.last.ch):null;
+  dlg(`<h2>${sid?esc(s.no):'계측기 넣기'}</h2><form onsubmit="event.preventDefault();svS('${esc(id)}','${esc(sid)}')"><div class="f"><label>번호<input id="sn" required value="${esc(s.no)}"></label><label>종류<select id="st" onchange="hint()">${Object.entries(TY).map(([k,v])=>`<option value="${k}"${k===s.type?' selected':''}>${v}</option>`).join('')}</select></label><label>설치 위치<input id="sl" value="${esc(s.loc)}"></label><label>채널 번호<input id="sc" required value="${s.ch.join(', ')}" placeholder="1 또는 1, 2, 3"></label>
+   <label><span id="h0"></span><input id="s0" inputmode="decimal" value="${s.r0??''}"></label><label><span id="hk"></span><input id="sk" value="${s.k??''}"></label><label id="we">탄성계수 (MPa)<input id="se" inputmode="decimal" value="${s.e??''}" placeholder="210000"></label><label id="wu">단위<input id="su" value="${esc(s.unit||'kN')}"></label><div class="w lm">${[0,1,2].map(i=>`<label>${i+1}차 기준<input id="m${i}" inputmode="decimal" value="${s.lim?.[i]??''}"></label>`).join('')}</div></div>
+   ${b!=null?`<p><button type="button" class="b" onclick="$('#s0').value='${b.toFixed(3)}'">마지막 측정값(${f(b,1)})을 초기값으로</button></p>`:''}<p class="m">초기값과 계수를 바꾸면 화면의 지난 값도 다시 계산됩니다. 이미 울린 알림은 바뀌지 않습니다. 계수는 센서 성적서를 보고 넣으세요.</p><div class="r"><button class="b p">저장</button><button type="button" class="b" onclick="edL('${esc(id)}')">뒤로</button><span class="g"></span>${sid?`<button type="button" class="b d" onclick="dlS('${esc(id)}','${esc(sid)}')">빼기</button>`:''}</div></form>`);hint();}
+function hint(){const g=$('#st').value==='SG';$('#h0').textContent=g?'초기값 (Hz)':'초기(무하중) 평균 10³Hz²';$('#hk').textContent=g?'게이지 계수':'계수 (단위 / 10³Hz²)';$('#sk').placeholder=g?'4.062':'';$('#we').hidden=!g;$('#wu').hidden=g;}
+async function svS(id,sid){const l=lo(id),g=q=>num($(q).value),type=$('#st').value,ch=$('#sc').value.split(/[,\s]+/).filter(Boolean).map(Number),n={r0:g('#s0'),k:g('#sk'),e:type==='SG'?g('#se'):null},lim=[g('#m0'),g('#m1'),g('#m2')];
+  if(!ch.length||ch.length>6||ch.some(c=>!Number.isInteger(c)||c<1||c>247)||new Set(ch).size!==ch.length||(type==='SG'&&ch.length!==1)){alert('채널 번호를 확인하세요. 변형률계는 1개, 하중계는 1, 2, 3처럼 적습니다.');return;}
+  if([...Object.values(n),...lim].some(Number.isNaN)||(n.r0!=null&&n.r0<=0)||n.k===0||(n.e!=null&&n.e<=0)||lim.some(x=>x!=null&&x<=0)){alert('숫자를 확인하세요. 초기값, 탄성계수, 관리기준은 0보다 커야 합니다.');return;}
+  const v=lim.filter(x=>x!=null);if(v.some((x,i)=>i&&x<=v[i-1])){alert('관리기준은 1차, 2차, 3차 순서로 커져야 합니다.');return;}
+  const used=(l.sensors||[]).filter(x=>x.id!==sid).flatMap(x=>x.ch).filter(c=>ch.includes(c));if(used.length){alert('다른 계측기가 쓰는 채널입니다: '+used.join(', '));return;}
+  const s={id:sid||uid(),no:$('#sn').value.trim(),type,loc:$('#sl').value.trim(),ch,...n,unit:type==='SG'?'MPa':$('#su').value.trim()||'kN',lim},L=[...(l.sensors||[])],i=L.findIndex(x=>x.id===sid);i<0?L.push(s):L[i]=s;await act(B.save(id,{sensors:L}));edL(id);}
+async function dlS(id,sid){if(!confirm('이 계측기를 뺄까요? 로거가 보낸 Hz 기록은 남습니다.'))return;await act(B.save(id,{sensors:lo(id).sensors.filter(s=>s.id!==sid)}));edL(id);}
+addEventListener('resize',()=>{if(det?.P)chart();});
+
+(async()=>{const q=new URLSearchParams(location.search);let cfg=window.VW_CFG||null;const emu=q.has('emu')&&['127.0.0.1','localhost'].includes(location.hostname);
+  if(emu)cfg={projectId:'demo-vw',apiKey:'x',authDomain:'x'};else if(!q.has('demo')&&/^https?:$/.test(location.protocol))try{const r=await fetch('/__/firebase/init.json');if(r.ok)cfg=await r.json();}catch(e){}
+  if(cfg&&cfg.projectId){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='lib/firebase.js';s.onload=ok;s.onerror=no;document.head.append(s);});B=fireStore(cfg,emu);}else{B=demoStore();$('#demo').hidden=false;}B.start();})();
+</script>
+</body>
+</html>

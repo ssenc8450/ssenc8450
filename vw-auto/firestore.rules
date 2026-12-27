@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function member() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && exists(/databases/$(db)/documents/members/$(request.auth.token.email));
+    }
+    match /loggers/{id} {
+      allow read, create, update, delete: if member();
+      match /reads/{t} { allow read: if member(); allow write: if false; }
+    }
+    match /alerts/{id} {
+      allow read: if member();
+      allow update: if member() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done']);
+      allow create, delete: if false;
+    }
+    // members(쓸 수 있는 사람)와 keys(로거 비밀키)는 Firebase 콘솔과 서버만 다룸
+    match /{other=**} { allow read, write: if false; }
+  }
+}

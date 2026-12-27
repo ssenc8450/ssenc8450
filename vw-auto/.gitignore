@@ -1,0 +1,6 @@
+node_modules/
+.firebaserc
+.firebase/
+*-debug.log
+firmware/src/secrets.h
+firmware/.pio/
