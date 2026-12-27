@@ -26,7 +26,7 @@
       const ch = {};
       for (const c of r.ch) {
         if (!c || !Number.isInteger(c.c) || c.c < 1 || c.c > 247) return { err: 'ch' };
-        ch[c.c] = { hz: fin(c.hz) && c.hz >= 100 && c.hz <= 10000 ? c.hz : null, tp: fin(c.ohm) ? temp(c.ohm) : null };
+        ch[c.c] = { hz: fin(c.hz) && c.hz >= 100 && c.hz <= 10000 ? c.hz : null, tp: fin(c.tc) && c.tc > -60 && c.tc < 150 ? Math.round(c.tc * 10) / 10 : fin(c.ohm) ? temp(c.ohm) : null };
       }
       reads.push({ t: r.t, ch, batt: fin(r.batt) ? r.batt : null, rssi: fin(r.rssi) ? r.rssi : null });
     }

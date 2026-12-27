@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-struct Ch { int c; float hz; float ohm; };                          // 못 읽으면 NAN
+struct Ch { int c; float hz; float ohm; float tc; };                // 못 읽으면 NAN. 온도는 저항(ohm)이나 ℃(tc) 중 하나
 struct Reading { uint32_t t; float batt; int rssi; std::vector<Ch> ch; };
 
 inline uint16_t crc16(const uint8_t *p, size_t n) {
@@ -32,10 +32,27 @@ inline bool parseReply(const uint8_t *p, size_t n, uint8_t addr, float &hz, floa
   if (!(ohm > 0 && ohm < 1e7)) ohm = NAN;
   return true;
 }
+// 다스 VWM100 (RS232, 글자 명령). 채널 1~3 = * + -, 'A' 모드 = Hz 그대로. 0 = 온도
+inline std::string dasCmd(uint8_t id, int ch) {
+  char b[24];
+  if (ch) snprintf(b, sizeof b, "#W%02X %c VW A;\r\n", id, "*+-"[ch - 1]); else snprintf(b, sizeof b, "#W%02X D TH T;\r\n", id);
+  return b;
+}
+// 응답 "@WA0 * VW A; = 2581.89Hz" 에서 숫자. 설명서마다 앞 글자가 달라 뒤쪽 명령 부분만 맞춰 봄. 명령이 그대로 되돌아온 것은 '='가 없어 걸러짐
+inline float dasValue(const std::string &s, int ch) {
+  std::string key = ch ? std::string(1, "*+-"[ch - 1]) + " VW A;" : "D TH T;";
+  size_t p = s.rfind(key); if (p == std::string::npos) return NAN;
+  p += key.size(); while (p < s.size() && s[p] == ' ') p++;
+  if (p >= s.size() || s[p] != '=') return NAN;
+  const char *a = s.c_str() + p + 1; char *e; float v = strtof(a, &e); if (e == a) return NAN;
+  while (*e == ' ') e++;
+  if (ch) return !strncmp(e, "Hz", 2) && v >= 400 && v <= 6500 ? v : NAN;   // 센서가 없으면 범위를 벗어남
+  return v > -60 && v < 150 ? v : NAN;
+}
 inline std::string num(float v, int d) { if (!isfinite(v)) return "null"; char b[32]; snprintf(b, sizeof b, "%.*f", d, v); return b; }
 inline std::string toJson(const Reading &r) {
   std::string s = "{\"t\":" + std::to_string(r.t) + ",\"batt\":" + num(r.batt, 2) + ",\"rssi\":" + (r.rssi ? std::to_string(r.rssi) : "null") + ",\"ch\":[";
-  for (size_t i = 0; i < r.ch.size(); i++) s += (i ? "," : "") + std::string("{\"c\":") + std::to_string(r.ch[i].c) + ",\"hz\":" + num(r.ch[i].hz, 3) + ",\"ohm\":" + num(r.ch[i].ohm, 1) + "}";
+  for (size_t i = 0; i < r.ch.size(); i++) s += (i ? "," : "") + std::string("{\"c\":") + std::to_string(r.ch[i].c) + ",\"hz\":" + num(r.ch[i].hz, 3) + ",\"ohm\":" + num(r.ch[i].ohm, 1) + (isfinite(r.ch[i].tc) ? ",\"tc\":" + num(r.ch[i].tc, 1) : "") + "}";
   return s + "]}";
 }
 inline std::string body(const char *dev, const std::vector<std::string> &reads) {

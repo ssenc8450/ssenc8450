@@ -31,6 +31,29 @@ static void sleepNow() {
 }
 static void onStuck(void *) { stuck = STUCK; esp_restart(); }
 
+#if USE_DAS
+static float dasAsk(int ch) {
+  std::string q = dasCmd(DAS_ID, ch);
+  for (int k = 0; k < 2; k++) {
+    while (Serial2.available()) Serial2.read();
+    Serial2.print(q.c_str());
+    std::string a; uint32_t t = millis();
+    while (millis() - t < 6000 && a.size() < 256) {   // 설명서: 진동현 읽기에 3초 이상 필요
+      if (!Serial2.available()) { delay(1); continue; }
+      char c = Serial2.read(); a += c;
+      if (c == '\n' && a.find('=') != std::string::npos) break;
+    }
+    float v = dasValue(a, ch);
+    if (isfinite(v)) return v;
+    Serial.printf("ch%d no value: %s\n", ch, a.c_str());
+  }
+  return NAN;
+}
+static void measureAll(Reading &r) {
+  float tc = dasAsk(0);                               // 온도는 1개뿐. 1번 채널 센서의 온도선을 연결
+  for (int c = 1; c <= 3; c++) r.ch.push_back({c, dasAsk(c), NAN, c == 1 ? tc : NAN});
+}
+#else
 static bool ask(const uint8_t *q, uint8_t *a, size_t n, uint32_t ms) {
   while (Serial2.available()) Serial2.read();
   Serial2.write(q, 8); Serial2.flush();
@@ -39,7 +62,7 @@ static bool ask(const uint8_t *q, uint8_t *a, size_t n, uint32_t ms) {
   return i == n && crcOk(a, n);
 }
 static Ch measure(uint8_t addr) {
-  Ch c{addr, NAN, NAN}; uint8_t q[8], a[13];
+  Ch c{addr, NAN, NAN, NAN}; uint8_t q[8], a[13];
   for (int k = 0; k < 3; k++) {
     frame(q, addr, 0x06, 0x0118, 1);
     if (!ask(q, a, 8, 300) || memcmp(q, a, 8)) continue;
@@ -49,6 +72,8 @@ static Ch measure(uint8_t addr) {
   }
   return c;
 }
+static void measureAll(Reading &r) { for (uint8_t x : ADDR) r.ch.push_back(measure(x)); }
+#endif
 static bool modemOn() {
   pmu.setDC3Voltage(3000); pmu.enableDC3();
   pinMode(MODEM_PWR, OUTPUT);
@@ -128,7 +153,8 @@ void setup() {
   digitalWrite(EN_12V, HIGH); delay(1500);
   Serial2.begin(115200, SERIAL_8N1, RS_RX, RS_TX);
   uint32_t at = millis();
-  for (uint8_t x : ADDR) { r.ch.push_back(measure(x)); Serial.printf("ch%u %.2f Hz %.0f ohm\n", x, r.ch.back().hz, r.ch.back().ohm); }
+  measureAll(r);
+  for (const Ch &c : r.ch) Serial.printf("ch%d %.2f Hz %.0f ohm %.1f C\n", c.c, c.hz, c.ohm, c.tc);
   Serial2.end(); digitalWrite(EN_12V, LOW);
 
   uint32_t now = time(nullptr); bool timed = now > MIN_TIME, low = isfinite(r.batt) && r.batt < BATT_MIN;

@@ -6,7 +6,7 @@ test('못 읽은 값·초기값 없음', () => { A.equal(C.value({ type: 'SG', c
 test('기준 단계는 부호와 무관', () => { const s = { lim: [60, 80, 100] }; A.deepEqual([10, 61, -81, 101, null].map(v => C.level(s, v)), [0, 1, 2, 3, null]); });
 test('써미스터 3000Ω = 25℃', () => near(C.temp(3000), 25, .2));
 test('잘못된 전송 거르기', () => {
-  const n = 1800000000, ok = { dev: 'LOG-1', reads: [{ t: n, ch: [{ c: 1, hz: 850, ohm: 3000 }] }] };
+  const n = 1800000000, ok = { dev: 'LOG-1', reads: [{ t: n, ch: [{ c: 1, hz: 850, ohm: 3000 }, { c: 2, hz: 900, ohm: null, tc: 23.75 }] }] };
   A.equal(C.parse(ok, n).reads[0].ch[1].hz, 850);
   for (const b of [null, {}, { ...ok, dev: 'a/b' }, { ...ok, reads: [] }, { ...ok, reads: [{ t: n + 9999, ch: [] }] }, { ...ok, reads: [{ t: n, ch: [{ c: 'x' }] }] }]) A.ok(C.parse(b, n).err);
 });
