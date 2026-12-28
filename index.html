@@ -13014,10 +13014,11 @@ function gsDocZoom(dir){
 // 인쇄·PDF 저장 파일 이름: (25.08) 현장명 기성청구서 - (주)신성이앤씨  (달은 청구일자 기준)
 function gsFileName(c, kind){
   var m = String((c&&c.date)||'').match(/^(\d{4})-(\d{1,2})/);
-  var ym = m ? '(' + m[1].slice(2) + '.' + ('0'+m[2]).slice(-2) + ') ' : '';
+  // 폰 'PDF로 저장'은 이름의 첫 마침표(.) 뒤를 확장자로 보고 잘라 버림 → 보기엔 같은 점(․ U+2024)을 씀
+  var ym = m ? '(' + m[1].slice(2) + '\u2024' + ('0'+m[2]).slice(-2) + ') ' : '';
   var co = '';
   try { co = String((getCurrentCompany()||{}).name||'').replace(/㈜/g,'(주)').trim(); } catch(e){}
-  return (ym + String((c&&c.site)||'').trim() + ' ' + kind + (co ? ' - ' + co : '')).replace(/[\\/:*?"<>|]/g,'_').replace(/\s+/g,' ').trim();
+  return (ym + String((c&&(c.projectName||c.site))||'').trim() + ' ' + kind + (co ? ' - ' + co : '')).replace(/[\\/:*?"<>|]/g,'_').replace(/\s+/g,' ').trim();
 }
 // 기성청구서 → PDF (html2canvas + jsPDF)
 function gsSaveClaimPDF(c){
@@ -13649,7 +13650,7 @@ function gsPrintTrade(id){
   // 파일명용 년월
   const ym = dateRaw.length>=7 ? dateRaw.substring(2,4)+'년'+dateRaw.substring(5,7)+'월' : '';
   const _work = c.projectName || c.site || '';
-  const fileTitle = (ym?ym+' ':'')+(_work?_work+' ':'')+'거래명세표 - '+co.name;
+  const fileTitle = gsFileName(c, '거래명세표');
 
   // 품목 행 - 항상 "계측 1식"으로 고정, 나머지 빈 행
   let rows = '';
