@@ -2758,6 +2758,11 @@ window.__ssPrintTop = function(safeDoc, opts, fit, origTitle){
   });
 };
 
+// 이어지는 장(.flow): 폭에 맞추되, 20% 이내로 더 줄여 한 장에 들어가면 한 장으로 · 아니면 폭 맞춤으로 다음 장에 이어짐
+window.__ssFlowZoom = function(cw, ch, pxW, pxH){
+  var w = Math.min(pxW / cw, 1.6), one = Math.min(w, pxH / ch);
+  return String(one >= w * 0.8 ? one : w);
+};
 window.printDocHtml = function(doc, opts){
   opts = opts || {};
   try {
@@ -2820,8 +2825,9 @@ window.printDocHtml = function(doc, opts){
         }
         for(var k=0; k<targets.length; k++){
           var t = targets[k], inner = t.querySelector('.pgin') || t;
-          inner.style.transformOrigin = 'top left'; inner.style.transform = 'none';
+          inner.style.transformOrigin = 'top left'; inner.style.transform = 'none'; inner.style.zoom = '';
           var cw = inner.scrollWidth, ch = inner.scrollHeight; if(!cw || !ch) continue;
+          if(t.classList && t.classList.contains('flow')){ inner.style.zoom = window.__ssFlowZoom(cw, ch, pxW, pxH); continue; }
           var scale = Math.min(pxW / cw, pxH / ch);
           if(scale > 3) scale = 3; if(scale < 0.3) scale = 0.3;
           inner.style.transform = 'scale(' + scale + ')';
@@ -2881,8 +2887,9 @@ window.__ssPrintDoc = function(safeDoc, opts){
         }
         for(var k=0;k<targets.length;k++){
           var t=targets[k], inner=t.querySelector('.pgin')||t;
-          inner.style.transformOrigin='top left'; inner.style.transform='none';
+          inner.style.transformOrigin='top left'; inner.style.transform='none'; inner.style.zoom='';
           var cw=inner.scrollWidth, ch=inner.scrollHeight; if(!cw||!ch) continue;
+          if(t.classList && t.classList.contains('flow')){ inner.style.zoom = window.__ssFlowZoom(cw, ch, pxW, pxH); continue; }
           var s=Math.min(pxW/cw,pxH/ch); if(s>3)s=3; if(s<0.3)s=0.3;
           inner.style.transform='scale('+s+')';
         }
@@ -12835,6 +12842,9 @@ function gsPrintClaim(id){
       .gpc2 .det tr.tot td{background:#0d1526;color:#ffd166;font-weight:900;font-size:15px;border-color:#0d1526;text-align:right;padding:7px 8px;}
       .gpc2 .det tr.tot td.tl{text-align:center;letter-spacing:6px;color:#fff;}
       .page-break{page-break-after:always;break-after:page;}
+      .gpc2 .det thead{display:table-header-group;}
+      .gpc2 .det tr{break-inside:avoid;page-break-inside:avoid;}
+      .gpc2 .det tr.tot{break-before:avoid;page-break-before:avoid;}
     </style>
 
     <!-- ═══ 1장: 갑지 ═══ -->
@@ -12912,8 +12922,8 @@ function gsPrintClaim(id){
     </div></div>
 
     ${snap.length>0 ? `
-    <!-- ═══ 2장: 세부내역 ═══ -->
-    <div class="gpc2 page"><div class="pgin">
+    <!-- ═══ 2장: 세부내역 (내용이 많으면 다음 장으로 이어짐) ═══ -->
+    <div class="gpc2 page flow"><div class="pgin">
       <div class="pg-title">기 성 청 구 서 &nbsp;&nbsp; 세 부 내 역</div>
       <div style="height:14px;"></div>
 
@@ -13015,7 +13025,9 @@ function gsSaveClaimPDF(c){
     + ' .page > .pgin{padding:8mm 10mm;box-sizing:border-box;transform-origin:top left;}'
     + ' @page{size:A4 landscape;margin:5mm;}'
     /* 인쇄: 한 장 = 고정 크기 상자(A4 가로 - 여백). 줄여 그린 내용이 원래 높이로 다음 장에 넘치지 않게 */
-    + ' @media print{ html,body{background:#fff;margin:0;} .page{width:285mm;height:198mm;margin:0;box-shadow:none;overflow:hidden;page-break-after:always;break-after:page;page-break-inside:avoid;break-inside:avoid;} .page:last-child{page-break-after:auto;break-after:auto;} }'
+    + ' .page.flow{height:auto;min-height:200mm;overflow:visible;}'
+    /* 갑지: 항상 한 장(고정 크기 상자에 맞춰 줄임) · 세부내역(.flow): 폭에 맞추고 넘치면 다음 장으로(머리줄 반복) */
+    + ' @media print{ html,body{background:#fff;margin:0;} .page{width:285mm;height:198mm;margin:0;box-shadow:none;overflow:hidden;page-break-after:always;break-after:page;page-break-inside:avoid;break-inside:avoid;} .page.flow{height:auto;min-height:0;overflow:visible;page-break-inside:auto;break-inside:auto;} .page:last-child{page-break-after:auto;break-after:auto;} }'
     + '</style></head><body>' + inner + '</body></html>';
   window.printDocHtml(docHtml, { title: '기성청구서 인쇄', landscape: true, fillPages: true });
 }
