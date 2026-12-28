@@ -13014,7 +13014,8 @@ function gsSaveClaimPDF(c){
     + ' .page{width:285mm;height:200mm;margin:12px auto;padding:0;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,0.35);box-sizing:border-box;overflow:hidden;position:relative;}'
     + ' .page > .pgin{padding:8mm 10mm;box-sizing:border-box;transform-origin:top left;}'
     + ' @page{size:A4 landscape;margin:5mm;}'
-    + ' @media print{ html,body{background:#fff;} .page{width:100%;height:auto;margin:0;box-shadow:none;overflow:visible;page-break-after:always;break-after:page;} .page:last-child{page-break-after:auto;break-after:auto;} }'
+    /* 인쇄: 한 장 = 고정 크기 상자(A4 가로 - 여백). 줄여 그린 내용이 원래 높이로 다음 장에 넘치지 않게 */
+    + ' @media print{ html,body{background:#fff;margin:0;} .page{width:285mm;height:198mm;margin:0;box-shadow:none;overflow:hidden;page-break-after:always;break-after:page;page-break-inside:avoid;break-inside:avoid;} .page:last-child{page-break-after:auto;break-after:auto;} }'
     + '</style></head><body>' + inner + '</body></html>';
   window.printDocHtml(docHtml, { title: '기성청구서 인쇄', landscape: true, fillPages: true });
 }
