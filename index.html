@@ -13172,7 +13172,7 @@ function gsRenderClaimList(forceSite){
   const active = allSites.filter(s=>!archived.includes(s)).sort(byLast);
   const inactive = allSites.filter(s=>archived.includes(s)).sort(byLast);
   const sites = gsShowArchived ? inactive : active;
-  const lastMon = s=>{ const m=(lastD[s]||'').match(/^(\d{4})-(\d{1,2})/); return m ? ` (${m[1]}.${('0'+m[2]).slice(-2)})` : ''; };
+  const lastMon = s=>{ const m=(lastD[s]||'').match(/^(\d{4})-(\d{1,2})/); return m ? ` (${m[1].slice(2)}.${('0'+m[2]).slice(-2)})` : ''; };
 
   // sessionStorage 자동 복원
   let prev = forceSite || sel.value;
