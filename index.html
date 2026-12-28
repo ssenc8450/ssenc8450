@@ -13165,9 +13165,14 @@ function gsRenderClaimList(forceSite){
   const claims = gsGetClaims();
   const archived = gsGetArchivedSites();
   const allSites = [...new Set(claims.map(c=>c.site))];
-  const active = allSites.filter(s=>!archived.includes(s)).sort();
-  const inactive = allSites.filter(s=>archived.includes(s)).sort();
+  // 마지막 청구일이 늦은 현장이 위로 · 이름 뒤에 (마지막 청구 달)
+  const lastD = {};
+  claims.forEach(c=>{ const d=String(c.date||''); if(!lastD[c.site] || d>lastD[c.site]) lastD[c.site]=d; });
+  const byLast = (a,b)=>(lastD[b]||'').localeCompare(lastD[a]||'') || a.localeCompare(b,'ko');
+  const active = allSites.filter(s=>!archived.includes(s)).sort(byLast);
+  const inactive = allSites.filter(s=>archived.includes(s)).sort(byLast);
   const sites = gsShowArchived ? inactive : active;
+  const lastMon = s=>{ const m=(lastD[s]||'').match(/^(\d{4})-(\d{1,2})/); return m ? ` (${m[1]}.${('0'+m[2]).slice(-2)})` : ''; };
 
   // sessionStorage 자동 복원
   let prev = forceSite || sel.value;
@@ -13180,7 +13185,7 @@ function gsRenderClaimList(forceSite){
   sel.innerHTML = '<option value="">-- 현장을 선택하세요 --</option>';
   sites.forEach(s=>{
     const opt = document.createElement('option');
-    opt.value = s; opt.textContent = gsSiteLabel(s);
+    opt.value = s; opt.textContent = gsSiteLabel(s) + lastMon(s);
     sel.appendChild(opt);
   });
   if(prev) sel.value = prev;
