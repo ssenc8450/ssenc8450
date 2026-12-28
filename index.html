@@ -10302,6 +10302,21 @@ document.addEventListener('DOMContentLoaded', function() {
 
     <!-- ① 기성청구 탭 -->
     <div id="gs-claim" class="gs-panel">
+      <!-- 청구 목록 (위에 두어 바로 보이게) -->
+      <div style="background:#fff;border-radius:12px;padding:16px;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;width:100%;box-sizing:border-box;">
+          <div style="font-size:14px;font-weight:800;color:#0d1b2a;white-space:nowrap;">청구 목록</div>
+          <button id="gs-archive-toggle" onclick="gsToggleClaimArchive()" style="padding:6px 12px;background:#f4f4f4;border:1.5px solid #e5e7eb;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;color:#6b7280;white-space:nowrap;">📦 보관함</button>
+        </div>
+        <div style="display:flex;gap:6px;margin-bottom:10px;align-items:stretch;">
+          <select id="gs-site-filter" onchange="gsRenderClaimList()" style="flex:1;padding:12px 14px;border:1.5px solid #e5e7eb;border-radius:10px;font-size:14px;font-weight:600;font-family:'Noto Sans KR',sans-serif;outline:none;background:#fff;color:#111;">
+            <option value="">-- 현장을 선택하세요 --</option>
+          </select>
+          <button id="gs-site-archive-btn" onclick="gsToggleSiteArchive()" style="width:42px;padding:0;background:#fff;color:#6b7280;border:1.5px solid #e5e7eb;border-radius:10px;font-size:16px;cursor:pointer;font-family:'Noto Sans KR',sans-serif;display:flex;align-items:center;justify-content:center;flex-shrink:0;">📦</button>
+        </div>
+        <div id="gs-claim-list"></div>
+      </div>
+
       <div style="background:#fff;border-radius:12px;padding:16px;margin-bottom:12px;">
         <div style="font-size:14px;font-weight:800;color:#0d1b2a;margin-bottom:12px;">새 기성청구 등록</div>
 
@@ -10411,20 +10426,6 @@ document.addEventListener('DOMContentLoaded', function() {
         </div>
 
         <button id="gs-add-claim-btn" style="margin-top:12px;width:100%;padding:14px;background:#0d1b2a;color:#fff;border:none;border-radius:10px;font-size:16px;font-weight:900;cursor:pointer;font-family:'Noto Sans KR',sans-serif;letter-spacing:1px;">+ 청구 등록</button>
-      </div>
-
-      <div style="background:#fff;border-radius:12px;padding:16px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;width:100%;box-sizing:border-box;">
-          <div style="font-size:14px;font-weight:800;color:#0d1b2a;white-space:nowrap;">청구 목록</div>
-          <button id="gs-archive-toggle" onclick="gsToggleClaimArchive()" style="padding:6px 12px;background:#f4f4f4;border:1.5px solid #e5e7eb;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;color:#6b7280;white-space:nowrap;">📦 보관함</button>
-        </div>
-        <div style="display:flex;gap:6px;margin-bottom:10px;align-items:stretch;">
-          <select id="gs-site-filter" onchange="gsRenderClaimList()" style="flex:1;padding:12px 14px;border:1.5px solid #e5e7eb;border-radius:10px;font-size:14px;font-weight:600;font-family:'Noto Sans KR',sans-serif;outline:none;background:#fff;color:#111;">
-            <option value="">-- 현장을 선택하세요 --</option>
-          </select>
-          <button id="gs-site-archive-btn" onclick="gsToggleSiteArchive()" style="width:42px;padding:0;background:#fff;color:#6b7280;border:1.5px solid #e5e7eb;border-radius:10px;font-size:16px;cursor:pointer;font-family:'Noto Sans KR',sans-serif;display:flex;align-items:center;justify-content:center;flex-shrink:0;">📦</button>
-        </div>
-        <div id="gs-claim-list"></div>
       </div>
     </div>
 
