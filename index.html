@@ -13011,6 +13011,14 @@ function gsDocZoom(dir){
   else _gsDocZ = Math.max(0.3, Math.min(1.6, _gsDocZ + dir * 0.15));
   d.style.zoom = _gsDocZ;
 }
+// 인쇄·PDF 저장 파일 이름: (25.08) 현장명 기성청구서 - (주)신성이앤씨  (달은 청구일자 기준)
+function gsFileName(c, kind){
+  var m = String((c&&c.date)||'').match(/^(\d{4})-(\d{1,2})/);
+  var ym = m ? '(' + m[1].slice(2) + '.' + ('0'+m[2]).slice(-2) + ') ' : '';
+  var co = '';
+  try { co = String((getCurrentCompany()||{}).name||'').replace(/㈜/g,'(주)').trim(); } catch(e){}
+  return (ym + String((c&&c.site)||'').trim() + ' ' + kind + (co ? ' - ' + co : '')).replace(/[\\/:*?"<>|]/g,'_').replace(/\s+/g,' ').trim();
+}
 // 기성청구서 → PDF (html2canvas + jsPDF)
 function gsSaveClaimPDF(c){
   const el = document.getElementById('gs-print-doc');
@@ -13030,7 +13038,7 @@ function gsSaveClaimPDF(c){
     /* 갑지: 항상 한 장(고정 크기 상자에 맞춰 줄임) · 세부내역(.flow): 폭에 맞추고 넘치면 다음 장으로(머리줄 반복) */
     + ' @media print{ html,body{background:#fff;margin:0;} .page{width:285mm;height:198mm;margin:0;box-shadow:none;overflow:hidden;page-break-after:always;break-after:page;page-break-inside:avoid;break-inside:avoid;} .page.flow{height:auto;min-height:0;overflow:visible;page-break-inside:auto;break-inside:auto;} .page:last-child{page-break-after:auto;break-after:auto;} }'
     + '</style></head><body>' + inner + '</body></html>';
-  window.printDocHtml(docHtml, { title: '기성청구서 인쇄', landscape: true, fillPages: true });
+  window.printDocHtml(docHtml, { title: gsFileName(c, '기성청구서'), landscape: true, fillPages: true });
 }
 function gsRenderAll(){
   gsRenderClaimList();
@@ -13784,7 +13792,7 @@ body{font-family:'Noto Sans SC','Noto Sans KR',sans-serif;color:#111;background:
 </body>
 </html>`;
 
-  window.printDocHtml(doc, { title: '거래명세서 인쇄' });
+  window.printDocHtml(doc, { title: gsFileName(c, '거래명세표') });
 }
 function gsCopyDemand(){
   const ta = document.getElementById('gs-demand-text');
