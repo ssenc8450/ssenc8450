@@ -1581,7 +1581,7 @@ function editInst(id,typeId){
    <label>계측기 번호<input id="fNo" value="${esc(ep?elBase(i.no):i.no)}" placeholder="예: INC-1"></label>
    <label class="full">설치 위치<input id="fLoc" value="${esc(i.location)}" placeholder="예: 북측 흙막이 배면"></label>
    <label>설치일 <span class="muted" style="font-size:12px">(비우면 미설치)</span><input type="date" id="fInst" value="${esc(i.installDate||'')}" onchange="{const s=$('#fState');if(this.value&&s.value==='미설치')s.value='정상';else if(!this.value&&s.value==='정상')s.value='미설치';}"></label>
-   <label>상태<select id="fState" onchange="$('#wEnd').style.display=this.value==='종료'?'':'none'">${STATES.map(s=>`<option${(i.state||'정상')===s?' selected':''}>${s}</option>`).join('')}</select></label>
+   <label>상태<select id="fState" onchange="$('#wEnd').style.display=this.value==='종료'?'':'none';if(this.value==='정상'&&!$('#fInst').value){$('#fInst').value=instDay0(window._czI)||today();toast('설치일을 '+$('#fInst').value+'(으)로 넣었습니다 — 다르면 고치세요');}">${STATES.map(s=>`<option${(i.state||'정상')===s?' selected':''}>${s}</option>`).join('')}</select></label>
    <label id="wEnd" style="${i.state==='종료'?'':'display:none'}">계측 종료일<input type="date" id="fEnd" value="${esc(i.endDate||'')}"></label>
    <label id="wInit"><span id="lInit">초기치</span><input type="number" step="any" id="fInit" value="${esc(i.initial)}"></label>
    <div id="wSg" class="full" style="display:none;border:1px dashed #c9d1db;border-radius:8px;padding:8px 10px"><div class="row" style="gap:10px"><label style="flex:1">탄성계수 (MPa)<input type="number" step="any" id="fSgE" placeholder="모르면 비워 두기 (210,000)"></label><label style="flex:1">단면적 (cm²)<input type="number" step="any" id="fSgA" placeholder="비우면 119.8"></label></div><div class="row" style="gap:10px;margin-top:6px"><label style="flex:1">관리기준 (판정·결과표·소견)<select id="fSgB" onchange="$('#wDesign').firstChild.textContent='허용치 ('+(this.value==='force'?'허용 축력 kN':'허용 응력 MPa')+')'"><option value="stress">응력 (MPa)</option><option value="force">축력 (kN)</option></select></label><label style="flex:1">그래프<select id="fSgC"><option value="stress">응력 (MPa)</option><option value="force">축력 (kN)</option></select></label></div><div class="muted" style="font-size:12px;margin-top:4px"><b>현장별 설정</b>입니다 — 이 현장의 변형률계에만 적용되고 다른 현장은 따로 정합니다. 탄성계수를 바꾸면 Reading(Hz)으로 계산된 응력이 다시 계산되고, 관리기준을 응력↔축력으로 바꾸면 이 현장 변형률계의 허용치를 단면적으로 바꿔 줍니다(축력 kN = 응력 MPa × 단면적 / 10).</div></div>
@@ -1618,12 +1618,13 @@ function elCmSet(cm){const site=curSite();if(!site||cm===elCm(site.id))return;si
   save();render();toast('이 현장 EL-BEAM 관리기준: '+(cm==='T'?'건물경사계와 같게':'옹벽 높이 기준'));}
 function elCritH(){const H=num($('#fElH').value);if(!(H>0)){alert('옹벽 높이 H(mm)를 먼저 입력하세요');return;}if($('#fElU').value==='deg'){alert('H/500·H/250은 mm 기준입니다. 결과 단위를 mm로 두고 채우세요.');return;}
   $('#fC1').value=+(H/500).toFixed(2);$('#fC2').value=+(H/250).toFixed(2);if(!$('#fC3').value){$('#fC3').focus();toast('3차 관리기준도 입력하세요 (3칸을 모두 채워야 개별 기준이 저장됩니다)');}}
+function instDay0(i){if(!i||!i.id)return '';const r=readsOf(i.id)[0];return r?String(r.date).slice(0,10):'';}
 function saveInst(id){
   const no=$('#fNo').value.trim();if(!no){alert('계측기 번호를 입력하세요');return;}
   if(S.instruments.some(x=>x.siteId===S.cur&&x.id!==id&&String(x.no).toUpperCase()===no.toUpperCase())){alert('같은 번호의 계측기가 이미 있습니다');return;}
   const c=[num($('#fC1').value),num($('#fC2').value),num($('#fC3').value)];
   const o={typeId:$('#fType').value,no,location:$('#fLoc').value.trim(),installDate:$('#fInst').value,state:$('#fState').value,initial:$('#fInit').value,design:$('#fDesign').value,excav:$('#fExcav').value,depth:$('#fDepth').value,interval:$('#fIntv').value,crit:full3(c)?c:null,memo:$('#fMemo').value};
-  /* 설치일이 비어 있으면 미설치, 설치일을 적으면 정상 */if(!o.installDate&&o.state==='정상')o.state='미설치';else if(o.installDate&&o.state==='미설치')o.state='정상';
+  /* 설치일이 비어 있는데 정상을 고르면: 첫 측정일(없으면 오늘)을 설치일로 · 설치일을 적으면 정상 */if(!o.installDate&&o.state==='정상')o.installDate=instDay0(id?S.instruments.find(x=>x.id===id):null)||today();else if(o.installDate&&o.state==='미설치')o.state='정상';
   if(o.state==='종료')o.endDate=$('#fEnd').value||today();
   {const t=typeById(o.typeId);if(t&&t.code==='SG'){const e0=$('#fSgE').value.trim(),e=e0===''?sgE(sgT(t,S.cur)):num(e0),a=$('#fSgA').value.trim()||'119.8';/* 단면적 기본 119.8cm² */if(!(e>0)){alert('탄성계수는 0보다 큰 숫자로 입력하세요 (모르면 비워 두세요)');return;}
     const nb=$('#fSgB').value,nc=$('#fSgC').value;if((nb==='force'||nc==='force')&&!(num(a)>0)){alert('축력(kN)을 쓰려면 단면적이 필요합니다. 단면적을 모르면 관리기준·그래프를 응력(MPa)으로 두고 저장하세요');return;}
