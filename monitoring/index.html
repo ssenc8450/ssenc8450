@@ -75,6 +75,10 @@ iframe.prev{width:100%;height:80vh;border:1px solid var(--line);border-radius:8p
 .slot .ph{height:130px;display:flex;align-items:center;justify-content:center;background:#eef1f4;border-radius:6px;overflow:hidden;color:#888;font-size:12px}
 .slot .ph img{max-width:100%;max-height:100%;object-fit:contain}
 .slot input{width:100%;font-size:13px}
+.czrow{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px;background:#fafcff}.czrest{background:#f7f8fa}
+.czh{display:flex;gap:8px;align-items:center}.czh input{flex:1;font-weight:700}.czf{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-top:8px}.czf label{display:flex;flex-direction:column;gap:3px;font-size:12.5px}
+.czi{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.czc{border:1.5px solid #c9d1db;background:#fff;border-radius:16px;padding:5px 12px;font-size:13px;cursor:pointer;min-height:34px}.czc.on{background:#1f6fd1;border-color:#1f6fd1;color:#fff;font-weight:700}
+.czs{font-size:13px;margin-top:6px}.czwarn{margin-top:10px;font-size:13px;background:#fff7e6;border:1px solid #f5d08a;border-radius:8px;padding:8px 10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 /* 사진 칸 버튼: 칸 폭에 맞춰 같은 너비로 가지런히 (좁으면 한 줄에 하나, 넓으면 두 개) — 삭제는 맨 끝 */
 .slot>.row{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;margin-top:auto}.slot>.row>.btn{width:100%;margin:0;text-align:center;white-space:normal;word-break:keep-all;line-height:1.3}.slot>.row>.btn.dan{order:9}
 .dwgRow>.btn{flex:1 1 200px;text-align:center}
@@ -320,11 +324,14 @@ function readsOf(instId,until){
 function critOf(inst,type){
   if(full3(inst.crit))return inst.crit.map(Number);
   if(type.code==='EL'&&elCm(inst.siteId)==='T'){const lv=elTLv();return elDeg(inst.siteId)?lv:lv.map(v=>+(elL(inst)*Math.sin(Math.atan(1/fracN(v)))).toFixed(3));}
-  if(type.hCoef&&+inst.excav){const c3=hcOf(type,inst.siteId)*inst.excav;return [c3*0.6,c3*0.8,c3];}
+  if(type.hCoef){/* 관리 구간(흙막이 벽체별): 구간의 계수·굴착고 H, 없으면 현장 계수 × 계측기 H */
+    const z=czOf(inst,type),H=+(z&&z.H)||+inst.excav,k=+(z&&z.coef)||hcOf(type,inst.siteId);if(H&&k){const c3=k*H;return [c3*0.6,c3*0.8,c3];}}
   if(full3(type.levels))return type.levels.map(Number);
   return null;
 }
-const rateOf=type=>full3(type.rate)?type.rate.map(Number):null;
+/* 변화속도(주간 변위) 기준: 구간(또는 현장 공통)마다 쓰기/안 쓰기/직접 입력(암반 등) — inst 없으면 항목 기본값 */
+function rkOf(inst,type){if(!inst||!type)return null;const z=czOf(inst,type);if(z)return z;const s=siteById(inst.siteId);return s&&s.rk&&s.rk[type.id]||null;}
+function rateOf(type,inst){const o=rkOf(inst,type);if(o&&o.rm==='off')return null;if(o&&o.rm==='custom')return full3(o.rate)?o.rate.map(Number):null;return full3(type.rate)?type.rate.map(Number):null;}
 function metricOf(inst,type,r){
   if(!r)return null;
   if(type.basis==='change')return r.value-(type.mode==='profile'?0:base0(inst));/* 초기치를 비우면 첫 측정값 기준 (지표침하 표고 5,000mm대 등) */
@@ -340,6 +347,11 @@ function base0(inst){{const t=typeById(inst.typeId);if(t&&t.code==='SG'){if(sgHz
 /* 현장별 변형률계 설정 site.sg={E,A,basis,chart} — 없으면 관리자 기본값(계측항목) 사용 */
 let _SGSID=null;
 /* 굴착고 비례 계수(지중경사계 3차 = 계수×H): 현장별 값(site.hc[typeId]), 없으면 항목 기본값 */
+/* 관리 구간: site.cz[typeId] = [{id,name,coef,H(mm)}], 계측기 inst.cz = 구간 id. 흙막이 벽체가 구간마다 다를 때(토류판·CIP 등) */
+const HCO=[[0.002,'강성벽체 (콘크리트연속벽 t=600)'],[0.0025,'보통벽체 (콘크리트연속벽 t=400)'],[0.003,'연성벽체 (엄지말뚝+토류벽)']];
+function czList(sid,tid){const s=siteById(sid);return (s&&s.cz&&s.cz[tid])||[];}
+function czOf(inst,type){if(!inst||!inst.cz||!type)return null;return czList(inst.siteId,type.id).find(z=>z.id===inst.cz)||null;}
+function czUsed(sid,t){const L=czList(sid,t.id);return L.length&&S.instruments.some(i=>i.siteId===sid&&i.typeId===t.id&&L.some(z=>z.id===i.cz));}
 function hcOf(t,sid){if(!t)return null;const s=siteById(sid||_SGSID||S.cur),v=s&&s.hc&&s.hc[t.id];return +v>0?+v:+t.hCoef>0?+t.hCoef:null;}
 const sgCf=t=>{if(!t)return {};const s=siteById(t.__sid||_SGSID||S.cur);return s&&s.sg||{};};
 const sgT=(t,sid)=>t&&t.code==='SG'&&sid?Object.assign({},t,{__sid:sid}):t;
@@ -376,7 +388,7 @@ function statusOf(inst,until){
   if(cut){/* 월간: 전월 마지막 측정 = 계측 기간 시작일 전의 마지막 측정 */for(let k=rs.length-1;k>=0;k--)if(dday(rs[k].date)<cut&&cur&&dday(rs[k].date)<dday(cur.date)){prev=rs[k];break;}
     /* 첫 달(전월 측정 없음): 초기치와 비교 */if(!prev&&cur)prev=type&&type.mode==='profile'?{date:rs[0]?rs[0].date:cur.date,value:0,depth:cur.depth,init:true}:{date:rs[0]?rs[0].date:cur.date,value:base0(inst),init:true};}
   else /* 직전 값: 전날 이전의 마지막 측정 (하루 여러 번 측정해도 같은 날 값끼리 비교하지 않음) */for(let k=rs.length-2;k>=0;k--)if(dday(rs[k].date)<dday(cur.date)){prev=rs[k];break;}
-  const m=metricOf(inst,type,cur);const c=critOf(inst,type);const rc=rateOf(type);
+  const m=metricOf(inst,type,cur);const c=critOf(inst,type);const rc=rateOf(type,inst);
   const rv=rc?rateVal(inst,type,rs):null;
   const state=stAt(inst,until);
   let level=state?9:levelOf(m,c);
@@ -894,7 +906,7 @@ function levSave(){const site=curSite(),bm=seBM(site.id),K=inKey();let n=0;const
 function pmHtml(i,t,v){const m=metricOf(i,t,{value:v});const l=levelOf(m,critOf(i,t));return m==null?'':`${sgn(m,mdec(t))} ${munit(t)} ${pill(l)}`;}
 function previewM(el){const i=S.instruments.find(x=>x.id===el.dataset.inst),t=typeById(i.typeId),v=num(el.value);
   $('#pm_'+i.id).innerHTML=v==null?'':pmHtml(i,t,v);
-  const prev=readsOf(i.id).filter(r=>r.date<inKey()).pop();const c=critOf(i,t)||rateOf(t);
+  const prev=readsOf(i.id).filter(r=>r.date<inKey()).pop();const c=critOf(i,t)||rateOf(t,i);
   const jump=c&&prev&&v!=null&&t.basis!=='value'&&Math.abs(metricOf(i,t,{value:v})-metricOf(i,t,prev))>c[0];
   el.style.borderColor=jump?'#dc3c3d':'';el.style.background=jump?'#fff3f3':'';
 }
@@ -1431,7 +1443,7 @@ function maxLv(li){return li.map(i=>statusOf(i)).reduce((m,s)=>s.level!==9&&s.le
 /* EL-BEAM 관리기준은 현장마다(방식) · 계측기마다(옹벽 높이 기준)라 항목 기본값이 없음 → 현장 설정대로 보여 줌 */
 function elCritMiss(t,sid){return S.instruments.filter(i=>i.siteId===sid&&i.typeId===t.id&&i.state!=='미설치'&&!full3(i.crit)).length;}
 function critText(t){if(t&&t.code==='EL'){const sid=_SGSID||S.cur;if(elCm(sid)==='T')return elTLv().map(fracDeg).join(' / ')+' (건물경사계와 같게)';const m=elCritMiss(t,sid);return '옹벽 높이 기준 H/500 · H/250 (계측기별)'+(m?` — ${m}개 미입력`:'');}
-  const a=[];if(full3(t.levels))a.push(`${t.levels.map(v=>fmt(+v,mdec(t))).join(' / ')} ${munit(t)}`);if(t.hCoef)a.push(`굴착고 비례 (3차 ${hcOf(t)}H)`);if(full3(t.rate))a.push(`속도 ${t.rate.join(' / ')} ${t.unit}/${t.rateDays==1?'일':t.rateDays+'일'}`);return a.join(' · ')||'기준 없음';}
+  const a=[];if(full3(t.levels))a.push(`${t.levels.map(v=>fmt(+v,mdec(t))).join(' / ')} ${munit(t)}`);if(t.hCoef)a.push(czUsed(_SGSID||S.cur,t)?`굴착고 비례 (구간별 ${[...new Set(czList(_SGSID||S.cur,t.id).map(z=>+z.coef||hcOf(t)).concat(instsOf(_SGSID||S.cur).some(i=>i.typeId===t.id&&!czOf(i,t))?[hcOf(t)]:[]))].map(k=>k+'H').join(' · ')})`:`굴착고 비례 (3차 ${hcOf(t)}H)`);if(full3(t.rate))a.push(`속도 ${t.rate.join(' / ')} ${t.unit}/${t.rateDays==1?'일':t.rateDays+'일'}`);return a.join(' · ')||'기준 없음';}
 function spark(i,t){const rs=readsOf(i.id).slice(-14);if(rs.length<2)return '<div class="spk muted">측정 2회 이상부터 그래프</div>';
   const v=rs.map(r=>shownOf(i,t,r)),lo=Math.min(...v),hi=Math.max(...v),W=150,H=36,sx=k=>4+k*(W-8)/(v.length-1),sy=x=>hi===lo?H/2:H-4-(x-lo)/(hi-lo)*(H-8);
   return `<svg class="spk" viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none"><polyline fill="none" stroke="#257de0" stroke-width="1.8" points="${v.map((x,k)=>sx(k).toFixed(1)+','+sy(x).toFixed(1)).join(' ')}"/><circle cx="${sx(v.length-1)}" cy="${sy(v[v.length-1])}" r="2.6" fill="#257de0"/></svg>`;}
@@ -1458,6 +1470,7 @@ function typePanel(t,li,site){
   let h=`<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="margin:0 0 4px">${esc(t.name)} <span class="muted">${esc(t.code)} · ${esc(t.unit)}</span></h2>
     <div class="muted">${esc(t.desc||'')}</div><div style="font-size:13px;margin-top:6px">관리기준: <b>${esc(critText(t))}</b> <span class="muted">(${BASIS[t.basis]})</span> · 계획 ${site.plan[t.id]??'-'} / 설치 ${nSpots(t,li.filter(i=>i.state!=='미설치'&&!isNego(i)))}</div>${t.code==='EL'?`<div class="row" style="gap:8px;align-items:center;margin-top:6px;font-size:13px"><span>관리기준 방식 (이 현장)</span><select onchange="elCmSet(this.value)" style="width:auto"><option value="H"${elCm(site.id)==='H'?' selected':''}>옹벽 높이 기준 (H/500·H/250)</option><option value="T"${elCm(site.id)==='T'?' selected':''}>건물경사계와 같게 (1/1,000·1/850·1/500)</option></select></div>${elCm(site.id)==='H'&&elCritMiss(t,site.id)?`<div style="font-size:12.5px;margin-top:6px;color:#b42318">⚠ 관리기준이 없는 계측기는 판정이 「안전」으로만 나옵니다. 계측기 [정보 수정]에서 옹벽 높이 H로 1·2·3차 관리기준을 넣거나, 방식을 「건물경사계와 같게」로 바꾸세요.</div>`:''}`:''}</div>
     <div class="row" style="justify-content:flex-end"><button class="btn" onclick="editType('${t.id}')">기준 수정</button>${t.mode!=='profile'?`<button class="btn" onclick="gridType='${t.id}';S.sub.input='grid';go('input')">표로 측정값 입력</button>`:''}<button class="btn" onclick="instPrint(${JSON.stringify(li.map(i=>i.id)).replace(/"/g,"'")})">🖨 개별표 출력</button><button class="btn" onclick="bulkInst('${t.id}')">여러 개 추가</button><button class="btn pri" onclick="editInst('','${t.id}')">+ ${esc(t.name)} 추가</button></div></div></div>`;
+  if(t.hCoef&&li.length)h+=czCard(t,li,site);
   if(!li.length)return h+`<div class="card empty">등록된 ${esc(t.name)}가 없습니다. <button class="btn sm pri" onclick="editInst('','${t.id}')">+ 추가</button></div>`;
   h+=`<div class="icards">${li.map(i=>{const s=statusOf(i),v=s.cur?shownOf(i,t,s.cur):null;
     return `<div class="icard" onclick="instNav('${t.id}','${i.id}')"><div class="row" style="justify-content:space-between;align-items:center;gap:6px"><b style="font-size:15px">${esc(i.no)}</b>${s.state?pill(9,s.state):pill(s.level)}</div>
@@ -1466,6 +1479,33 @@ function typePanel(t,li,site){
     <div class="icard addc" onclick="editInst('','${t.id}')">＋<br>${esc(t.name)} 추가</div></div>`;
   return h;
 }
+/* 이 현장 관리기준 (굴착고 비례 항목): 구간마다 벽체 계수·굴착고 H를 한 번에 정하고, 계측기를 구간에 넣음 */
+function czCard(t,li,site){const L=czList(site.id,t.id),opt=v=>{const o=HCO.slice();if(v&&!o.some(x=>x[0]===+v))o.push([+v,'직접 정한 값']);return o.map(([k,n])=>`<option value="${k}"${k===+v?' selected':''}>${k}H · ${esc(n)}</option>`).join('');};
+  const c3=(i)=>{const c=critOf(i,t);return c?fmt(c[2],1)+'mm':'H 미입력';},ind=li.filter(i=>full3(i.crit)),rest=li.filter(i=>!czOf(i,t));
+  const chip=(i,z)=>`<button class="czc${i.cz===z.id?' on':''}" onclick="czPut('${t.id}','${i.id}','${z.id}')" title="${i.cz===z.id?'이 구간에서 빼기':'이 구간에 넣기'}">${esc(i.no)}</button>`;
+  return `<div class="card czcard"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">이 현장 관리기준 — ${esc(t.name)}</h3><button class="btn sm pri" onclick="czAdd('${t.id}')">+ 구간 추가</button></div>
+   <p class="muted" style="margin:4px 0 8px;font-size:12.5px">흙막이 벽체가 구간마다 다르면(토류판·CIP 등) 구간을 만들어 계수와 굴착고 H를 정하고, 번호를 눌러 그 구간에 넣으세요. 여기서 바꾸면 그 구간 계측기 전부에 같이 적용됩니다(판정·보고서 관리기준표·그래프 기준선).</p>
+   ${L.map(z=>{const m=li.filter(i=>i.cz===z.id),c=m[0]?critOf(m[0],t):null;return `<div class="czrow"><div class="czh"><input value="${esc(z.name||'')}" placeholder="구간 이름 (예: 토류판 구간)" onchange="czSet('${t.id}','${z.id}','name',this.value)"><button class="btn sm dan" onclick="czDel('${t.id}','${z.id}')">구간 삭제</button></div>
+     <div class="czf"><label>벽체 계수<select onchange="czSet('${t.id}','${z.id}','coef',this.value)">${opt(+z.coef||hcOf(t,site.id))}</select></label><label>굴착고 H (mm)<input type="number" step="any" value="${esc(z.H||'')}" placeholder="비우면 계측기별 H" onchange="czSet('${t.id}','${z.id}','H',this.value)"></label></div>
+     ${rkUi(t,z,`czRk.bind(null,'${t.id}','${z.id}')`)}
+     <div class="czi">${li.map(i=>chip(i,z)).join('')}</div><div class="czs">${m.length?`${m.length}개 · 3차 ${c?fmt(c[2],1)+'mm (1차 '+fmt(c[0],1)+' · 2차 '+fmt(c[1],1)+')':'H 미입력'}`:'<span class="muted">번호를 눌러 이 구간에 넣으세요</span>'}</div></div>`;}).join('')}
+   ${rest.length?`<div class="czrow czrest"><div class="czh"><b>${L.length?'구간 없는 계측기':'현장 공통'}</b></div><div class="czf"><label>벽체 계수<select onchange="czHc('${t.id}',this.value)">${opt(hcOf(t,site.id))}</select></label><span class="muted" style="font-size:12.5px;align-self:flex-end">굴착고 H는 계측기마다</span></div>
+     ${rkUi(t,(site.rk||{})[t.id],`siteRk.bind(null,'${t.id}')`)}
+     <div class="czs">${rest.map(i=>`${esc(i.no)} ${c3(i)}`).join(' · ')}</div></div>`:''}
+   ${ind.length?`<div class="czwarn">⚠ 개별 관리기준이 들어 있어 위 기준을 따르지 않는 계측기: <b>${ind.map(i=>esc(i.no)).join(', ')}</b> <button class="btn sm" onclick="czClearInd('${t.id}')">개별 기준 지우고 구간 기준 따르기</button></div>`:''}</div>`;}
+function rkUi(t,o,on){const m=(o&&o.rm)||'',d=full3(t.rate)?t.rate.join(' / ')+' '+t.unit+' ('+(t.rateDays==1?'1일':t.rateDays+'일간')+')':'없음';
+  return `<div class="czf"><label>주간 변위 기준 (변화속도)<select onchange="${on}('rm',this.value)"><option value=""${m===''?' selected':''}>기본값 ${esc(d)}${t.note?' · '+esc(String(t.note).split(/[,，]/)[0]):''}</option><option value="custom"${m==='custom'?' selected':''}>직접 입력 (예: 암반 구간)</option><option value="off"${m==='off'?' selected':''}>사용 안 함</option></select></label>
+   ${m==='custom'?`<label>1차 / 2차 / 3차 (${esc(t.unit)}, ${t.rateDays==1?'1일':t.rateDays+'일간'})<span class="row" style="gap:4px">${[0,1,2].map(k=>`<input type="number" step="any" style="min-width:0;flex:1" value="${o.rate&&o.rate[k]!=null?o.rate[k]:''}" placeholder="${k+1}차" onchange="${on}('r${k}',this.value)">`).join('')}</span></label>`:''}</div>`;}
+function czSave(){save();render();}
+function rkApply(o,k,v){if(k==='rm'){o.rm=v;if(v==='custom'&&!o.rate)o.rate=['','',''];}else{o.rate=o.rate||['','',''];o.rate[+k[1]]=v===''?'':+v;}}
+function czRk(tid,zid,k,v){const z=czList(S.cur,tid).find(x=>x.id===zid);if(!z)return;rkApply(z,k,v);save();if(k==='rm'||full3(z.rate))render();}
+function siteRk(tid,k,v){const site=curSite();site.rk=site.rk||{};const o=site.rk[tid]=site.rk[tid]||{};rkApply(o,k,v);save();if(k==='rm'||full3(o.rate))render();}
+function czAdd(tid){const site=curSite();site.cz=site.cz||{};const L=site.cz[tid]=site.cz[tid]||[];const t=typeById(tid);L.push({id:uid(),name:L.length?'':'토류판 구간',coef:hcOf(t,site.id),H:''});czSave();}
+function czSet(tid,zid,k,v){const z=czList(S.cur,tid).find(x=>x.id===zid);if(!z)return;z[k]=k==='name'?v.trim():(v===''?'':+v);save();if(k!=='name')render();}
+function czDel(tid,zid){const site=curSite();if(!confirm('이 구간을 지울까요? 구간에 있던 계측기는 현장 공통 기준으로 돌아갑니다.'))return;site.cz[tid]=czList(site.id,tid).filter(z=>z.id!==zid);S.instruments.forEach(i=>{if(i.siteId===site.id&&i.cz===zid)delete i.cz;});czSave();}
+function czPut(tid,iid,zid){const i=S.instruments.find(x=>x.id===iid);if(!i)return;if(i.cz===zid)delete i.cz;else i.cz=zid;czSave();}
+function czHc(tid,v){const site=curSite();site.hc=Object.assign({},site.hc,{[tid]:+v});czSave();}
+function czClearInd(tid){const L=instsOf(S.cur).filter(i=>i.typeId===tid&&full3(i.crit));if(!confirm(`${L.map(i=>i.no).join(', ')}의 개별 관리기준을 지우고 구간(현장) 기준을 따르게 할까요?`))return;L.forEach(i=>i.crit=null);czSave();}
 function addTypeToSite(){const site=curSite(),insts=instsOf(site.id);
   openDlg('계측 항목 추가',`<p class="muted">이 현장에 넣을 계측 항목을 고르면 바로 첫 계측기를 등록합니다. 목록에 없는 계측기는 [새 계측 항목 만들기]로 단위·관리기준을 정해 만드세요.</p>
    <div class="tpick">${S.types.map(t=>{const n=insts.filter(i=>i.typeId===t.id).length;return `<button onclick="closeDlg();editInst('','${t.id}')"><b>${esc(t.name)}</b><span>${esc(t.code)} · ${esc(t.unit)}${n?` · 등록 ${n}`:''}</span><small>${esc(critText(t))}</small></button>`;}).join('')}
@@ -1535,7 +1575,7 @@ function savePlan(){const site=curSite();document.querySelectorAll('[data-plan]'
 function typeOpts(sel){return S.types.map(t=>`<option value="${t.id}"${t.id===sel?' selected':''}>${esc(t.name)} (${esc(t.code)})</option>`).join('');}
 function editInst(id,typeId){
   const i=id?S.instruments.find(x=>x.id===id):{typeId:typeId||(S.sub&&S.sub.inst&&typeById(S.sub.inst.type)?S.sub.inst.type:S.types[0].id),no:'',location:'',installDate:'',initial:'',design:'',depth:'',interval:0.5,excav:'',crit:null,memo:'',state:'미설치'};/* 설치일은 설치하고 적음 — 비어 있으면 미설치 */
-  const ep=id&&(typeById(i.typeId)||{}).code==='EL'?elPair(i):null;
+  const ep=id&&(typeById(i.typeId)||{}).code==='EL'?elPair(i):null;window._czI=id?i:null;
   openDlg(id?'계측기 수정':'계측기 추가',`<div class="grid2">
    <label>계측항목<select id="fType" onchange="instFormSync()">${typeOpts(i.typeId)}</select></label>
    <label>계측기 번호<input id="fNo" value="${esc(ep?elBase(i.no):i.no)}" placeholder="예: INC-1"></label>
@@ -1551,9 +1591,10 @@ function editInst(id,typeId){
    <label id="wDesign">허용치 (설계하중·허용응력)<input type="number" step="any" id="fDesign" value="${esc(i.design)}"></label>
    <label id="wExcav">굴착고 H (mm)<input type="number" step="any" id="fExcav" value="${esc(i.excav)}"></label>
    <label id="wHc">3차 관리기준 계수 (이 현장 공통, 3차 = 계수×H)<select id="fHc"></select></label>
+   <div id="wCz" class="full muted" style="display:none;font-size:12.5px"></div>
    <label id="wDepth">설치 심도 (m)<input type="number" step="any" id="fDepth" value="${esc(i.depth)}"></label>
    <label id="wIntv">측정 간격 (m)<input type="number" step="any" id="fIntv" value="${esc(i.interval||0.5)}"></label>
-   <label class="full">개별 관리기준 (비우면 항목 기본값 사용) <span id="critHint"></span>
+   <label class="full">개별 관리기준 (이 계측기만 다를 때만 · 비우면 구간·현장 기준 사용) <span id="critHint"></span>
     <span class="row"><input type="number" step="any" id="fC1" placeholder="1차" value="${i.crit?i.crit[0]:''}"><input type="number" step="any" id="fC2" placeholder="2차" value="${i.crit?i.crit[1]:''}"><input type="number" step="any" id="fC3" placeholder="3차" value="${i.crit?i.crit[2]:''}"></span></label>
    <label class="full">비고 (보고서 소견에 함께 표시, 예: 건물주 측 제거로 인한 망실)<input id="fMemo" value="${esc(i.memo)}"></label></div>
    <div class="row" style="margin-top:14px;justify-content:space-between">${id?`<button class="btn dan" onclick="delInst('${id}')">삭제</button>`:'<span></span>'}<button class="btn pri" onclick="saveInst('${id||''}')">저장</button></div>`);
@@ -1565,7 +1606,10 @@ function instFormSync(){const t=typeById($('#fType').value);
   const base=full3(t.levels)?`기본값 ${t.levels.join(' / ')} ${munit(t)}`:t.hCoef?`3차 = ${hcOf(t,S.cur)}H, 1차 = ×0.6, 2차 = ×0.8`:'변화속도 기준만 사용';
   $('#critHint').innerHTML=`<span class="muted">${base} · ${BASIS[t.basis]}</span>`;
   {const el=t.code==='EL';$('#wEl').style.display=el?'':'none';if(el){$('#wInit').style.display='none';$('#fElU').value=elDeg(S.cur)?'deg':'mm';$('#fElCm').value=elCm(S.cur);elCmSync();}}
-  if(!$('#fNo').value){const n=instsOf(S.cur).filter(x=>x.typeId===t.id).length;$('#fNo').placeholder='예: '+t.code+'-'+(n+1);}}
+  if(!$('#fNo').value){const n=instsOf(S.cur).filter(x=>x.typeId===t.id).length;$('#fNo').placeholder='예: '+t.code+'-'+(n+1);}
+  /* 관리 구간에 든 계측기: 계수(와 구간 H)는 구간에서 정함 → 여기서는 어느 기준인지만 보여 줌 */
+  {const z=t.hCoef&&window._czI&&_czI.typeId===t.id?czOf(_czI,t):null;$('#wCz').style.display=z?'':'none';
+   if(z){$('#wHc').style.display='none';if(+z.H)$('#wExcav').style.display='none';$('#wCz').innerHTML=`관리 구간 <b>${esc(z.name||'구간')}</b> — ${+z.coef||hcOf(t,S.cur)}H${+z.H?`, H = ${fmt(+z.H/1000,2)}m`:''}. 계수·굴착고는 [계측기] 탭 ${esc(t.name)} 화면 위 「이 현장 관리기준」에서 바꿉니다.`;}}}
 function elWkSet(v){rSave();const site=curSite();site.el=Object.assign({},site.el,{wk:v});save();rPreview();toast('EL-BEAM 소견: '+(v||'공사 종류 없음'));}
 function elTgSet(v){rSave();const site=curSite();site.el=Object.assign({},site.el,{tg:v});save();rPreview();toast('EL-BEAM 소견 대상: '+v);}
 function elCmSync(){const T=$('#fElCm').value==='T';$('#wElH').style.display=T?'none':'';if(T)$('#critHint').innerHTML=`<span class="muted">건물경사계 기준 ${elTLv().map(v=>fracDeg(v)+' ('+fmt(v,3)+' degree)').join(' / ')} · 비우면 이 기준 사용 · mm 결과면 빔 길이로 환산</span>`;}
@@ -2171,12 +2215,20 @@ function critRows(t){ // 2.2.2 관리기준표 행
   const rows=[];const ds=t.basis==='ratio'?'허용치':'3차 관리기준';
   if(t.code==='EL'){if(elCm()==='T')return [elTLv().map(v=>fracDeg(v)).concat([elTLv().map(v=>fmt(v,3)).join(' / ')+' degree'])];
     return [['H/500','H/250','-',(t.note&&!/H\/500/.test(t.note)?t.note+' · ':'')+'H = 옹벽 높이 (변위율 기준 H/500 ~ H/250) · 일일 변위 2mm 이하']];}
-  if(t.hCoef)rows.push([`${ds}×0.6`,`${ds}×0.8`,`${hcOf(t)}H`,'H = 최대굴착깊이']);
+  if(t.hCoef){const sid=_SGSID||S.cur;
+    if(czUsed(sid,t)){const li=instsOf(sid).filter(i=>i.typeId===t.id),nos=a=>a.map(i=>i.no).join(', '),mH=v=>fmt(+v/1000,2).replace(/\.?0+$/,'');
+      czList(sid,t.id).forEach(z=>{const m=li.filter(i=>i.cz===z.id);if(m.length)rows.push([`${ds}×0.6`,`${ds}×0.8`,`${+z.coef||hcOf(t)}H`,`${z.name||'구간'} (${nos(m)})`+(+z.H?` · H = ${mH(z.H)}m`:' · H = 최대굴착깊이')]);});
+      const rest=li.filter(i=>!czOf(i,t));if(rest.length)rows.push([`${ds}×0.6`,`${ds}×0.8`,`${hcOf(t)}H`,`그 외 (${nos(rest)}) · H = 최대굴착깊이`]);}
+    else rows.push([`${ds}×0.6`,`${ds}×0.8`,`${hcOf(t)}H`,'H = 최대굴착깊이']);}
   if(full3(t.levels)){if(t.basis==='ratio')rows.push(t.levels.map(v=>v===100?'허용치':`허용치×${+(v/100).toFixed(2)}`).concat([t.note||'구조계산서 참조']));
     else rows.push(t.levels.map(v=>t.unit==='degree'?fracDeg(v):`${fmt(v,Math.max(vdec(t),2))}${t.unit}`).concat([t.note||(t.unit==='degree'?t.levels.map(v=>fmt(v,3)).join(' / ')+' degree':'')]));}
-  if(full3(t.rate))rows.push(t.rate.map(v=>t.rateDays==1?`${v}${t.unit}/day`:`δ=${v}${t.unit}(${t.rateDays}일간)`).concat([t.rateDays==1?(t.note||'일 변화량'):'변화속도 기준']));
+  {const sid=_SGSID||S.cur,li=instsOf(sid).filter(i=>i.typeId===t.id),rf=a=>a.map(v=>t.rateDays==1?`${v}${t.unit}/day`:`δ=${v}${t.unit}(${t.rateDays}일간)`);
+   const ks=li.map(i=>JSON.stringify(rateOf(t,i))),dif=li.some(i=>{const o=rkOf(i,t);return o&&o.rm;});
+   if(!dif||!li.length){if(full3(t.rate))rows.push(rf(t.rate).concat([t.rateDays==1?(t.note||'일 변화량'):'변화속도 기준']));}
+   else{const g={};li.forEach((i,k)=>{if(ks[k]==='null')return;(g[ks[k]]=g[ks[k]]||[]).push(i);});
+     Object.keys(g).forEach(k=>{const m=g[k],z=czOf(m[0],t),one=Object.keys(g).length===1&&m.length===li.length;const cu=m.some(i=>{const o=rkOf(i,t);return o&&o.rm==='custom';});rows.push(rf(JSON.parse(k)).concat([(one?'':(z&&z.name?z.name+' ':'')+'('+m.map(i=>i.no).join(', ')+') ')+(cu?'변화속도 기준':(t.note||'변화속도 기준'))]));});}}
   if(!rows.length)rows.push(['-','-','-',t.note||'']);
-  if(t.hCoef&&full3(t.rate))rows[rows.length-1][3]=t.note||rows[rows.length-1][3];
+  if(t.hCoef&&full3(t.rate)&&rows[rows.length-1][3]==='변화속도 기준')rows[rows.length-1][3]=t.note||rows[rows.length-1][3];
   return rows;
 }
 function photoGrid(ph){const a=(ph||[]).filter(p=>p&&p.img);if(!a.length)return '';
@@ -2190,7 +2242,7 @@ const finName=t=>t.basis==='value'?'최대값':t.code==='SG'?(sgForce(t)?'축력
 /* 계측기 하나: 최종값·최대값(발생일)·최종 판정·기간 중 최고 단계 */
 function finInfo(s,t,until){const i=s.inst,rs=readsOf(i.id,until);if(!rs.length)return null;const c=critOf(i,t);
   let mx=null,hl=0;rs.forEach(r=>{const v=t.basis==='value'?+r.value:shownOf(i,t,r);if(v==null||!isFinite(v))return;if(!mx||Math.abs(v)>Math.abs(mx.v))mx={v,r};const lv=levelOf(metricOf(i,t,r),c);if(lv<9&&lv>hl)hl=lv;});
-  const cur=rs[rs.length-1],fv=shownOf(i,t,cur);let fl=levelOf(metricOf(i,t,cur),c);const rc=rateOf(t);if(rc){const rv=rateVal(i,t,rs);if(rv!=null)fl=Math.max(fl===9?0:fl,levelOf(rv,rc));}if(fl===9)fl=0;
+  const cur=rs[rs.length-1],fv=shownOf(i,t,cur);let fl=levelOf(metricOf(i,t,cur),c);const rc=rateOf(t,i);if(rc){const rv=rateVal(i,t,rs);if(rv!=null)fl=Math.max(fl===9?0:fl,levelOf(rv,rc));}if(fl===9)fl=0;
   /* 주간 최대 변화량: 측정일(그날 마지막 값)끼리 직전 대비 변화가 가장 큰 값 */
   let wk=null,pv=null;const byDay=[];rs.forEach(r=>{if(byDay.length&&dday(byDay[byDay.length-1].date)===dday(r.date))byDay[byDay.length-1]=r;else byDay.push(r);});
   byDay.forEach(r=>{const v=shownOf(i,t,r);if(v==null||!isFinite(v))return;if(pv!=null){const dv=v-pv;if(!wk||Math.abs(dv)>Math.abs(wk.v))wk={v:dv,r};}pv=v;});
