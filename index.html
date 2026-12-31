@@ -20656,10 +20656,10 @@ function dashFullRender(targetId){
   claims.forEach(c => {
     const n = c.site || c.siteName;
     if(!n || ended.has(n) || arch.has(n)) return;
-    if(!siteMap[n]) siteMap[n] = { name:n, amt:0, cnt:0, last:'' };
+    if(!siteMap[n]) siteMap[n] = { name:n, amt:0, cnt:0, last:'', client:'' };
     siteMap[n].amt += num(c.amount);
     siteMap[n].cnt++;
-    if((c.date||'') > siteMap[n].last) siteMap[n].last = c.date || '';
+    if((c.date||'') >= siteMap[n].last){ siteMap[n].last = c.date || ''; if(c.client) siteMap[n].client = c.client; }
   });
   const siteList = Object.values(siteMap).sort((a,b) => b.amt - a.amt);
 
@@ -20697,6 +20697,54 @@ function dashFullRender(targetId){
     + '</div>'
     + '<div style="font-size:12px;font-weight:800;color:' + (color||'#fff') + ';white-space:nowrap;margin-left:10px;">' + right + '</div>'
     + '</div>';
+
+  /* 첫 화면(홈): 단순한 구성 — 큰 바로가기 4개 · 작은 메뉴 8개 · 이번 달 현황 카드 · 진행 현장. 그래프·Top 5 등 전체는 [자세히] (대시보드) */
+  if(targetId === 'menuDashFull'){
+    const h0 = now.getHours();
+    const greet0 = h0 < 6 ? '오늘도 안전 작업 하세요' : h0 < 12 ? '좋은 아침입니다' : h0 < 18 ? '오늘도 수고 많으세요' : '오늘 하루 고생하셨어요';
+    const wd = ['일','월','화','수','목','금','토'][now.getDay()];
+    const mClaims = claims.filter(c => (c.date||'').slice(0,7) === ym).length;
+    const big = (ic,t,sub,go,bg) => '<div class="hm-b" onclick="openApp(\'' + go + '\')" style="background:' + bg + '"><span class="hm-bi">' + ic + '</span><b>' + t + '</b><small>' + sub + '</small></div>';
+    const sm = (ic,t,go) => '<div class="hm-s" onclick="openApp(\'' + go + '\')"><span>' + ic + '</span>' + t + '</div>';
+    const sites = siteList.slice().sort((a,b) => (b.last||'').localeCompare(a.last||'')).slice(0,3);
+    let H = '<style>'
+      + '.hm-g{display:grid;grid-template-columns:1fr 1fr;gap:10px}'
+      + '.hm-b{border-radius:18px;padding:16px 10px 14px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;box-shadow:0 1px 2px rgba(15,23,42,.06);text-align:center}'
+      + '.hm-b:active,.hm-s:active{transform:scale(.97)}.hm-bi{font-size:30px;line-height:1;margin-bottom:8px}.hm-b b{font-size:16.5px;color:#0f172a}.hm-b small{font-size:12.5px;color:#475569;font-weight:600}'
+      + '.hm-sg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:#fff;border-radius:18px;padding:10px 6px;border:1px solid #e8edf3}'
+      + '.hm-s{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12.5px;color:#334155;font-weight:700;padding:8px 0;cursor:pointer;white-space:nowrap}.hm-s span{font-size:24px;line-height:1}'
+      + '.hm-c{background:#fff;border-radius:18px;border:1px solid #e8edf3;padding:16px}'
+      + '.hm-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}.hm-h b{font-size:15px;color:#0f172a}.hm-h span{font-size:12.5px;color:#2563eb;font-weight:700;cursor:pointer}'
+      + '.hm-m{display:grid;grid-template-columns:repeat(3,1fr);text-align:center}.hm-m small{display:block;font-size:12px;color:#64748b;margin-bottom:3px}.hm-m b{font-size:16px}.hm-m div+div{border-left:1px solid #f1f5f9}'
+      + '.hm-u{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}.hm-u div{border-radius:12px;padding:10px 12px;cursor:pointer}.hm-u small{display:block;font-size:12px;font-weight:700}.hm-u b{font-size:17px;color:#0f172a}.hm-u em{font-style:normal;font-size:11.5px;color:#64748b;margin-left:4px}'
+      + '.hm-r{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #f1f5f9;cursor:pointer}.hm-r:first-of-type{border-top:0}.hm-r>div{min-width:0}.hm-r b{display:block;font-size:14.5px;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hm-r small{display:block;font-size:12px;color:#94a3b8}.hm-r>span{font-size:14px;font-weight:800;color:#2563eb;white-space:nowrap}'
+      + '</style>';
+    H += '<div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 2px"><div style="font-size:20px;font-weight:800;color:#0f172a;letter-spacing:-0.3px">' + greet0 + '</div><div style="font-size:12.5px;color:#64748b;font-weight:600">' + (now.getMonth()+1) + '월 ' + now.getDate() + '일 (' + wd + ')</div></div>';
+    H += '<div class="hm-g">'
+      + big('🏗️','현장', siteList.length ? '진행 ' + siteList.length + '곳' : '현장 관리','site','#e8f1ff')
+      + big('📑','계측보고서','보고서 작성','msr','#eaf7ef')
+      + big('📄','견적','견적서 작성','quote','#fff4e5')
+      + big('📊','기성', mClaims ? '이번 달 청구 ' + mClaims + '건' : '기성 청구','giseong','#f3edff')
+      + '</div>';
+    H += '<div class="hm-sg">' + sm('💰','매출','maechul') + sm('💼','매입','maeip') + sm('📒','장부','ledger') + sm('📇','거래처','clientAnalysis')
+      + sm('💹','마진','margin') + sm('🧾','하도정산','hado') + sm('📅','일정','calendar') + sm('📈','대시보드','dashboard') + '</div>';
+    H += '<div class="hm-c"><div class="hm-h"><b>' + (now.getMonth()+1) + '월 현황</b><span onclick="openApp(\'dashboard\')">자세히 ›</span></div>'
+      + '<div class="hm-m"><div><small>매출</small><b style="color:#16a34a">' + '₩' + won(mSales) + '</b></div><div><small>매입</small><b style="color:#dc2626">' + '₩' + won(mPurch) + '</b></div><div><small>손익</small><b style="color:' + (profit < 0 ? '#dc2626' : '#2563eb') + '">' + '₩' + won(profit) + '</b></div></div>'
+      + '<div class="hm-u"><div style="background:#fef2f2" onclick="openApp(\'clientAnalysis\')"><small style="color:#dc2626">받을 돈</small><b>' + '₩' + won(unpaidIn) + '</b><em>' + unpaidInCnt + '건</em></div>'
+      + '<div style="background:#fff7ed" onclick="openApp(\'maeip\')"><small style="color:#d97706">줄 돈</small><b>' + '₩' + won(unpaidOut) + '</b><em>' + unpaidOutCnt + '건</em></div></div></div>';
+    if(dueTodos.length || hdOpen.length){
+      H += '<div class="hm-c"><div class="hm-h"><b>확인할 것</b></div>'
+        + (dueTodos.length ? '<div class="hm-r" onclick="openApp(\'calendar\')"><div><b>📝 할 일 ' + dueTodos.length + '건</b><small>' + esc(dueTodos[0].text || dueTodos[0].title || '') + '</small></div><span>›</span></div>' : '')
+        + (hdOpen.length ? '<div class="hm-r" onclick="openApp(\'hado\')"><div><b>🧾 하도 미정산 ' + hdOpen.length + '건</b><small>' + esc(hdOpen[0].client || hdOpen[0].site) + '</small></div><span>' + '₩' + won(hdTotal) + '</span></div>' : '')
+        + '</div>';
+    }
+    H += '<div class="hm-c"><div class="hm-h"><b>진행 현장</b><span onclick="openApp(\'giseong\')">전체 ›</span></div>'
+      + (sites.length ? sites.map(x => '<div class="hm-r" onclick="openApp(\'giseong\')"><div><b>' + esc(x.name) + '</b><small>' + [x.client ? esc(x.client) : '', '기성 ' + x.cnt + '회', x.last ? '최근 ' + x.last.slice(5) : ''].filter(Boolean).join(' · ') + '</small></div><span>' + '₩' + won(x.amt) + '</span></div>').join('')
+                      : '<div style="text-align:center;color:#94a3b8;font-size:13px;padding:8px 0">진행 중인 현장이 없습니다</div>')
+      + '</div>';
+    box.innerHTML = H;
+    return;
+  }
 
   let html = '';
 
