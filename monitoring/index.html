@@ -153,7 +153,9 @@ nav{border-bottom:1px solid #eef1f5}
 .czc.on{background:#dbeafe;border-color:#bfdbfe;color:#1d4ed8}
 .tile{background:#f5f7fa;border-color:transparent;border-radius:20px}
 #backApp{color:#374151!important;background:#f2f4f7;border-color:#f2f4f7!important}
-#siteCnt,#syncSt{color:#64748b!important}
+#syncSt{color:#64748b!important}
+#siteCnt{color:#0894f7!important;font-weight:700;font-size:12.5px!important;background:#f2f4f7;border-radius:999px;padding:6px 11px;white-space:nowrap}
+#siteCnt.on{background:#dbeafe;color:#1d4ed8!important}
 /* 포인트 글씨(파란 글씨) → 밝은 파랑 */
 .tchips button.add,.icard.addc,.tpick .newt{color:#0894f7}
 :not(button):not(.btn):is([style*="color:#1d4ed8"],[style*="color:#2563eb"],[style*="color:var(--accent)"]){color:#0894f7!important}
@@ -339,6 +341,7 @@ function load(obj){
     S.types.forEach(t=>{const d=DEFAULT_TYPES.find(x=>x.code===(map[t.code]||t.code));if(d)Object.assign(t,d);else{t.hCoef=t.hCoef||null;t.rate=t.rate||null;t.rateDays=t.rateDays||7;}});
     S.settings.title=S.settings.title||'계측주간보고서';S.ver=VER;
   }
+  if(S.tab==='site'&&S.sites.length)S.tab='dash'; // 「전체 현장」 탭을 없앴으므로 시작 화면은 대시보드
   elPatchAll();
   /* 이력에 「계측 종료」만 적고 상태는 정상으로 남은 계측기 → 종료로 */
   (S.instruments||[]).forEach(i=>{if(i.state&&i.state!=='정상')return;const g=(i.log||[]).filter(l=>/계측\s*종료/.test(l.text||'')).slice(-1)[0];if(g&&/^계측\s*종료$/.test(String(g.text).trim())){i.state='종료';i.endDate=g.date;}});
@@ -817,8 +820,8 @@ function render(){elPatchAll();if(elPairFix())save();if(S.tab!=='report'){let ch
   const opt=s=>`<option value="${s.id}"${s.id===S.cur?' selected':''}>${esc(s.name)}</option>`,cl=S.sites.filter(s=>s.closed);
   sel.innerHTML=S.sites.length?S.sites.filter(s=>!s.closed).map(opt).join('')+(cl.length?`<optgroup label="종료 현장">${cl.map(opt).join('')}</optgroup>`:''):'<option>현장을 먼저 등록하세요</option>';
   $('#backApp').style.display=appState()?'':'none';
-  $('#siteCnt').textContent=S.sites.length>1?`현장 ${S.sites.filter(s=>!s.closed).length}곳`:'';
-  $('#nav').innerHTML=TABS.map(([k,v])=>`<button class="${S.tab===k?'on':''}" onclick="go('${k}')">${v}</button>`).join('');
+  $('#siteCnt').textContent=S.sites.length?`현장 ${S.sites.filter(s=>!s.closed).length}곳 ›`:'+ 현장 등록';$('#siteCnt').classList.toggle('on',S.tab==='site');$('#siteCnt').title='현장 목록·추가·복사·보관';
+  $('#nav').innerHTML=TABS.filter(([k])=>k!=='site').map(([k,v])=>`<button class="${S.tab===k?'on':''}" onclick="go('${k}')">${v}</button>`).join('');
   const need=['dash','input','inst','report'];
   if(need.includes(S.tab)&&!curSite()){
     $('#main').innerHTML=`<div class="card empty"><p>등록된 현장이 없습니다.</p><p><button class="btn pri" onclick="editSite()">+ 현장 등록</button> <button class="btn" onclick="loadSample()">예시 데이터 불러오기</button></p></div>`;return;
@@ -1776,7 +1779,7 @@ function doCopySite(id){const src=siteById(id),name=$('#cpName').value.trim();if
   const end=$('#cpEnd').value||today();s.report={round:+$('#cpRound').value||1,end,start:addDays(end,-(+s.freq||7)+1),date:end,opinion:'',photos:[],notes:{},hist:[]};
   S.sites.push(s);
   if($('#cpInst').checked)instsOf(id).forEach(i=>S.instruments.push(Object.assign(JSON.parse(JSON.stringify(i)),{id:uid(),siteId:s.id,initial:'',state:'정상',installDate:''})));
-  S.cur=s.id;save();closeDlg();toast('새 현장을 만들었습니다');go('site');}
+  S.cur=s.id;save();closeDlg();toast('새 현장을 만들었습니다');go('dash');}
 /* 여러 현장 한꺼번에 */
 function vBatch(){const act=S.sites.filter(s=>!s.closed);
   openDlg('여러 현장 한꺼번에',`<p class="muted">현장을 골라 보고서를 한꺼번에 내려받거나, 전 현장 현황을 한 장으로 출력합니다. 각 보고서는 현장별로 저장된 회차·기간·사진·소견으로 만들어집니다.</p>
