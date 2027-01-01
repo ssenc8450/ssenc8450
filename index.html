@@ -848,6 +848,11 @@ html:not([data-theme='dark']):not(.theme-dark) .top-bar .tbtn-prev{background:#f
 html:not([data-theme='dark']):not(.theme-dark) .top-bar .tbtn-print{background:#dbeafe!important;color:#1d4ed8!important;border-radius:999px!important}
 html:not([data-theme='dark']):not(.theme-dark) .gs-tab.active{background:#dbeafe!important;color:#1d4ed8!important;border-radius:12px!important}
 html:not([data-theme='dark']):not(.theme-dark) .gs-tab ~ button[onclick*="openApp('maechul')"]{background:transparent!important;color:#2563eb!important;border-radius:12px!important}
+/* 팝업 창 윗줄(남색) → 흰 윗줄 · 닫기는 회색 알약 · 금색/파란 버튼은 파란 알약 */
+html:not([data-theme='dark']):not(.theme-dark) :is(div[style*="background:#0d1b2a"][style*="justify-content:space-between"],.sp-head,#msrHead,.ca-detail-head){background:#fff!important;color:#111827!important;border-bottom:1px solid #eef1f5!important;box-shadow:none!important}
+html:not([data-theme='dark']):not(.theme-dark) :is(div[style*="background:#0d1b2a"][style*="justify-content:space-between"],.sp-head,#msrHead,.ca-detail-head) :is(span,div,b,strong,h1,h2,h3,h4,small,a,label,p){color:#111827!important}
+html:not([data-theme='dark']):not(.theme-dark) :is(div[style*="background:#0d1b2a"][style*="justify-content:space-between"],.sp-head,#msrHead,.ca-detail-head) button{background:#f2f4f7!important;color:#374151!important;border:0!important;border-radius:999px!important}
+html:not([data-theme='dark']):not(.theme-dark) :is(div[style*="background:#0d1b2a"][style*="justify-content:space-between"],.sp-head,#msrHead,.ca-detail-head) button:is([style*="#c9a84c"],[style*="#2563eb"],[style*="#1d4ed8"],[style*="#3b82f6"]){background:#dbeafe!important;color:#1d4ed8!important}
 html:not([data-theme='dark']):not(.theme-dark) #bottomNav{box-shadow:0 -1px 0 #eef1f5!important}
 </style>
 </head>
@@ -8917,11 +8922,11 @@ function setQuoteViewMode(mode){
   const dBtn = document.getElementById('qvMode-date');
   if(cBtn && dBtn){
     if(mode === 'client'){
-      cBtn.style.background = '#0d1b2a'; cBtn.style.color = '#fff'; cBtn.style.border = 'none';
-      dBtn.style.background = '#fff'; dBtn.style.color = '#374151'; dBtn.style.border = '1px solid #d1d5db';
+      cBtn.style.background = '#dbeafe'; cBtn.style.color = '#1d4ed8'; cBtn.style.border = 'none';
+      dBtn.style.background = '#fff'; dBtn.style.color = '#374151'; dBtn.style.border = '1px solid #e6eaf0';
     } else {
-      dBtn.style.background = '#0d1b2a'; dBtn.style.color = '#fff'; dBtn.style.border = 'none';
-      cBtn.style.background = '#fff'; cBtn.style.color = '#374151'; cBtn.style.border = '1px solid #d1d5db';
+      dBtn.style.background = '#dbeafe'; dBtn.style.color = '#1d4ed8'; dBtn.style.border = 'none';
+      cBtn.style.background = '#fff'; cBtn.style.color = '#374151'; cBtn.style.border = '1px solid #e6eaf0';
     }
   }
   renderQuoteList();
@@ -8966,7 +8971,7 @@ function buildQuoteCard(q2){
 
   const loadBtn = document.createElement('button');
   loadBtn.textContent = '불러오기';
-  loadBtn.style.cssText = 'padding:6px 12px;background:#0d1b2a;color:#fff;border:none;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer;font-family:\'Noto Sans KR\',sans-serif;';
+  loadBtn.style.cssText = 'padding:6px 12px;background:#dbeafe;color:#1d4ed8;border:none;border-radius:999px;font-size:12px;font-weight:800;cursor:pointer;font-family:\'Noto Sans KR\',sans-serif;';
   loadBtn.addEventListener('click', () => loadQuote(q2._editId));
 
   const contractBtn = document.createElement('button');
@@ -9046,13 +9051,13 @@ function renderQuoteList() {
 
     // 그룹 헤더
     const header = document.createElement('div');
-    header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 14px;margin-bottom:8px;background:#0d1b2a;border-radius:10px;cursor:pointer;';
+    header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px;margin-bottom:8px;background:#f5f7fa;border-radius:14px;cursor:pointer;';
     header.innerHTML = `
       <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-        <span style="font-size:13px;color:#c9a84c;transition:transform 0.2s;">${isCollapsed?'▶':'▼'}</span>
-        <span style="font-size:14px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📂 ${esc(clientName)}</span>
+        <span style="font-size:12px;color:#94a3b8;transition:transform 0.2s;">${isCollapsed?'▶':'▼'}</span>
+        <span style="font-size:14px;font-weight:800;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📂 ${esc(clientName)}</span>
       </div>
-      <span style="font-size:11px;font-weight:700;color:#0d1b2a;background:#c9a84c;padding:2px 9px;border-radius:10px;flex-shrink:0;">${items.length}건</span>`;
+      <span style="font-size:11px;font-weight:700;color:#1d4ed8;background:#dbeafe;padding:3px 10px;border-radius:999px;flex-shrink:0;">${items.length}건</span>`;
     header.addEventListener('click', () => toggleQuoteGroup(clientName));
     container.appendChild(header);
 
@@ -10256,7 +10261,7 @@ function quoteInit(){
 
 <!-- 견적서 목록 패널 (body 직계 - z-index 충돌 방지) -->
 <div id="quoteListPanel" style="display:none;position:fixed;inset:0;z-index:999999;background:rgba(13,27,42,0.6);backdrop-filter:blur(4px);padding:20px;overflow-y:auto;">
-  <div style="background:#f4f7fb;border-radius:14px;max-width:600px;margin:0 auto;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
+  <div style="background:#fff;border-radius:20px;max-width:600px;margin:0 auto;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
     <div style="background:#0d1b2a;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;">
       <span style="color:#fff;font-size:15px;font-weight:700;">📁 저장된 견적서</span>
       <div style="display:flex;gap:8px;">
@@ -10265,10 +10270,10 @@ function quoteInit(){
       </div>
     </div>
     <div style="padding:10px 14px 0;">
-      <input id="quoteSearchInput" placeholder="🔍 거래처명 · 견적명 검색" oninput="renderQuoteList()" style="width:100%;padding:9px 12px;border:1.5px solid #d1d5db;border-radius:8px;font-size:13px;font-family:'Noto Sans KR',sans-serif;outline:none;box-sizing:border-box;"/>
+      <input id="quoteSearchInput" placeholder="🔍 거래처명 · 견적명 검색" oninput="renderQuoteList()" style="width:100%;padding:10px 14px;border:1px solid #e6eaf0;background:#f5f7fa;border-radius:12px;font-size:13px;font-family:'Noto Sans KR',sans-serif;outline:none;box-sizing:border-box;"/>
       <div style="display:flex;gap:5px;margin-top:8px;">
-        <button id="qvMode-client" onclick="setQuoteViewMode('client')" style="flex:1;padding:7px;background:#0d1b2a;color:#fff;border:none;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">📂 거래처별</button>
-        <button id="qvMode-date" onclick="setQuoteViewMode('date')" style="flex:1;padding:7px;background:#fff;color:#374151;border:1px solid #d1d5db;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">🕐 날짜순</button>
+        <button id="qvMode-client" onclick="setQuoteViewMode('client')" style="flex:1;padding:8px;background:#dbeafe;color:#1d4ed8;border:none;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">📂 거래처별</button>
+        <button id="qvMode-date" onclick="setQuoteViewMode('date')" style="flex:1;padding:8px;background:#fff;color:#374151;border:1px solid #e6eaf0;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;font-family:'Noto Sans KR',sans-serif;">🕐 날짜순</button>
       </div>
     </div>
     <div id="quoteListItems" style="padding:14px;max-height:60vh;overflow-y:auto;"></div>
