@@ -853,6 +853,10 @@ html:not([data-theme='dark']):not(.theme-dark) :is(div[style*="background:#0d1b2
 html:not([data-theme='dark']):not(.theme-dark) :is(div[style*="background:#0d1b2a"][style*="justify-content:space-between"],.sp-head,#msrHead,.ca-detail-head) :is(span,div,b,strong,h1,h2,h3,h4,small,a,label,p){color:#111827!important}
 html:not([data-theme='dark']):not(.theme-dark) :is(div[style*="background:#0d1b2a"][style*="justify-content:space-between"],.sp-head,#msrHead,.ca-detail-head) button{background:#f2f4f7!important;color:#374151!important;border:0!important;border-radius:999px!important}
 html:not([data-theme='dark']):not(.theme-dark) :is(div[style*="background:#0d1b2a"][style*="justify-content:space-between"],.sp-head,#msrHead,.ca-detail-head) button:is([style*="#c9a84c"],[style*="#2563eb"],[style*="#1d4ed8"],[style*="#3b82f6"]){background:#dbeafe!important;color:#1d4ed8!important}
+/* 포인트 글씨(날짜·강조 숫자·링크 등 파란 글씨) → 밝은 파랑 #0894f7 — 버튼 글씨는 그대로 */
+html:not([data-theme='dark']):not(.theme-dark){--point:#0894f7}
+html:not([data-theme='dark']):not(.theme-dark) :not(button):not(button *):is([style^="color:#2563eb"],[style*=";color:#2563eb"],[style*="; color:#2563eb"],[style*=" color:#2563eb"],[style*=";color: #2563eb"],[style^="color: rgb(37, 99, 235)"],[style*="; color: rgb(37, 99, 235)"],[style^="color:#1d4ed8"],[style*=";color:#1d4ed8"],[style*="; color:#1d4ed8"],[style*=" color:#1d4ed8"],[style*=";color: #1d4ed8"],[style^="color: rgb(29, 78, 216)"],[style*="; color: rgb(29, 78, 216)"],[style^="color:#3b82f6"],[style*=";color:#3b82f6"],[style*="; color:#3b82f6"],[style*=" color:#3b82f6"],[style*=";color: #3b82f6"],[style^="color: rgb(59, 130, 246)"],[style*="; color: rgb(59, 130, 246)"]){color:#0894f7!important}
+html:not([data-theme='dark']):not(.theme-dark) :is(.ui-tag,.sc .v,.hm-h span,.hm-r>span,.gs-tab ~ button[onclick*="openApp('maechul')"]){color:#0894f7!important}
 html:not([data-theme='dark']):not(.theme-dark) #bottomNav{box-shadow:0 -1px 0 #eef1f5!important}
 </style>
 </head>
@@ -4479,7 +4483,7 @@ function updateSiteMeta() {
   const lastDate = site.dates.length
     ? [...site.dates].sort((a,b)=>b.replace(/\//g,'-').localeCompare(a.replace(/\//g,'-')))[0] : '-';
   const lastVisit = (site.visits&&site.visits.length) ? site.visits[site.visits.length-1] : null;
-  $('currentSiteMeta').textContent = '기록 '+site.records.length+'건 | 날짜 '+site.dates.length+'개 | 계측기 '+meters.size+'종 | 최근: '+lastDate + (lastVisit ? ' | 도착: '+lastVisit.date.slice(5)+' '+lastVisit.time : '');
+  $('currentSiteMeta').innerHTML = esc('기록 '+site.records.length+'건 | 날짜 '+site.dates.length+'개 | 계측기 '+meters.size+'종 | 최근: ') + '<b style="color:#0894f7">'+esc(lastDate)+'</b>' + esc(lastVisit ? ' | 도착: '+lastVisit.date.slice(5)+' '+lastVisit.time : '');
 }
 
 // ── Dates ──
@@ -6847,7 +6851,7 @@ function renderDashboard() {
           '<div style="font-size:10px;color:var(--text-sub);margin-top:2px;display:flex;gap:8px;flex-wrap:wrap;">'+
             '<span>기록 '+site.records.length+'건</span>'+
             '<span>계측기 '+meters.size+'종</span>'+
-            (lastDate?'<span>최근: '+lastDate+'</span>':'<span>기록없음</span>')+
+            (lastDate?'<span>최근: <b style="color:#0894f7">'+lastDate+'</b></span>':'<span>기록없음</span>')+
           '</div>'+
         '</div>'+
         '<button style="width:auto;padding:4px 10px;font-size:11px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--primary);cursor:pointer;flex-shrink:0;font-weight:600;" data-restore="'+realIdx+'">복원</button>';
@@ -6905,7 +6909,7 @@ function renderDashboard() {
         card.innerHTML =
           '<div style="flex:1;min-width:0;">'+
             '<div style="font-size:14px;font-weight:700;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+site.name+'</div>'+
-            '<div style="font-size:11px;color:#64748b;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">등록 '+fmt(firstDate)+' · 마지막 계측 '+fmt(lastDate)+'</div>'+
+            '<div style="font-size:11px;color:#64748b;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">등록 '+fmt(firstDate)+' · 마지막 계측 <b style="color:#0894f7;font-weight:800">'+fmt(lastDate)+'</b></div>'+
           '</div>'+
           '<span style="flex-shrink:0;font-size:11px;font-weight:800;color:#fff;background:'+statusColor+';padding:3px 9px;border-radius:6px;white-space:nowrap;">'+statusText+'</span>';
         card.onclick = () => selectSite(realIdx);
@@ -20775,7 +20779,7 @@ function dashFullRender(targetId){
       + '.hm-u{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}.hm-u div{border-radius:12px;padding:10px 12px;cursor:pointer}.hm-u small{display:block;font-size:12px;font-weight:700}.hm-u b{font-size:17px;color:#0f172a}.hm-u em{font-style:normal;font-size:11.5px;color:#64748b;margin-left:4px}'
       + '.hm-r{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #f1f5f9;cursor:pointer}.hm-r:first-of-type{border-top:0}.hm-r>div{min-width:0}.hm-r b{display:block;font-size:14.5px;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hm-r small{display:block;font-size:12px;color:#94a3b8}.hm-r>span{font-size:14px;font-weight:800;color:#2563eb;white-space:nowrap}'
       + '</style>';
-    H += '<div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 2px"><div style="font-size:20px;font-weight:800;color:#0f172a;letter-spacing:-0.3px">' + greet0 + '</div><div style="font-size:12.5px;color:#64748b;font-weight:600">' + (now.getMonth()+1) + '월 ' + now.getDate() + '일 (' + wd + ')</div></div>';
+    H += '<div style="display:flex;justify-content:space-between;align-items:baseline;padding:0 2px"><div style="font-size:20px;font-weight:800;color:#0f172a;letter-spacing:-0.3px">' + greet0 + '</div><div style="font-size:13px;color:#0894f7;font-weight:800">' + (now.getMonth()+1) + '월 ' + now.getDate() + '일 (' + wd + ')</div></div>';
     H += '<div class="hm-g">'
       + big('🏗️','현장', siteList.length ? '진행 ' + siteList.length + '곳' : '현장 관리','site','#e8f1ff')
       + big('📑','계측보고서','보고서 작성','msr','#eaf7ef')
