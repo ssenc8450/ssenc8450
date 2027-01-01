@@ -828,6 +828,20 @@ html.theme-dark .leaflet-tile-pane img, html.theme-dark .leaflet-marker-pane img
   document.addEventListener('DOMContentLoaded', ssencThemeApply);
 })();
 </script>
+<style id="cleanTheme">
+/* ── 깨끗한 테마 (흰 배경 · 연회색 카드 · 흰 윗줄 · 파란 알약 버튼) — 다크 모드·인쇄 문서 미리보기는 그대로 ── */
+html:not([data-theme='dark']){--bg:#ffffff;--card-bg:#f5f7fa;--border:#eef1f5;--shadow:none}
+html:not([data-theme='dark']) body{background:#fff}
+html:not([data-theme='dark']) .app-back-bar{background:#fff!important;border-bottom:1px solid #eef1f5;padding-top:10px;padding-bottom:10px}
+html:not([data-theme='dark']) .app-back-bar,html:not([data-theme='dark']) .app-back-bar *{color:#111827!important}
+html:not([data-theme='dark']) .app-back-bar button{background:#f2f4f7!important;border:0!important;border-radius:12px!important}
+html:not([data-theme='dark']) .app-back-bar .app-back-btn{background:transparent!important;font-size:22px!important}
+html:not([data-theme='dark']) .card:not(:is([id*="print"] *)){background:#f5f7fa!important;border:0!important;border-radius:20px!important;box-shadow:none!important}
+html:not([data-theme='dark']) .card:not(:is([id*="print"] *)) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select){background:#fff!important;border:1px solid #e6eaf0!important;border-radius:12px!important}
+/* 주요 버튼(남색) → 파란 알약 */
+html:not([data-theme='dark']) :is(.btn-primary,button[style*="background:#0d1b2a"],button[style*="background: #0d1b2a"],button[style*="background:var(--primary)"],button[style*="background:#111827"],button[style*="background:#1e293b"],button[style*="background:#374151"]):not(.app-back-bar *):not(:is([id*="print"] *)){background:#dbeafe!important;color:#1d4ed8!important;border:0!important;border-radius:999px!important;font-weight:800!important}
+html:not([data-theme='dark']) #bottomNav{box-shadow:0 -1px 0 #eef1f5!important}
+</style>
 </head>
 <body>
 
