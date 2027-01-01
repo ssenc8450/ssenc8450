@@ -11890,6 +11890,8 @@ function gsSaveClaims(d){ localStorage.setItem(GS_KEY, JSON.stringify(d)); }
 function gsSavePayments(d){ localStorage.setItem(GP_KEY, JSON.stringify(d)); }
 
 function gsFmt(n){ return Math.round(n||0).toLocaleString('ko-KR'); }
+// 수량: 소수점이 있으면 둘째 자리까지 (예: 0.75개월), 정수면 그대로
+function gsQty(n){ n=+n||0; return n.toLocaleString('ko-KR',{maximumFractionDigits:2}); }
 function gsToNum(s){ return parseFloat(String(s).replace(/,/g,''))||0; }
 
 /* 콤마 인풋 */
@@ -12074,15 +12076,15 @@ function gsRenderItemTable(){
       // 계약수량 / 계약금액
       it._extra
         ? { isEditable:true, field:'contractQty', val:it.contractQty||'', placeholder:'계약수량', align:'right', numOnly:true, idx:i }
-        : { html: `<b>${gsFmt(it.contractQty)}</b><br><span style="font-size:10px;color:#6b7280;">${gsFmt(contractAmt)}원</span>`, align:'right' },
+        : { html: `<b>${gsQty(it.contractQty)}</b><br><span style="font-size:10px;color:#6b7280;">${gsFmt(contractAmt)}원</span>`, align:'right' },
       // 전회수량 / 전회금액
-      { html: `${gsFmt(it.prevQty)}<br><span style="font-size:10px;color:#6b7280;">${gsFmt(prevAmt)}원</span>`, align:'right', color:'#6b7280' },
+      { html: `${gsQty(it.prevQty)}<br><span style="font-size:10px;color:#6b7280;">${gsFmt(prevAmt)}원</span>`, align:'right', color:'#6b7280' },
       // 금회수량 / 금회금액 (입력)
       { isInput: true, idx: i, curQty: it.curQty, curAmt },
       // 누계수량 / 누계금액
-      { html: `<b>${gsFmt(accQty)}</b><br><span style="font-size:10px;color:#059669;">${gsFmt(accAmt)}원</span>`, align:'right', color:'#059669' },
+      { html: `<b>${gsQty(accQty)}</b><br><span style="font-size:10px;color:#059669;">${gsFmt(accAmt)}원</span>`, align:'right', color:'#059669' },
       // 잔여수량 / 잔여금액
-      { html: `${gsFmt(remQty)}<br><span style="font-size:10px;color:#dc2626;">${gsFmt(remAmt)}원</span>`, align:'right', color:'#dc2626' },
+      { html: `${gsQty(remQty)}<br><span style="font-size:10px;color:#dc2626;">${gsFmt(remAmt)}원</span>`, align:'right', color:'#dc2626' },
     ];
 
     cells.forEach(cell => {
@@ -12107,8 +12109,8 @@ function gsRenderItemTable(){
           const remAmt2 = Math.round(remQty2 * it2.unitPrice);
           const tds = tr.querySelectorAll('td');
           tds[5].querySelector('span').textContent = gsFmt(curAmt2)+'원';
-          tds[6].innerHTML = `<b>${gsFmt(accQty2)}</b><br><span style="font-size:10px;color:#059669;">${gsFmt(accAmt2)}원</span>`;
-          tds[7].innerHTML = `${gsFmt(remQty2)}<br><span style="font-size:10px;color:#dc2626;">${gsFmt(remAmt2)}원</span>`;
+          tds[6].innerHTML = `<b>${gsQty(accQty2)}</b><br><span style="font-size:10px;color:#059669;">${gsFmt(accAmt2)}원</span>`;
+          tds[7].innerHTML = `${gsQty(remQty2)}<br><span style="font-size:10px;color:#dc2626;">${gsFmt(remAmt2)}원</span>`;
           gsUpdateFooter();
         });
         const amtSpan = document.createElement('span');
@@ -12685,8 +12687,8 @@ function gsPrintClaim(id){
       if(isNew){
         const accQ = it.prevQty + it.curQty;
         const remQ = Math.max(0, it.contractQty - accQ);
-        contractQty = gsFmt(it.contractQty); prevQty = gsFmt(it.prevQty);
-        curQty = gsFmt(it.curQty); accQty = gsFmt(accQ); remQty = gsFmt(remQ);
+        contractQty = gsQty(it.contractQty); prevQty = gsQty(it.prevQty);
+        curQty = gsQty(it.curQty); accQty = gsQty(accQ); remQty = gsQty(remQ);
         // 그룹화된 항목(_merged>1)은 정확한 합산 금액 사용
         if(it._merged && it._merged > 1 && typeof it._totalContractAmt === 'number'){
           contractAmt = Math.round(it._totalContractAmt);
@@ -12793,11 +12795,11 @@ function gsPrintClaim(id){
       <td class="nm">${it.name||''}</td>
       <td class="ct">${it.unit||''}</td>
       <td class="num">${gsFmt(it.unitPrice||Math.round(cA/(cQ||1)))}</td>
-      <td class="qa"><b>${gsFmt(cQ)}</b><span>${gsFmt(cA)}원</span></td>
-      <td class="qa"><b>${gsFmt(pQ)}</b><span>${gsFmt(pA)}원</span></td>
-      <td class="qa cur"><b>${gsFmt(curQ)}</b><span>${gsFmt(curA)}원</span></td>
-      <td class="qa"><b>${gsFmt(aQ)}</b><span>${gsFmt(aA)}원</span></td>
-      <td class="qa"><b>${gsFmt(rQ)}</b><span>${gsFmt(rA)}원</span></td>
+      <td class="qa"><b>${gsQty(cQ)}</b><span>${gsFmt(cA)}원</span></td>
+      <td class="qa"><b>${gsQty(pQ)}</b><span>${gsFmt(pA)}원</span></td>
+      <td class="qa cur"><b>${gsQty(curQ)}</b><span>${gsFmt(curA)}원</span></td>
+      <td class="qa"><b>${gsQty(aQ)}</b><span>${gsFmt(aA)}원</span></td>
+      <td class="qa"><b>${gsQty(rQ)}</b><span>${gsFmt(rA)}원</span></td>
       <td class="pct" style="color:${pctColor};">${pct.toFixed(1)}%</td>
     </tr>`;
   });
