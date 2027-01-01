@@ -827,9 +827,11 @@ function render(){elPatchAll();if(elPairFix())save();if(S.tab!=='report'){let ch
     $('#main').innerHTML=`<div class="card empty"><p>등록된 현장이 없습니다.</p><p><button class="btn pri" onclick="editSite()">+ 현장 등록</button> <button class="btn" onclick="loadSample()">예시 데이터 불러오기</button></p></div>`;return;
   }
   if(S.tab==='types'||S.tab==='backup')S.tab='admin';
-  ({dash:vDash,input:vInput,inst:vInst,report:vReport,site:vSite,admin:vAdmin,arch:vArch,plan:vPlan})[S.tab||'dash']();
+  const V={dash:vDash,input:vInput,inst:vInst,report:vReport,site:vSite,admin:vAdmin,arch:vArch,plan:vPlan};if(!V[S.tab])S.tab='dash';
+  // 화면을 그리다 오류가 나면 전 화면이 그대로 남아 「현장을 바꿔도 안 바뀌는」 것처럼 보이므로, 오류를 화면에 알리고 되돌아갈 길을 준다
+  try{V[S.tab]();}catch(e){console.error(e);$('#main').innerHTML=`<div class="card empty"><p>이 화면을 여는 중 문제가 생겼습니다.</p><p class="muted" style="font-size:12px">${esc(String(e&&e.message||e))}</p><p><button class="btn pri" onclick="go('dash')">대시보드로</button></p></div>`;}
 }
-$('#siteSel').onchange=e=>{S.cur=e.target.value;save();render();};
+$('#siteSel').onchange=e=>{S.cur=e.target.value;if(S.tab==='site')S.tab='dash';save();render();window.scrollTo(0,0);}; // 현장 목록에서 고르면 그 현장의 대시보드로
 
 /* ---------- 대시보드 ---------- */
 /* 측정 누락: 측정 주기(현장 정보의 보고 주기, 기본 7일)가 지났는데 새 값이 없는 계측기. EL-BEAM은 X·Y 한 세트(둘 중 늦은 쪽 기준) */
@@ -1748,20 +1750,21 @@ function siteInfo(s){const r=rcfgW(s),insts=instsOf(s.id),sts=insts.map(i=>statu
 function dueTxt(d){return d<0?`<b style="color:#dc3c3d">${-d}일 지남</b>`:d===0?'<b style="color:#c47d00">오늘</b>':`D-${d}`;}
 function vSite(){
   S.sub=S.sub||{};const showClosed=S.sub.siteClosed;
-  const act=S.sites.filter(s=>!s.closed),cl=S.sites.filter(s=>s.closed),info={};S.sites.forEach(s=>info[s.id]=siteInfo(s));
-  const dueSoon=act.filter(s=>info[s.id].due<=2).length,overS=act.filter(s=>info[s.id].lv>=1).length;
+  const act=S.sites.filter(s=>!s.closed),cl=S.sites.filter(s=>s.closed),info={};S.sites.forEach(s=>{try{info[s.id]=siteInfo(s);}catch(e){console.error('siteInfo',s.name,e);info[s.id]=null;}});
+  const dueSoon=act.filter(s=>info[s.id]&&info[s.id].due<=2).length,overS=act.filter(s=>info[s.id]&&info[s.id].lv>=1).length;
   let h=`<div class="tiles"><div class="tile"><div class="k">진행 중 현장</div><div class="v">${act.length}</div></div><div class="tile"><div class="k">보고 임박·지남 (2일 이내)</div><div class="v"${dueSoon?' style="color:#c47d00"':''}>${dueSoon}</div></div><div class="tile"><div class="k">관리기준 초과 현장</div><div class="v"${overS?' style="color:#dc3c3d"':''}>${overS}</div></div><div class="tile"><div class="k">종료 현장</div><div class="v">${cl.length}</div></div></div>`;
   h+=`<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">전체 현장</h2><div class="row"><button class="btn" onclick="vAppLink()">🔗 현장관리 앱에서 가져오기</button><button class="btn" onclick="vBatch()">📑 여러 현장 한꺼번에</button><button class="btn pri" onclick="editSite()">+ 새 현장</button></div></div>
    <p class="muted" style="margin:6px 0 0">현장마다 계측기·측정값·보고서 회차·사진이 따로 저장됩니다. [보고서]를 누르면 그 현장으로 바뀌어 바로 작성 화면이 열립니다. 비슷한 현장은 [복사]로 계측기 구성과 현장 정보를 그대로 가져와 시작하세요.</p></div>`;
   const list=showClosed?S.sites:act;
   if(!S.sites.length)h+='<div class="card empty"><p>등록된 현장이 없습니다.</p><p><button class="btn pri" onclick="editSite()">+ 새 현장</button> <button class="btn" onclick="loadSample()">예시 데이터 불러오기</button></p></div>';
-  h+=`<div class="scards">${list.sort((a,b)=>(a.closed?1:0)-(b.closed?1:0)||info[a.id].due-info[b.id].due).map(s=>{const f=info[s.id],r=f.r;
-    return `<div class="scard${s.id===S.cur?' cur':''}${s.closed?' closed':''}"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><div><div class="sname">${esc(s.name)}</div>${s.title&&s.title!==s.name?`<div class="stitle">${esc(s.title)}</div>`:`<a class="stitle miss" onclick="event.stopPropagation();editSite('${s.id}')">✎ 보고서 공사명(정식 명칭) 입력</a>`}<div class="muted">${s.link?`<span style="color:#257de0">🔗 현장관리 앱 연결</span>${s.location?' · ':''}`:''}${esc(s.location||'')}${s.builder?' · '+esc(s.builder):''}</div></div>${s.closed?'<span class="st st9">종료</span>':f.lv>=0?pill(f.lv):pill(9)}</div>
+  h+=`<div class="scards">${list.sort((a,b)=>(a.closed?1:0)-(b.closed?1:0)||((info[a.id]||{}).due||0)-((info[b.id]||{}).due||0)).map(s=>{const f=info[s.id];
+    if(!f)return `<div class="scard${s.id===S.cur?' cur':''}"><div class="sname">${esc(s.name)}</div><div class="muted" style="font-size:12px">이 현장 정보를 읽는 중 문제가 있었습니다.</div><div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" onclick="openSite('${s.id}','dash')">대시보드</button><button class="btn sm" onclick="editSite('${s.id}')">수정</button></div></div>`;
+    try{const r=f.r;return `<div class="scard${s.id===S.cur?' cur':''}${s.closed?' closed':''}"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><div><div class="sname">${esc(s.name)}</div>${s.title&&s.title!==s.name?`<div class="stitle">${esc(s.title)}</div>`:`<a class="stitle miss" onclick="event.stopPropagation();editSite('${s.id}')">✎ 보고서 공사명(정식 명칭) 입력</a>`}<div class="muted">${s.link?`<span style="color:#257de0">🔗 현장관리 앱 연결</span>${s.location?' · ':''}`:''}${esc(s.location||'')}${s.builder?' · '+esc(s.builder):''}</div></div>${s.closed?'<span class="st st9">종료</span>':f.lv>=0?pill(f.lv):pill(9)}</div>
      <div class="sgrid"><div><span>보고</span><b>${isMon(s)?monLab(r):`제${r.round}회`}</b></div><div><span>계측 기간</span>${r.start.slice(5)} ~ ${r.end.slice(5)}</div><div><span>보고일</span>${r.date.slice(5)} ${s.closed?'':'('+dueTxt(f.due)+')'}</div>
       <div><span>계측기</span>${f.insts.length}개</div><div><span>이번 회차 측정</span>${f.meas}/${f.act}</div><div><span>최근 측정</span>${f.last?f.last.slice(5):'-'}</div></div>
      ${f.over?`<div class="sover">⚠ 관리기준 초과 ${f.over}개소</div>`:''}${(m=>m.length?`<div class="sover" style="background:#fff7e0;color:#93370d;border-color:#f3c86b;cursor:pointer" onclick="event.stopPropagation();openSite('${s.id}','dash')">⏰ 측정 누락 ${m.length}개소 · ${esc(m.slice(0,4).map(x=>x.name).join(', '))}${m.length>4?' 외':''}</div>`:'')(missOf(s))}
      ${(r.hist||[]).length?`<div class="muted" style="font-size:12px">최근 발행: 제${r.hist[r.hist.length-1].round}회 (${r.hist[r.hist.length-1].date})</div>`:''}
-     <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" onclick="openSite('${s.id}','dash')">대시보드</button><button class="btn sm" onclick="openSite('${s.id}','input')">측정값 입력</button><button class="btn sm pri" onclick="openSite('${s.id}','report')">보고서</button><button class="btn sm" onclick="S.sub.archOpen={['${s.id}']:true};go('arch')">📚 보관함</button><span style="flex:1"></span>${s.link?`<button class="btn sm" title="현장관리 앱에서 새 값 가져오기" onclick="appSync(siteById('${s.id}'));render()">↻</button>`:''}<button class="btn sm" onclick="editSite('${s.id}')">수정</button><button class="btn sm" onclick="copySite('${s.id}')">복사</button><button class="btn sm" onclick="closeSite('${s.id}')">${s.closed?'재개':'종료'}</button></div></div>`;}).join('')}</div>`;
+     <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" onclick="openSite('${s.id}','dash')">대시보드</button><button class="btn sm" onclick="openSite('${s.id}','input')">측정값 입력</button><button class="btn sm pri" onclick="openSite('${s.id}','report')">보고서</button><button class="btn sm" onclick="S.sub.archOpen={['${s.id}']:true};go('arch')">📚 보관함</button><span style="flex:1"></span>${s.link?`<button class="btn sm" title="현장관리 앱에서 새 값 가져오기" onclick="appSync(siteById('${s.id}'));render()">↻</button>`:''}<button class="btn sm" onclick="editSite('${s.id}')">수정</button><button class="btn sm" onclick="copySite('${s.id}')">복사</button><button class="btn sm" onclick="closeSite('${s.id}')">${s.closed?'재개':'종료'}</button></div></div>`;}catch(e){console.error('scard',s.name,e);return `<div class="scard"><div class="sname">${esc(s.name)}</div><div class="muted" style="font-size:12px">이 현장 카드를 그리는 중 문제가 있었습니다. (${esc(e.message)})</div><div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" onclick="openSite('${s.id}','dash')">대시보드</button><button class="btn sm" onclick="editSite('${s.id}')">수정</button></div></div>`;}}).join('')}</div>`;
   if(cl.length)h+=`<div class="row" style="justify-content:center;margin-top:10px"><button class="btn" onclick="S.sub.siteClosed=!S.sub.siteClosed;save();vSite()">${showClosed?'종료 현장 숨기기':`종료 현장 ${cl.length}개 보기`}</button></div>`;
   $('#main').innerHTML=h;
 }
@@ -3615,7 +3618,7 @@ function pLibDel(code,k){pLibSave(code);const a=S.settings.ptpl&&S.settings.ptpl
 
 /* ================= 📚 보고서 보관함: 현장별 · 회차별로 다시 보기·받기 ================= */
 /* 다른 현장의 보고서를 만들 때는 잠깐 그 현장으로 바꿔 만들고 원래대로 (저장 안 함) */
-async function withSite(site,fin,fn){const bak=S.cur,bk=site.rkind;RTMP++;try{S.cur=site.id;site.rkind=fin===1?'final':fin===2?'month':'';return await fn();}finally{S.cur=bak;if(bk===undefined)delete site.rkind;else site.rkind=bk;RTMP--;}}
+async function withSite(site,fin,fn){const bak=S.cur,bk=site.rkind;RTMP++;try{S.cur=site.id;site.rkind=fin===1?'final':fin===2?'month':'';return await fn();}finally{if(S.cur===site.id)S.cur=bak;/* 그 사이 사용자가 현장을 바꿨으면 되돌리지 않음 */if(bk===undefined)delete site.rkind;else site.rkind=bk;RTMP--;}}
 function archRows(site){const L=withKindSync(site,'',()=>roundList(site));const out=L.map((R,k)=>({R,k,fin:0}));if(site.reportM){withKindSync(site,'month',()=>roundList(site)).forEach((R,k)=>out.push({R,k,fin:2}));out.sort((a,b)=>String(b.R.end).localeCompare(String(a.R.end))||b.fin-a.fin);}if(site.reportF||site.rkind==='final'){const f=rcfgF(site);out.unshift({R:{round:'최종',start:f.start,end:f.end,date:f.date,cur:1},k:-1,fin:1});}return out;}
 function vArch(){S.sub=S.sub||{};const q=(S.sub.archQ||'').trim(),open=S.sub.archOpen||{};const sites=S.sites.slice().sort((a,b)=>(a.closed?1:0)-(b.closed?1:0)||(a.id===S.cur?-1:b.id===S.cur?1:0));
   const lvPill=l=>l==null?'':pill(l);
