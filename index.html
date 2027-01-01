@@ -12766,6 +12766,17 @@ function gsPrintClaim(id){
   const advAmt   = Math.max(0, gsToNum(c.advDeduct));            // 선급금 공제액
   const grossAmt = (c.gross != null ? gsToNum(c.gross) : (supplyCur + negoAmt + advAmt)); // 할인 전 소계
   const negoNoteTxt = (c.negoNote||'').trim();
+  // ── 선급금 공제 현황 (세부내역 아래 표): 총 선급금 · 전회까지 공제 · 금회 · 누계 · 남은 선급금 ──
+  const advSt = (function(){
+    if(!(advAmt > 0)) return null;
+    const all = gsGetClaims().filter(x => x.site === c.site);
+    const advs = all.filter(x => x.isAdvance);
+    const total = advs.reduce((a,x)=>a+gsToNum(x.amount),0);
+    const months = advs.reduce((m,x)=>Math.max(m, gsToNum(x.advMonths)), 0);
+    const prev = all.filter(x => !x.isAdvance && x.id !== c.id && ((x.date||'') < (c.date||''))).reduce((a,x)=>a+gsToNum(x.advDeduct),0);
+    const acc = prev + advAmt;
+    return { total, months, prev, acc, rem: Math.max(0, total - acc), pct: total > 0 ? acc/total*100 : 0 };
+  })();
 
   // ── 세부내역 행 생성 (샘플 양식: 수량 위 / 금액 아래) ──
   let detRows = '';
@@ -13001,6 +13012,19 @@ function gsPrintClaim(id){
             <td style="text-align:right;padding:7px 12px;font-weight:800;color:#16233f;">${gsFmt(supplyCur)} 원</td>
           </tr>
         </tbody>
+      </table>` : ''}
+      ${advSt ? `
+      <table class="det" style="margin-top:12px;break-inside:avoid;page-break-inside:avoid;">
+        <thead><tr><th style="width:16%;">선급금 공제 현황</th><th>총 선급금</th><th>전회까지 공제</th><th class="cur">금회 공제</th><th>누계 공제</th><th>남은 선급금</th><th style="width:9.6%;">공제율(%)</th></tr></thead>
+        <tbody><tr>
+          <td class="nm">선급금${advSt.months ? ' (' + advSt.months + '개월)' : ''}</td>
+          <td class="num">${advSt.total ? gsFmt(advSt.total) : '-'}</td>
+          <td class="num">${gsFmt(advSt.prev)}</td>
+          <td class="num" style="background:#eef3fc;font-weight:800;">${gsFmt(advAmt)}</td>
+          <td class="num">${gsFmt(advSt.acc)}</td>
+          <td class="num" style="font-weight:800;color:#1d4ed8;">${advSt.total ? gsFmt(advSt.rem) : '-'}</td>
+          <td class="pct">${advSt.total ? advSt.pct.toFixed(1) + '%' : '-'}</td>
+        </tr></tbody>
       </table>` : ''}
     </div></div>` : ''}
   `;
