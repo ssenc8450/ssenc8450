@@ -20759,7 +20759,8 @@ function dashFullRender(targetId){
     + '</div>';
 
   /* 첫 화면(홈): 단순한 구성 — 큰 바로가기 4개 · 작은 메뉴 8개 · 이번 달 현황 카드 · 진행 현장. 그래프·Top 5 등 전체는 [자세히] (대시보드) */
-  if(targetId === 'menuDashFull'){
+  /* 사용자 요청(2027-01): 첫 화면도 대시보드와 같은 화면으로 — 단순 홈은 꺼 둠 (window.__homeSimple=true 면 다시 씀) */
+  if(targetId === 'menuDashFull' && window.__homeSimple){
     const h0 = now.getHours();
     const greet0 = h0 < 6 ? '오늘도 안전 작업 하세요' : h0 < 12 ? '좋은 아침입니다' : h0 < 18 ? '오늘도 수고 많으세요' : '오늘 하루 고생하셨어요';
     const wd = ['일','월','화','수','목','금','토'][now.getDay()];
